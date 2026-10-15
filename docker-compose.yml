@@ -1,0 +1,69 @@
+# End-to-end pipeline: data-pull -> preprocess (chunk + embed) -> pgvector <- web.
+# Run with: docker compose up --build    then open http://localhost:3000
+# Reruns skip the data pull and embedding if they're already done; force both with: REFRESH=1 docker compose up
+# Local-only demo: the database password below is not a secret.
+
+x-db-url: &db-url postgresql://capitolgains:capitolgains@pgvector:5432/capitolgains
+
+services:
+  # 1. Download the 5 example stocks' data into ./data/raw (runs once, then exits).
+  data-pull:
+    build: { context: ., dockerfile: services/data-pull/Dockerfile }
+    environment:
+      SEC_USER_AGENT: ${SEC_USER_AGENT:?Add SEC_USER_AGENT="CapitolGains AC215 you@school.edu" to .env}
+      REFRESH: ${REFRESH:-0}
+    volumes: [./data:/app/data, ./logs:/app/logs]
+    mem_limit: 512m
+
+  # 2. Vector database (Postgres + pgvector extension).
+  pgvector:
+    image: pgvector/pgvector:0.8.0-pg17
+    environment:
+      POSTGRES_USER: capitolgains
+      POSTGRES_PASSWORD: capitolgains
+      POSTGRES_DB: capitolgains
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "capitolgains"]
+      interval: 5s
+      retries: 10
+    mem_limit: 1g
+
+  # 3. Embedding model behind a small HTTP API, shared by preprocess and web.
+  embedder:
+    build: services/embedder
+    volumes: [./logs:/app/logs]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      retries: 20
+    mem_limit: 2g
+
+  # 4. Chunk the pulled documents, embed each chunk, load into pgvector (runs once, then exits).
+  preprocess:
+    build: services/preprocess
+    environment:
+      DATABASE_URL: *db-url
+      EMBEDDER_URL: http://embedder:8000
+      REFRESH: ${REFRESH:-0}
+    volumes: [./data:/app/data:ro, ./logs:/app/logs]
+    depends_on:
+      data-pull: { condition: service_completed_successfully }
+      pgvector: { condition: service_healthy }
+      embedder: { condition: service_healthy }
+    mem_limit: 1g
+
+  # 5. Web app: static chat page + search API at http://localhost:3000.
+  web:
+    build: services/web
+    environment:
+      DATABASE_URL: *db-url
+      EMBEDDER_URL: http://embedder:8000
+    ports: ["3000:3000"]
+    volumes: [./logs:/app/logs]
+    depends_on:
+      preprocess: { condition: service_completed_successfully }
+    mem_limit: 512m
+
+volumes:
+  pgdata:

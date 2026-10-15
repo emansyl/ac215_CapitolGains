@@ -1,0 +1,8 @@
+# Keep build contexts small: pulled data, logs, and local envs never go into images.
+data/
+logs/
+**/.venv/
+**/node_modules/
+.git/
+*.pdf
+.env
