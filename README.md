@@ -18,8 +18,8 @@ Needs [Docker Desktop](https://www.docker.com/products/docker-desktop/) with abo
 
 | Deliverable | Where |
 | --- | --- |
-| Running instances (screenshot) | [`docs/evidence/docker_compose_ps.png`](docs/evidence/docker_compose_ps.png) |
-| Dockerfile + `pyproject.toml`/`uv.lock` per container | [`src/*/`](src): [data-collector](src/data-collector), [data-processor](src/data-processor), [model-deploy](src/model-deploy), [llm](src/llm), [frontend-app](src/frontend-app) (Node: `package.json`) |
+| Running instances (screenshots) | Docker Desktop, from a fresh clone of `milestone2`: [`docs/evidence/docker_desktop_containers.png`](docs/evidence/docker_desktop_containers.png); terminal: [`docs/evidence/docker_compose_ps.png`](docs/evidence/docker_compose_ps.png) |
+| Dockerfile + `pyproject.toml`/`uv.lock` per container | [`src/*/`](src): every Python container ([data-collector](src/data-collector), [data-processor](src/data-processor), [model-deploy](src/model-deploy)) has its own `pyproject.toml` + `uv.lock`. Two containers aren't Python: [frontend-app](src/frontend-app) is Node, so it pins dependencies with `package.json` + `package-lock.json`; [llm](src/llm) is the Ollama server binary with the model baked in, so it has no packages to manage. `pgvector` is the official `pgvector/pgvector:0.8.0-pg17` image. |
 | One-command pipeline | [`docker-compose.yml`](docker-compose.yml) |
 | Pipeline documentation + run instructions | This README and each service's README |
 | Data versioning: which data each container used | [Data versions](#data-versions) below, [`docs/DATA.md`](docs/DATA.md) |
