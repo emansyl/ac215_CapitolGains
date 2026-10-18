@@ -27,6 +27,7 @@ Needs [Docker Desktop](https://www.docker.com/products/docker-desktop/) with abo
 | End-to-end retrieval example (query -> context -> answer) | [`docs/RAG_EXAMPLE.md`](docs/RAG_EXAMPLE.md), raw responses in [`docs/evidence/*.json`](docs/evidence) |
 | Logs from a full run | [`docs/evidence/logs/`](docs/evidence/logs) |
 | Mock-up + working app skeleton | MS1 sketch [`docs/mockup.png`](docs/mockup.png); app [`docs/evidence/app_report_page.png`](docs/evidence/app_report_page.png), [`app_ask_answer.png`](docs/evidence/app_ask_answer.png) |
+| Slides | [`docs/slides/CapitolGains_MS2.pptx`](docs/slides/CapitolGains_MS2.pptx) (speaker notes included) |
 | Tests | `scripts/run_tests.sh` (15 tests across 3 services) |
 | Cloud deployment (prepared, not yet run) | [`src/deployment/`](src/deployment) |
 
