@@ -10,3 +10,7 @@ __pycache__/
 
 # Pipeline logs written by every container (see README).
 logs/
+# ...except the saved excerpt from one full run, which is milestone evidence.
+!docs/evidence/logs/
+
+node_modules/

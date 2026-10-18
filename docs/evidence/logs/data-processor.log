@@ -1,0 +1,35 @@
+2026-10-18 18:10:28,959 data-processor using data snapshot 79cd94674f58 (54 files in manifest)
+2026-10-18 18:10:28,970 data-processor created table chunks
+2026-10-18 18:10:29,029 data-processor loaded house/ptr-pdfs/2026/20033910.pdf: 2 chunks
+2026-10-18 18:10:29,127 data-processor loaded house/ptr-pdfs/2026/20035146.pdf: 6 chunks
+2026-10-18 18:10:29,329 data-processor loaded house/ptr-pdfs/2026/20035147.pdf: 12 chunks
+2026-10-18 18:10:29,694 data-processor loaded house/ptr-pdfs/2026/20035190.pdf: 28 chunks
+2026-10-18 18:10:29,857 data-processor loaded house/ptr-pdfs/2026/20035204.pdf: 10 chunks
+2026-10-18 18:10:29,949 data-processor loaded house/ptr-pdfs/2026/20035273.pdf: 4 chunks
+2026-10-18 18:10:29,998 data-processor loaded house/ptr-pdfs/2026/20035275.pdf: 2 chunks
+2026-10-18 18:10:30,074 data-processor loaded house/ptr-pdfs/2026/20035289.pdf: 4 chunks
+2026-10-18 18:10:30,239 data-processor loaded house/ptr-pdfs/2026/20035326.pdf: 11 chunks
+2026-10-18 18:10:30,300 data-processor loaded house/ptr-pdfs/2026/20035345.pdf: 2 chunks
+2026-10-18 18:10:30,365 data-processor loaded house/ptr-pdfs/2026/20035367.pdf: 3 chunks
+2026-10-18 18:10:30,657 data-processor loaded house/ptr-pdfs/2026/20035390.pdf: 24 chunks
+2026-10-18 18:10:30,774 data-processor loaded house/ptr-pdfs/2026/20035392.pdf: 6 chunks
+2026-10-18 18:10:30,867 data-processor loaded house/ptr-pdfs/2026/20035431.pdf: 4 chunks
+2026-10-18 18:10:30,964 data-processor loaded house/ptr-pdfs/2026/20035450.pdf: 6 chunks
+2026-10-18 18:10:31,055 data-processor loaded house/ptr-pdfs/2026/20035455.pdf: 5 chunks
+2026-10-18 18:10:31,127 data-processor loaded house/ptr-pdfs/2026/20035464.pdf: 4 chunks
+2026-10-18 18:10:31,183 data-processor loaded house/ptr-pdfs/2026/20035487.pdf: 2 chunks
+2026-10-18 18:10:31,664 data-processor loaded house/ptr-pdfs/2026/20035491.pdf: 36 chunks
+2026-10-18 18:10:31,715 data-processor loaded house/ptr-pdfs/2026/20035499.pdf: 2 chunks
+2026-10-18 18:10:31,776 data-processor loaded house/ptr-pdfs/2026/20035558.pdf: 3 chunks
+2026-10-18 18:10:31,969 data-processor loaded house/ptr-pdfs/2026/20035562.pdf: 15 chunks
+2026-10-18 18:10:32,082 data-processor loaded house/ptr-pdfs/2026/20035585.pdf: 6 chunks
+2026-10-18 18:10:35,064 data-processor loaded 10k/AAPL/2025-09-27.htm: 394 chunks
+2026-10-18 18:10:39,429 data-processor loaded 10k/AMZN/2025-12-31.htm: 538 chunks
+2026-10-18 18:11:00,725 data-processor loaded 10k/JPM/2025-12-31.htm: 2261 chunks
+2026-10-18 18:11:06,250 data-processor loaded 10k/MSFT/2026-06-30.htm: 613 chunks
+2026-10-18 18:11:11,700 data-processor loaded 10k/NVDA/2026-01-25.htm: 650 chunks
+2026-10-18 18:11:12,405 data-processor done: 4653 chunks from snapshot 79cd94674f58 in pgvector, index built
+2026-10-18 18:12:41,073 data-processor using data snapshot 79cd94674f58 (54 files in manifest)
+2026-10-18 18:12:41,081 data-processor skipping, 4653 chunks from snapshot 79cd94674f58 already loaded (set REFRESH=1 to rebuild)
+2026-10-18 18:13:06,190 data-processor using data snapshot 79cd94674f58 (54 files in manifest)
+2026-10-18 18:13:06,197 data-processor skipping, 4653 chunks from snapshot 79cd94674f58 already loaded (set REFRESH=1 to rebuild)

@@ -1,17 +1,9 @@
-# Data scripts
+# Scripts
 
-`pull_data.py` pulls data for 5 example stocks (AAPL, MSFT, NVDA, AMZN, JPM)
-from the three MS1 sources into `data/raw/`: SEC XBRL Company Facts, EDGAR
-10-Ks, and House Clerk trade reports (PTRs).
-
-## Setup after cloning
-
-Needs [uv](https://docs.astral.sh/uv/). No API keys: all sources are public.
-SEC requires your name and contact email on every request.
+- `run_tests.sh`: runs every service's tests (pytest for data-collector and data-processor; `node --test` for frontend-app).
+- `setup_data.sh`: pulls the data **without Docker** by running `src/data-collector/pull_data.py`, then writes `docs/DATA.md`. The normal path is `docker compose up --build` (see the main README).
 
 ```bash
 export SEC_USER_AGENT="CapitolGains AC215 your.name@school.edu"
-scripts/setup_data.sh
+scripts/setup_data.sh            # REFRESH=1 scripts/setup_data.sh to re-download
 ```
-
-If `data/raw/` already has data, the pull is skipped. To re-download, run `REFRESH=1 scripts/setup_data.sh`.

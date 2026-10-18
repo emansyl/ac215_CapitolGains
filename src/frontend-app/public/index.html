@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CapitolGains</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- Layout follows the MS1 report-page sketch. Numbered comments match the sketch's callouts. -->
+  <header class="topbar">
+    <a class="logo" href="/">CapitolGains</a>
+    <form id="ticker-form" class="ticker-form">
+      <input id="ticker-input" placeholder="Search a ticker..." maxlength="8" autocomplete="off">
+      <button>Go</button>
+    </form>
+    <span class="disclaimer">not investment advice</span>
+  </header>
+
+  <main>
+    <!-- (5) Follow-up questions, moved to the top of the page. Today: retrieval from pgvector + Gemma answer via /api/ask -->
+    <form id="ask-form" class="ask">
+      <input id="ask-input" maxlength="500" placeholder='Ask about this filing... e.g. "why did margins rise?"' autocomplete="off">
+      <span class="muted" id="ask-count">0 / 500</span>
+      <button>Ask</button>
+    </form>
+    <div id="ask-results"></div>
+
+    <p class="report-title" id="report-title"></p>
+
+    <nav class="tabs">
+      <button class="tab active" data-tab="overview">Overview</button>
+      <button class="tab" data-tab="financials">Financials</button>
+      <button class="tab" data-tab="risks">Risks</button>
+      <button class="tab" data-tab="congress">Congress</button>
+      <button class="tab" data-tab="ask">Ask</button>
+    </nav>
+
+    <!-- Overview tab -->
+    <section class="panel" id="tab-overview">
+      <!-- (1) Every number is computed from SEC XBRL data -->
+      <div class="kpis" id="kpis"></div>
+
+      <div class="middle">
+        <div class="card">
+          <h3>5-yr trend</h3>
+          <div id="trend-chart"></div>
+        </div>
+
+        <!-- (2) Each sentence cites a 10-K passage; click to open it -->
+        <div class="card">
+          <h3>Summary</h3>
+          <div id="summary"></div>
+        </div>
+
+        <div class="card">
+          <h3>Sources</h3>
+          <ol class="sources" id="sources"></ol>
+        </div>
+      </div>
+
+      <!-- (3) Trades pulled from House PDFs; (4) STOCK Act allows up to 45 days to disclose -->
+      <div class="card">
+        <h3>Congressional trades</h3>
+        <table class="trades">
+          <thead><tr><th>Trade date</th><th>Member</th><th>Type</th><th>Amount</th><th>Days to disclose</th><th>Src</th></tr></thead>
+          <tbody id="trades"></tbody>
+        </table>
+        <div class="price-row"><span class="muted">price + trades</span><div id="price-chart"></div></div>
+      </div>
+    </section>
+
+    <!-- Other tabs: placeholders until their data is wired up (see TODO.md) -->
+    <section class="panel hidden" id="tab-financials"><div class="card placeholder">Financials: full XBRL charts and tables go here.</div></section>
+    <section class="panel hidden" id="tab-risks"><div class="card placeholder">Risks: 10-K Item 1A risk factors and year-over-year changes go here.</div></section>
+    <section class="panel hidden" id="tab-congress"><div class="card placeholder">Congress: every matched House trade for this ticker goes here.</div></section>
+    <section class="panel hidden" id="tab-ask"><div class="card placeholder">Ask a question in the box at the top. It finds the 5 closest passages, then Gemma 3 (1B, running locally) writes a short answer citing them as [1]-[5].</div></section>
+
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

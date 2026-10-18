@@ -1,5 +1,7 @@
 # Milestone 2 handoff: what's left and why
 
+> **Status (Oct 18):** gap items 1-9 are done; see the "Milestone 2 deliverables" table in the main README. Item 3 went with option (a), the local Gemma answer step. Item 6 used `src/llm` for the Gemma container. Remaining: slides, a fresh-clone run on a teammate's machine, and submitting the hash.
+
 **Due:** Tue Oct 20, 10:00 PM ET. Submit the **full commit hash of the `milestone2` branch** on Canvas.
 **Graded by:** a 15-minute team presentation to our TF plus group and individual Q&A on the repo (see "Presentation prep").
 **Branch:** do all Milestone 2 work on `milestone2` (this branch). LLM / MS3 work lives on `feature/trade-llm-api` and is not part of MS2.

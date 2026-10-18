@@ -1,0 +1,53 @@
+{
+    "query": "What supply chain risks does NVIDIA describe?",
+    "data_version": "79cd94674f58",
+    "model": "gemma3:1b",
+    "answer": "Here\u2019s the answer to your question, based solely on the provided passages:\n\nNVIDIA describes supply chain challenges and disruptions, including shortages, outages, and capacity constraints, which could adversely affect their business, operations, financial condition, and results of operations. [1]",
+    "results": [
+        {
+            "doc_type": "10-K",
+            "ticker": "MSFT",
+            "source": "10k/MSFT/2026-06-30.htm",
+            "source_url": "https://www.sec.gov/Archives/edgar/data/789019/000119312526323660/msft-20260630.htm",
+            "content": "products such as XBOX consoles, Surface devices, and other hardware are similarly subject to supply chain challenges and disruptions, resulting in shortages which could adversely affect our business, operations, financial condition, and results of operations. We may experience outages, disruptions, or capacity constraints if we fail to maintain and operate adequate infrastructure or secure the resources necessary to support it. Maintaining, securing, and operating our infrastructure requires that we maintain an Internet connectivity infrastructure and storage and compute capacity that",
+            "data_version": "79cd94674f58",
+            "similarity": 0.7842965850653314
+        },
+        {
+            "doc_type": "10-K",
+            "ticker": "NVDA",
+            "source": "10k/NVDA/2026-01-25.htm",
+            "source_url": "https://www.sec.gov/Archives/edgar/data/1045810/000104581026000021/nvda-20260125.htm",
+            "content": "The USG may also impose export controls on our networking products, such as high-speed network interconnects, to limit the ability of downstream parties to create large clusters for frontier model training. Export controls have and are likely in the future to have a disproportionate impact on NVIDIA and may disadvantage us against certain of our competitors that sell chips that are outside the scope of such control. Export controls have already and may in the future encourage customers outside China",
+            "data_version": "79cd94674f58",
+            "similarity": 0.7785149348667316
+        },
+        {
+            "doc_type": "10-K",
+            "ticker": "NVDA",
+            "source": "10k/NVDA/2026-01-25.htm",
+            "source_url": "https://www.sec.gov/Archives/edgar/data/1045810/000104581026000021/nvda-20260125.htm",
+            "content": "to offer standalone software solutions, including NVIDIA AI Enterprise, NVIDIA Omniverse, NVIDIA DRIVE, and other software products. These business models or strategies may not be successful, and we may fail to sell any meaningful standalone software or services. We may incur significant costs and may not achieve any significant revenue from these offerings. Competition could adversely impact our market share and financial results. Our target markets remain competitive, and competition may intensify with expanding and changing product and service offerings,",
+            "data_version": "79cd94674f58",
+            "similarity": 0.776957727165293
+        },
+        {
+            "doc_type": "10-K",
+            "ticker": "NVDA",
+            "source": "10k/NVDA/2026-01-25.htm",
+            "source_url": "https://www.sec.gov/Archives/edgar/data/1045810/000104581026000021/nvda-20260125.htm",
+            "content": "In addition, as the performance of the gaming GPUs increases over time, export controls may have a greater impact on our ability to compete in markets subject to those controls. Export controls may disrupt our supply and distribution chain for a substantial portion of our products, which are warehoused in and distributed from Hong Kong. Export controls restricting our ability to sell data center GPUs may also negatively impact demand for our networking products used in servers containing our GPUs.",
+            "data_version": "79cd94674f58",
+            "similarity": 0.7522791919375429
+        },
+        {
+            "doc_type": "10-K",
+            "ticker": "AAPL",
+            "source": "10k/AAPL/2025-09-27.htm",
+            "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019325000079/aapl-20250927.htm",
+            "content": "its global supply chain are dependent on complex information technology systems and are exposed to information technology system failures or network disruptions caused by natural disasters, accidents, power disruptions, telecommunications failures, acts of terrorism or war, computer viruses, physical or electronic break-ins, ransomware or other cybersecurity incidents, or other events or disruptions. System upgrades, redundancy and other continuity measures may be ineffective or inadequate, and the Company\u2019s or its vendors\u2019 business continuity and disaster recovery planning may not be sufficient",
+            "data_version": "79cd94674f58",
+            "similarity": 0.7487896980297926
+        }
+    ]
+}

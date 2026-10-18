@@ -1,16 +1,16 @@
-# End-to-end pipeline: data-pull -> preprocess (chunk + embed) -> pgvector <- web.
-# Run with: docker compose up --build    then open http://localhost:3000
+# End-to-end pipeline: data-collector -> data-processor (chunk + embed) -> pgvector <- frontend-app (+ llm for answers).
+# Run with: cp .env.example .env (add your email), then docker compose up --build, then open http://localhost:3000
 # Reruns skip the data pull and embedding if they're already done; force both with: REFRESH=1 docker compose up
 # Local-only demo: the database password below is not a secret.
 
 x-db-url: &db-url postgresql://capitolgains:capitolgains@pgvector:5432/capitolgains
 
 services:
-  # 1. Download the 5 example stocks' data into ./data/raw (runs once, then exits).
-  data-pull:
-    build: { context: ., dockerfile: services/data-pull/Dockerfile }
+  # 1. Download the 5 example stocks' data into ./data/raw and write manifest.json with the data snapshot ID (runs once, then exits).
+  data-collector:
+    build: src/data-collector
     environment:
-      SEC_USER_AGENT: ${SEC_USER_AGENT:?Add SEC_USER_AGENT="CapitolGains AC215 you@school.edu" to .env}
+      SEC_USER_AGENT: ${SEC_USER_AGENT:?Copy .env.example to .env and put your email in SEC_USER_AGENT}
       REFRESH: ${REFRESH:-0}
     volumes: [./data:/app/data, ./logs:/app/logs]
     mem_limit: 512m
@@ -29,9 +29,9 @@ services:
       retries: 10
     mem_limit: 1g
 
-  # 3. Embedding model behind a small HTTP API, shared by preprocess and web.
-  embedder:
-    build: services/embedder
+  # 3. Embedding model behind a small HTTP API, shared by data-processor and frontend-app.
+  model-deploy:
+    build: src/model-deploy
     volumes: [./logs:/app/logs]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
@@ -40,29 +40,41 @@ services:
     mem_limit: 2g
 
   # 4. Chunk the pulled documents, embed each chunk, load into pgvector (runs once, then exits).
-  preprocess:
-    build: services/preprocess
+  data-processor:
+    build: src/data-processor
     environment:
       DATABASE_URL: *db-url
-      EMBEDDER_URL: http://embedder:8000
+      EMBEDDER_URL: http://model-deploy:8000
       REFRESH: ${REFRESH:-0}
     volumes: [./data:/app/data:ro, ./logs:/app/logs]
     depends_on:
-      data-pull: { condition: service_completed_successfully }
+      data-collector: { condition: service_completed_successfully }
       pgvector: { condition: service_healthy }
-      embedder: { condition: service_healthy }
+      model-deploy: { condition: service_healthy }
     mem_limit: 1g
 
-  # 5. Web app: static chat page + search API at http://localhost:3000.
-  web:
-    build: services/web
+  # 5. Gemma 3 1B (Ollama, CPU) that writes a short cited answer from the retrieved chunks. No API key.
+  llm:
+    build: src/llm
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 5s
+      retries: 20
+    cpus: 4  # matches NUM_THREAD baked into the model (see src/llm/Dockerfile)
+    mem_limit: 3g
+
+  # 6. Web app: report page + search/answer API at http://localhost:3000.
+  frontend-app:
+    build: src/frontend-app
     environment:
       DATABASE_URL: *db-url
-      EMBEDDER_URL: http://embedder:8000
+      EMBEDDER_URL: http://model-deploy:8000
+      LLM_URL: http://llm:8080
     ports: ["3000:3000"]
     volumes: [./logs:/app/logs]
     depends_on:
-      preprocess: { condition: service_completed_successfully }
+      data-processor: { condition: service_completed_successfully }
+      llm: { condition: service_healthy }
     mem_limit: 512m
 
 volumes:
