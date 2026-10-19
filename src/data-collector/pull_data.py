@@ -92,6 +92,15 @@ def pull_xbrl_facts():
         log.info(f"saved xbrl facts {ticker}")
 
 
+# sec.gov appends a bot-check <script> with a random path to every HTML page it serves, so the same 10-K
+# downloaded on two days would get two hashes (and a new snapshot ID). It's not part of the filing: drop it.
+SEC_INJECTED_SCRIPT = re.compile(r'<script type="text/javascript"\s+src="/[A-Za-z0-9/_\-]+"></script>(?=</body>)')
+
+
+def clean_sec_html(html):
+    return SEC_INJECTED_SCRIPT.sub("", html)
+
+
 def pull_10ks():
     """The most recent 10-K filings (main HTML document) for each company."""
     for ticker, cik in COMPANIES.items():
@@ -107,7 +116,7 @@ def pull_10ks():
         for f in latest_10ks(filings):
             accession = f["accessionNumber"].replace("-", "")
             url = f"https://www.sec.gov/Archives/edgar/data/{cik}/{accession}/{f['primaryDocument']}"
-            save(DATA / "10k" / ticker / f"{f['reportDate']}.htm", sec_get(url).text, type="10-K", ticker=ticker,
+            save(DATA / "10k" / ticker / f"{f['reportDate']}.htm", clean_sec_html(sec_get(url).text), type="10-K", ticker=ticker,
                  cik=cik, accession=f["accessionNumber"], filing_date=f["filingDate"], report_date=f["reportDate"],
                  source_url=url)
             log.info(f"saved 10-K {ticker} FY ending {f['reportDate']} from {url}")

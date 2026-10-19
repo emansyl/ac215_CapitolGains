@@ -4,7 +4,7 @@ import os
 
 os.environ.setdefault("APP_ROOT", "/tmp/capitolgains-test")
 
-from pull_data import find_tickers, latest_10ks, snapshot_id  # noqa: E402
+from pull_data import clean_sec_html, find_tickers, latest_10ks, snapshot_id  # noqa: E402
 
 
 def test_find_tickers_only_matches_our_tickers_in_parentheses():
@@ -31,3 +31,10 @@ def test_snapshot_id_changes_when_any_file_changes():
     a = [{"path": "xbrl/AAPL.json", "sha256": "aa"}]
     b = [{"path": "xbrl/AAPL.json", "sha256": "ab"}]
     assert snapshot_id(a) != snapshot_id(b)
+
+
+def test_clean_sec_html_drops_the_rotating_bot_check_script():
+    # Two downloads of the same 10-K on different days: only the injected script path differs.
+    day1 = '<div>Apple Inc. | 2025 Form 10-K | 58</div><script type="text/javascript"  src="/0aVhYt/d/M/o3xv"></script></body></html>'
+    day2 = '<div>Apple Inc. | 2025 Form 10-K | 58</div><script type="text/javascript"  src="/ZKIQkH/5jIN4S/q-x_1"></script></body></html>'
+    assert clean_sec_html(day1) == clean_sec_html(day2) == "<div>Apple Inc. | 2025 Form 10-K | 58</div></body></html>"
