@@ -36,3 +36,28 @@ for (const path of ["/api/search", "/api/ask"]) {
     }
   });
 }
+
+test("detectTicker prefers the company named in the question over the open report", () => {
+  const { detectTicker } = require("../server");
+  assert.strictEqual(detectTicker("Who in Congress sold Microsoft stock?", "AAPL"), "MSFT");
+  assert.strictEqual(detectTicker("NVDA supply chain risks", null), "NVDA");
+  assert.strictEqual(detectTicker("What are the main risks?", "jpm"), "JPM");
+  assert.strictEqual(detectTicker("Who purchased shares?", "TSLA"), null); // not one of the 5, and "purchased" isn't a name
+});
+
+test("buildPrompt puts the exact numbers first as [F] when there are facts", () => {
+  const chunks = [{ doc_type: "10-K", ticker: "AAPL", section: "Item 7", source: "10k/AAPL/2025-09-27.htm", content: "Net sales rose" }];
+  const prompt = buildPrompt("How did revenue change?", chunks, "Apple Inc. (AAPL)\n- Revenue: FY2024 $391.0B, FY2025 $416.2B");
+  assert.match(prompt, /do not calculate new ones/);
+  assert.match(prompt, /\[F\] Apple Inc\. \(AAPL\)\n- Revenue: FY2024 \$391\.0B/);
+  assert.match(prompt, /\[1\] \(10-K AAPL Item 7, 10k\/AAPL\/2025-09-27.htm\)\nNet sales rose/);
+  assert.ok(prompt.indexOf("[F]") < prompt.indexOf("[1]"));
+});
+
+test("factsFor adds House trades only for questions about trading", () => {
+  const { factsFor } = require("../server");
+  const row = { facts: "Revenue: FY2025 $1.0B.", trades: "Rep. A: sell of ACME on 2026-09-01." };
+  assert.strictEqual(factsFor("How did revenue change?", row), "Revenue: FY2025 $1.0B.");
+  assert.match(factsFor("Who in Congress sold it?", row), /House trades:\nRep\. A: sell/);
+  assert.strictEqual(factsFor("anything", null), null);
+});

@@ -1,31 +1,10 @@
-// Report page front end. Everything in PLACEHOLDER is fake sample data matching the MS1 sketch;
-// later it gets replaced by a call to a report API (see TODO.md). Only the Ask box is live today.
-const PLACEHOLDER = {
-  company: "ACME Corp", ticker: "ACME", filing: "10-K FY2025", updated: "Oct 2026",
-  kpis: [
-    { label: "Revenue", value: "$12.4B", change: "+8%", series: [9.1, 9.8, 10.6, 11.5, 12.4] },
-    { label: "Op. margin", value: "18.2%", change: "+1.1 pts", series: [15.9, 16.4, 16.1, 17.1, 18.2] },
-    { label: "Free cash flow", value: "$1.9B", change: "+12%", series: [1.2, 1.4, 1.5, 1.7, 1.9] },
-    { label: "Debt / equity", value: "0.64", change: "-0.08", series: [0.81, 0.77, 0.75, 0.72, 0.64] },
-  ],
-  trend: { years: ["FY21", "FY22", "FY23", "FY24", "FY25"], revenue: [9.1, 9.8, 10.6, 11.5, 12.4], margin: [15.9, 16.4, 16.1, 17.1, 18.2] },
-  summary: [
-    { heading: null, text: "ACME sells industrial widgets and related software to manufacturers worldwide.", cite: 1 },
-    { heading: "What changed in risk factors", text: "+ New risk on supply-chain concentration. − Removed risk on legacy product line.", cite: 2 },
-    { heading: "Management's view", text: "Management credits pricing and mix for higher margins.", cite: 3 },
-  ],
-  sources: ["10-K, Item 1", "10-K, Item 1A", "10-K, Item 7", "House PTR (pdf)", "House PTR (pdf)", "House PTR (pdf)"],
-  trades: [
-    { date: "05/14/26", member: "Member A", type: "Buy", amount: "$15K-50K", days: 31, src: 4 },
-    { date: "03/02/26", member: "Member B", type: "Sell", amount: "$1K-15K", days: 44, src: 5 },
-    { date: "11/20/25", member: "Member A", type: "Buy", amount: "$50K-100K", days: 28, src: 6 },
-  ],
-  price: { series: [50, 52, 51, 55, 54, 58, 57, 60, 59, 63, 62, 64], tradeIndexes: [3, 7, 10] },
-};
-
+// Report page front end. Every number comes from GET /api/report/:ticker, which data-processor computed from
+// SEC XBRL data and House PTR filings in plain Python (no model). The Ask box sends the open ticker along.
+const DEFAULT_TICKER = "AAPL";
+let current = null; // the report on the page
 const $ = (id) => document.getElementById(id);
 
-// Build a DOM element from an HTML string (only used with our own placeholder data, never user input).
+// Build a DOM element from an HTML string. Only used for our own markup; text from the API is set with textContent.
 function html(markup) {
   const t = document.createElement("template");
   t.innerHTML = markup.trim();
@@ -46,6 +25,7 @@ function sparkline(values, width = 90, height = 30) {
 }
 
 function trendChart({ years, revenue, margin }, width = 320, height = 180) {
+  if (!revenue.length) return `<p class="muted">No revenue data.</p>`;
   const max = Math.max(...revenue), slot = width / years.length, bottom = height - 20;
   const bars = revenue.map((v, i) => {
     const h = (v / max) * (bottom - 10);
@@ -57,42 +37,88 @@ function trendChart({ years, revenue, margin }, width = 320, height = 180) {
   const line = `<polyline points="${pts.map((p) => p.join(",")).join(" ")}" fill="none" stroke="#1f2328" stroke-width="2"/>`;
   const dots = pts.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3.5" fill="#1f2328"/>`).join("");
   return `<svg viewBox="0 0 ${width} ${height}">${bars.join("")}${line}${dots}</svg>
-          <p class="muted">Bars: revenue ($B). Line: operating margin.</p>`;
-}
-
-function priceChart({ series, tradeIndexes }, width = 800, height = 40) {
-  const ys = scale(series, height);
-  const x = (i) => (i / (series.length - 1)) * width;
-  const line = `<polyline points="${ys.map((y, i) => `${x(i)},${y}`).join(" ")}" fill="none" stroke="#9ca3af" stroke-width="1.5"/>`;
-  const dots = tradeIndexes.map((i) => `<circle cx="${x(i)}" cy="${ys[i]}" r="6" fill="#1f6feb"/>`).join("");
-  return `<svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" style="height:${height}px">${line}${dots}</svg>`;
+          <p class="muted">Bars: revenue. Line: net margin. Source: SEC XBRL.</p>`;
 }
 
 // ---------- Render the report ----------
 
+function text(tag, value, className) {
+  return Object.assign(document.createElement(tag), { textContent: value ?? "", className: className || "" });
+}
+
+function link(label, href) {
+  return href ? Object.assign(document.createElement("a"), { href, target: "_blank", textContent: label }) : text("span", label);
+}
+
 function renderReport(r) {
-  $("report-title").textContent = `${r.company} (${r.ticker})  |  ${r.filing}  |  updated ${r.updated}`;
+  current = r;
+  $("report-title").textContent = `${r.company} (${r.ticker})  |  10-K ${r.fiscal_year}  |  data snapshot ${r.data_version}`;
 
-  $("kpis").replaceChildren(...r.kpis.map((k) => html(
-    `<div class="card kpi"><div class="label">${k.label}</div>
-       <div class="row"><span class="value">${k.value}</span>${sparkline(k.series)}</div>
-       <div class="muted">${k.change}</div></div>`)));
+  $("kpis").replaceChildren(...r.kpis.map((k) => {
+    const card = html(`<div class="card kpi"><div class="label"></div><div class="row"><span class="value"></span>${sparkline(k.series)}</div><div class="muted"></div></div>`);
+    card.querySelector(".label").textContent = `${k.label} (${k.fy})`;
+    card.querySelector(".value").textContent = k.value;
+    card.querySelector(".muted").textContent = k.change ? `${k.change} vs prior year` : "no comparable prior year";
+    return card;
+  }));
 
-  $("trend-chart").innerHTML = trendChart(r.trend);
+  const rev = r.series.revenue, margins = Object.fromEntries(r.series.net_margin.map((p) => [p.end, p.value]));
+  $("trend-chart").innerHTML = trendChart({ years: rev.map((p) => p.fy.replace("FY20", "FY")), revenue: rev.map((p) => p.value / 1e9),
+                                            margin: rev.map((p) => margins[p.end] ?? 0) });
 
-  $("summary").replaceChildren(...r.summary.flatMap((s) => [
-    ...(s.heading ? [html(`<h4>${s.heading}</h4>`)] : []),
-    html(`<p>${s.text} <a class="cite" href="#source-${s.cite}">[${s.cite}]</a></p>`),
-  ]));
+  $("flags").replaceChildren(...(r.flags.length ? r.flags.map((f) => text("li", f)) : [text("li", "No year-over-year declines in the last 5 fiscal years.", "muted")]));
 
-  $("sources").replaceChildren(...r.sources.map((s, i) => html(
-    `<li id="source-${i + 1}"><a href="#">[${i + 1}] ${s}</a></li>`)));
+  $("sources").replaceChildren(
+    text("li", "").appendChild(link("[1] SEC XBRL company facts", r.sources.xbrl)).parentNode,
+    text("li", "").appendChild(link(`[2] 10-K ${r.fiscal_year}`, r.sources.ten_k)).parentNode,
+    text("li", `[3] ${r.trades.length} House PTR trades`),
+  );
 
-  $("trades").replaceChildren(...r.trades.map((t) => html(
-    `<tr><td>${t.date}</td><td>${t.member}</td><td>${t.type}</td><td>${t.amount}</td><td>${t.days}</td>
-         <td><a href="#source-${t.src}">[${t.src}]</a></td></tr>`)));
+  const rows = (trades) => trades.map((t) => {
+    const tr = document.createElement("tr");
+    [t.trade_date, t.member, t.type, t.amount, t.days_to_disclose].forEach((v) => tr.appendChild(text("td", v)));
+    const late = tr.children[4];
+    if (t.days_to_disclose > 45) late.classList.add("late"); // the STOCK Act allows 45 days
+    tr.appendChild(document.createElement("td")).appendChild(link("PTR", t.source_url));
+    return tr;
+  });
+  $("trades").replaceChildren(...rows(r.trades.slice(0, 8)));
+  $("trades-note").textContent = r.trades.length ? `${r.trades.length} trades in the pulled House reports${r.trades.length > 8 ? ", newest 8 shown (all on the Congress tab)" : ""}. Over 45 days to disclose is marked.` : "No House trades for this ticker in the pulled reports.";
+  $("all-trades").replaceChildren(...rows(r.trades));
 
-  $("price-chart").innerHTML = priceChart(r.price);
+  // Financials tab: every year and metric behind the cards.
+  const keys = ["revenue", "net_income", "net_margin", "operating_cash_flow", "eps_diluted"];
+  const years = [...new Set(keys.flatMap((k) => r.series[k].map((p) => p.fy)))].sort();
+  const head = document.createElement("tr");
+  ["", ...years].forEach((y) => head.appendChild(text("th", y)));
+  $("financials").replaceChildren(head, ...keys.map((k) => {
+    const tr = document.createElement("tr");
+    tr.appendChild(text("td", r.labels[k]));
+    const byYear = Object.fromEntries(r.series[k].map((p) => [p.fy, p.value]));
+    years.forEach((y) => tr.appendChild(text("td", y in byYear ? formatValue(k, byYear[y]) : "-")));
+    return tr;
+  }));
+}
+
+function formatValue(key, v) {
+  if (key === "net_margin") return `${v.toFixed(1)}%`;
+  if (key === "eps_diluted") return `$${v.toFixed(2)}`;
+  return `$${(v / 1e9).toFixed(1)}B`;
+}
+
+async function loadReport(ticker) {
+  $("report-error").textContent = "";
+  try {
+    const resp = await fetch(`/api/report/${encodeURIComponent(ticker)}`);
+    const data = await resp.json();
+    if (!resp.ok) {
+      $("report-error").textContent = data.tickers ? `${data.error} Try ${data.tickers.join(", ")}.` : data.error;
+      return;
+    }
+    renderReport(data);
+  } catch {
+    $("report-error").textContent = "Couldn't load the report. Is the frontend-app container running?";
+  }
 }
 
 // ---------- Tabs ----------
@@ -105,15 +131,15 @@ document.querySelectorAll(".tab").forEach((tab) => {
   });
 });
 
-// ---------- Ticker search (placeholder: only swaps the ticker in the title) ----------
+// ---------- Ticker search ----------
 
 $("ticker-form").addEventListener("submit", (e) => {
   e.preventDefault();
   const ticker = $("ticker-input").value.trim().toUpperCase();
-  if (ticker) renderReport({ ...PLACEHOLDER, company: ticker, ticker });
+  if (ticker) loadReport(ticker);
 });
 
-// ---------- Ask box: retrieve the 5 closest chunks from pgvector, then Gemma answers citing them ----------
+// ---------- Ask box: 5 closest chunks for the ticker + its exact numbers, then Gemma answers citing them ----------
 
 $("ask-input").addEventListener("input", () => {
   $("ask-count").textContent = `${$("ask-input").value.length} / 500`;
@@ -129,21 +155,27 @@ $("ask-form").addEventListener("submit", async (e) => {
     const resp = await fetch("/api/ask", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ query: $("ask-input").value }),
+      body: JSON.stringify({ query: $("ask-input").value, ticker: current?.ticker }),
     });
     const data = await resp.json();
     results.replaceChildren();
     // Answers and passages come from the model and the database, so they are set with textContent, never innerHTML.
     if (data.answer) {
       const div = html(`<div class="answer"><div class="meta"></div><div></div></div>`);
-      div.children[0].textContent = `Answer (${data.model}, data snapshot ${data.data_version})`;
+      div.children[0].textContent = `Answer (${data.model}, ${data.ticker ? data.ticker + " sources only, " : ""}data snapshot ${data.data_version})`;
       div.children[1].textContent = data.answer;
       results.appendChild(div);
     }
     if (data.error) results.appendChild(Object.assign(document.createElement("p"), { className: "muted", textContent: data.error }));
+    if (data.facts) {
+      const div = html(`<details class="result"><summary class="meta"></summary><pre></pre></details>`);
+      div.children[0].textContent = "[F] exact numbers given to the model (computed from SEC XBRL and House PTRs, not by the model)";
+      div.children[1].textContent = data.facts;
+      results.appendChild(div);
+    }
     (data.results || []).forEach((r, i) => {
       const div = html(`<div class="result"><div class="meta"></div><div></div></div>`);
-      div.children[0].textContent = `[${i + 1}] ${r.doc_type} ${r.ticker || ""} · ${r.source} · similarity ${r.similarity.toFixed(2)}`;
+      div.children[0].textContent = `[${i + 1}] ${r.doc_type} ${r.ticker || ""} ${r.section || ""} · ${r.source} · similarity ${r.similarity.toFixed(2)}`;
       if (r.source_url) {
         div.children[0].append(" · ", Object.assign(document.createElement("a"), { href: r.source_url, target: "_blank", textContent: "open source" }));
       }
@@ -156,4 +188,4 @@ $("ask-form").addEventListener("submit", async (e) => {
   button.disabled = false;
 });
 
-renderReport(PLACEHOLDER);
+loadReport(DEFAULT_TICKER);

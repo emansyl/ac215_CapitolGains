@@ -2,8 +2,11 @@
 
 ## RAG quality (from docs/RAG_EXAMPLE.md)
 
-- [ ] Filter retrieval by ticker on the report page (`WHERE ticker = $1`, plus PTRs mentioning it). Fixes the wrong-company answer in Example 2.
-- [ ] Drop 10-K cover pages / tables of contents before embedding (they match every question about the company).
+- [x] Filter retrieval by ticker (`WHERE ticker = $1`, plus PTRs listing it). Fixed the wrong-company answer in Example 2.
+- [x] Drop 10-K cover pages / tables of contents before embedding: only Items 1, 1A and 7 are embedded.
+- [x] Give the model exact numbers (`[F]`) instead of letting it do arithmetic.
+- [ ] "Who traded X" lists every trade on the page, but the 1B model names only one of them. Answer trade questions straight from the trades table, or use a bigger model.
+- [ ] JPMorgan's MD&A lives in its annual report, not under Item 7; find it by its own heading.
 - [ ] Compare Gemma 3 1B vs 4B vs Gemini on the same questions; check that each citation's ticker matches the sentence.
 
 ## LLM
@@ -19,19 +22,22 @@
 
 ## Front end: wire real data into the report page
 
-The page in `services/web/public/` follows the MS1 sketch but shows placeholder data (`PLACEHOLDER` in `app.js`). Only the Ask box is live (vector search).
+The page in `src/frontend-app/public/` follows the MS1 sketch and loads `GET /api/report/:ticker`.
 
-- [ ] Add a `GET /api/report/:ticker` endpoint and replace `PLACEHOLDER` with its response; make the ticker search load it.
-- [ ] KPI cards + 5-yr trend: compute revenue, operating margin, free cash flow, and debt/equity from XBRL in plain Python (with backup tags), and store them in a numbers table.
+- [x] `GET /api/report/:ticker`; the ticker search loads it.
+- [x] KPI cards + 5-yr trend: revenue, net margin, operating cash flow and diluted EPS from XBRL in plain Python (with backup tags), stored in the `reports` table.
+- [x] Year-over-year flags (declines of 2%+, losses, margin drops), computed, not written by the model.
+- [x] Congressional trades table: parsed PTR trades (date, member, buy/sell, amount range, days to disclose = filing date − trade date, link to PDF).
+- [x] Financials and Congress tabs.
+- [ ] Add operating margin, free cash flow and debt/equity (needs per-company tag fallbacks; banks report these differently).
 - [ ] Summary + Sources: cited summary from 10-K Items 1, 1A, 7 (LLM step above); each source links to the exact passage.
-- [ ] Congressional trades table: parsed PTR trades matched to tickers (date, member, buy/sell, amount range, days to disclose = notification date − trade date, link to PDF).
+- [ ] Risks tab: what changed in Item 1A since last year (needs the previous 10-K embedded too).
 - [ ] Price + trades chart: needs a daily stock price source (not one of our 3 data sources yet).
-- [ ] Financials, Risks, Congress tabs: currently placeholder panels.
 
 ## Pipeline follow-ups
 
 - [ ] OCR for scanned (paper) PTRs, which are skipped today.
-- [ ] Split 10-Ks by section (Items 1, 1A, 7) instead of fixed word counts.
+- [x] Split 10-Ks by section (Items 1, 1A, 7) before chunking.
 - [x] MS2: manifest.json + snapshot ID per pull, stored on every chunk (`data_version`).
 - [ ] Version data/raw with DVC (GCS remote) once billing exists.
 - [ ] Deploy to Cloud Run with `src/deployment/` once billing exists (scripts ready, not run).

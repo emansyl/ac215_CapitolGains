@@ -11,22 +11,23 @@
   <header class="topbar">
     <a class="logo" href="/">CapitolGains</a>
     <form id="ticker-form" class="ticker-form">
-      <input id="ticker-input" placeholder="Search a ticker..." maxlength="8" autocomplete="off">
+      <input id="ticker-input" placeholder="Ticker: AAPL, MSFT, NVDA, AMZN, JPM" maxlength="8" autocomplete="off">
       <button>Go</button>
     </form>
     <span class="disclaimer">not investment advice</span>
   </header>
 
   <main>
-    <!-- (5) Follow-up questions, moved to the top of the page. Today: retrieval from pgvector + Gemma answer via /api/ask -->
+    <!-- (5) Follow-up questions, moved to the top of the page: retrieval from pgvector (this ticker only) + exact numbers + Gemma via /api/ask -->
     <form id="ask-form" class="ask">
-      <input id="ask-input" maxlength="500" placeholder='Ask about this filing... e.g. "why did margins rise?"' autocomplete="off">
+      <input id="ask-input" maxlength="500" placeholder='Ask about this company... e.g. "who in Congress sold this stock?"' autocomplete="off">
       <span class="muted" id="ask-count">0 / 500</span>
       <button>Ask</button>
     </form>
     <div id="ask-results"></div>
 
     <p class="report-title" id="report-title"></p>
+    <p class="muted" id="report-error"></p>
 
     <nav class="tabs">
       <button class="tab active" data-tab="overview">Overview</button>
@@ -38,7 +39,7 @@
 
     <!-- Overview tab -->
     <section class="panel" id="tab-overview">
-      <!-- (1) Every number is computed from SEC XBRL data -->
+      <!-- (1) Every number is computed from SEC XBRL data in plain Python (data-processor/report_data.py) -->
       <div class="kpis" id="kpis"></div>
 
       <div class="middle">
@@ -47,10 +48,11 @@
           <div id="trend-chart"></div>
         </div>
 
-        <!-- (2) Each sentence cites a 10-K passage; click to open it -->
+        <!-- (2) Year-over-year declines, computed from the numbers (a 10-K won't always say revenue fell) -->
         <div class="card">
-          <h3>Summary</h3>
-          <div id="summary"></div>
+          <h3>Year-over-year flags</h3>
+          <ul class="flags" id="flags"></ul>
+          <p class="muted">Computed from the XBRL numbers, not written by the model. The AI summary of Items 1, 1A and 7 is next (MS3).</p>
         </div>
 
         <div class="card">
@@ -66,15 +68,17 @@
           <thead><tr><th>Trade date</th><th>Member</th><th>Type</th><th>Amount</th><th>Days to disclose</th><th>Src</th></tr></thead>
           <tbody id="trades"></tbody>
         </table>
-        <div class="price-row"><span class="muted">price + trades</span><div id="price-chart"></div></div>
+        <p class="muted" id="trades-note"></p>
       </div>
     </section>
 
     <!-- Other tabs: placeholders until their data is wired up (see TODO.md) -->
-    <section class="panel hidden" id="tab-financials"><div class="card placeholder">Financials: full XBRL charts and tables go here.</div></section>
+    <section class="panel hidden" id="tab-financials"><div class="card"><h3>5-year financials (SEC XBRL)</h3><table class="trades" id="financials"></table>
+      <p class="muted">Diluted EPS shows only the years in the newest 10-K, so a stock split can't look like a drop.</p></div></section>
     <section class="panel hidden" id="tab-risks"><div class="card placeholder">Risks: 10-K Item 1A risk factors and year-over-year changes go here.</div></section>
-    <section class="panel hidden" id="tab-congress"><div class="card placeholder">Congress: every matched House trade for this ticker goes here.</div></section>
-    <section class="panel hidden" id="tab-ask"><div class="card placeholder">Ask a question in the box at the top. It finds the 5 closest passages, then Gemma 3 (1B, running locally) writes a short answer citing them as [1]-[5].</div></section>
+    <section class="panel hidden" id="tab-congress"><div class="card"><h3>Every House trade for this ticker in the pulled reports</h3>
+      <table class="trades"><thead><tr><th>Trade date</th><th>Member</th><th>Type</th><th>Amount</th><th>Days to disclose</th><th>Src</th></tr></thead><tbody id="all-trades"></tbody></table></div></section>
+    <section class="panel hidden" id="tab-ask"><div class="card placeholder">Ask a question in the box at the top. It finds the 5 closest passages, then Gemma 3 (1B, running locally) writes a short answer citing them as [1]-[5], plus [F] for exact numbers.</div></section>
 
   </main>
 

@@ -26,9 +26,9 @@ Needs [Docker Desktop](https://www.docker.com/products/docker-desktop/) with abo
 | RAG: chunking, vectorization, vector DB | [`src/data-processor`](src/data-processor), [`src/model-deploy`](src/model-deploy), pgvector in [`docker-compose.yml`](docker-compose.yml) |
 | End-to-end retrieval example (query -> context -> answer) | [`docs/RAG_EXAMPLE.md`](docs/RAG_EXAMPLE.md), raw responses in [`docs/evidence/*.json`](docs/evidence) |
 | Logs from a full run | [`docs/evidence/logs/`](docs/evidence/logs) |
-| Mock-up + working app skeleton | MS1 sketch [`docs/mockup.png`](docs/mockup.png); app [`docs/evidence/app_report_page.png`](docs/evidence/app_report_page.png), [`app_ask_answer.png`](docs/evidence/app_ask_answer.png) |
+| Mock-up + working app | MS1 sketch [`docs/mockup.png`](docs/mockup.png); app [`docs/evidence/app_report_page.png`](docs/evidence/app_report_page.png), [`app_financials.png`](docs/evidence/app_financials.png), [`app_ask_answer.png`](docs/evidence/app_ask_answer.png) |
 | Slides | [`docs/slides/CapitolGains_MS2.pptx`](docs/slides/CapitolGains_MS2.pptx) (speaker notes included) |
-| Tests | `scripts/run_tests.sh` (15 tests across 3 services) |
+| Tests | `scripts/run_tests.sh` (27 tests across 3 services) |
 | Cloud deployment (prepared, not yet run) | [`src/deployment/`](src/deployment) |
 
 ## Pipeline
@@ -37,12 +37,12 @@ Needs [Docker Desktop](https://www.docker.com/products/docker-desktop/) with abo
 flowchart LR
     SEC[(SEC EDGAR<br/>XBRL + 10-Ks)] --> dc
     House[(House Clerk<br/>PTR PDFs)] --> dc
-    dc["1. data-collector<br/>+ manifest.json"] -->|data/raw/| dp["4. data-processor<br/>extract text, 80-word chunks"]
+    dc["1. data-collector<br/>+ manifest.json"] -->|data/raw/| dp["4. data-processor<br/>10-K Items 1/1A/7, 80-word chunks<br/>+ report numbers (no model)"]
     dp <-->|chunk text / vectors| md["3. model-deploy<br/>bge-small embedder"]
-    dp -->|chunks + vectors + data_version| db[("2. pgvector<br/>Postgres")]
+    dp -->|chunks + vectors + data_version,<br/>reports table| db[("2. pgvector<br/>Postgres")]
     user((Browser)) --> web["6. frontend-app<br/>Node, localhost:3000"]
     web <-->|question / vector| md
-    web -->|nearest chunks| db
+    web -->|nearest chunks for one ticker,<br/>report numbers| db
     web <-->|prompt / cited answer| llm["5. llm<br/>Gemma 3 1B (Ollama)"]
 ```
 
@@ -51,9 +51,9 @@ flowchart LR
 | 1 | [`data-collector`](src/data-collector) | Downloads XBRL facts, 10-Ks, and House PTRs into `data/raw/`, writes `manifest.json` with a data snapshot ID, then exits | 512 MB |
 | 2 | `pgvector` | Postgres with the pgvector extension; stores chunks and their vectors | 1 GB |
 | 3 | [`model-deploy`](src/model-deploy) | FastAPI service that turns text into 384-number vectors (`BAAI/bge-small-en-v1.5`, no API key) | 2 GB |
-| 4 | [`data-processor`](src/data-processor) | Extracts text from PTR PDFs and the newest 10-K per company, splits it into 80-word chunks, embeds them, loads pgvector in one transaction, then exits | 1 GB |
+| 4 | [`data-processor`](src/data-processor) | Computes each ticker's report numbers, year-over-year flags and House trades from XBRL and the PTRs (plain Python). Extracts PTR text and Items 1, 1A and 7 of the newest 10-K per company, splits it into 80-word chunks, embeds them, loads pgvector in one transaction, then exits | 1 GB |
 | 5 | [`llm`](src/llm) | Gemma 3 1B (4-bit) served by Ollama on 4 CPUs; writes the answer. Not fine-tuned (that's MS3) | 3 GB |
-| 6 | [`frontend-app`](src/frontend-app) | Report page (placeholder numbers for now) with a live Ask box: retrieve 5 chunks, then Gemma answers citing them | 512 MB |
+| 6 | [`frontend-app`](src/frontend-app) | Report page with real numbers, flags and trades for the 5 tickers, plus the Ask box: retrieve 5 chunks for that ticker, add its exact numbers, then Gemma answers citing them | 512 MB |
 
 Startup order comes from `depends_on` conditions. data-processor waits for data-collector to *finish successfully* and for pgvector and model-deploy to be *healthy*. frontend-app waits for data-processor to finish and llm to be healthy.
 
@@ -61,7 +61,7 @@ Startup order comes from `depends_on` conditions. data-processor waits for data-
 
 After the first run, `docker compose up` reuses what's there:
 - data-collector skips the pull if `data/raw/manifest.json` exists.
-- data-processor skips embedding if the database already holds chunks from **the same snapshot ID**. If the data changed, it rebuilds.
+- data-processor skips embedding if the database already holds chunks from **the same snapshot ID** and the same chunking (`PROCESSING_VERSION`). If either changed, it rebuilds. The report numbers are recomputed every run (about a second).
 
 Each skip is logged. To re-download everything and rebuild the database:
 
@@ -82,6 +82,22 @@ Every container appends one line per step to `logs/<container>.log` (gitignored)
 
 The House PTR list is "the newest 100 filings of the year", so a pull on a later day gives a new snapshot. That's expected, and the ID makes the change visible. DVC with a Cloud Storage remote replaces this in MS3, once the GCP project has billing.
 
+## What's computed and what's the model
+
+Financial numbers come from code; the model only writes sentences.
+
+| Part | How | Why |
+| --- | --- | --- |
+| Revenue, net income, net margin, cash flow, EPS (5 years) | Plain Python over SEC XBRL (`src/data-processor/report_data.py`) | A 1B model can't be trusted with arithmetic; these must be exact and repeatable |
+| Year-over-year flags ("Net income fell 55% in FY2023") | Plain Python: any metric down 2%+, turned negative, or margin down 2+ points | A 10-K won't always say revenue fell; the numbers will. Tracking 5 years catches it |
+| House trades, days to disclose | Regex over PTR PDF text, filing date − trade date | Structured data, so the table is exact |
+| Which passages to show | Embedding search (bge-small + pgvector), filtered to one ticker | Finds relevant 10-K text without keyword rules |
+| The written answer | Gemma 3 1B, temperature 0, fixed seed | Turns the passages and the `[F]` numbers into 2-3 cited sentences |
+
+The prompt gives the model the exact numbers as `[F]` and tells it not to calculate new ones. The page shows the same `[F]` block under each answer, so a reader can check the model against the numbers.
+
+Still being decided: how much of the 10-K summary to make deterministic (e.g. parsing every table) versus leaving to the model. See `TODO.md`.
+
 ## Credentials
 
 - The only secret-like value is the SEC contact string `SEC_USER_AGENT`. It lives in `.env` (gitignored; `.env.example` is the template), and compose passes it to data-collector only.
@@ -93,10 +109,11 @@ The House PTR list is "the newest 100 filings of the year", so a pull on a later
 
 - **pgvector instead of ChromaDB:** one Postgres for vectors now and the numbers and trades tables later, with standard SQL and transactions.
 - **Separate embedder container:** documents and questions must use the same model. One service guarantees that, and the model is baked into the image.
-- **Only the newest 10-K per company is embedded:** fast on a laptop CPU; the other 20 are pulled and listed in DATA.md.
+- **Only the newest 10-K per company is embedded, and only Items 1, 1A and 7:** as planned in MS1. Dropping the cover page, contents and exhibits cut the chunks from 4,653 to 1,556 and stopped cover pages from crowding out real passages. The other 20 10-Ks are pulled and listed in DATA.md.
 - **5 example stocks instead of 100:** keeps a first run short.
 - **Ask box moved to the top of the page**, and answers come from a local Gemma 3 1B, so no API key or billing is needed.
-- **Fixed 80-word chunks for now:** splitting 10-Ks by Item 1/1A/7 is next. The RAG example shows why: cover-page chunks crowd out real content.
+- **Search is filtered to one ticker,** after the first version answered an NVIDIA question from Microsoft's 10-K (see the RAG example).
+- **Report numbers are computed in Python, not by the LLM,** and the 5-year view flags declines.
 
 ## Tests
 
@@ -104,7 +121,7 @@ The House PTR list is "the newest 100 filings of the year", so a pull on a later
 scripts/run_tests.sh
 ```
 
-This runs pytest for data-collector (5 tests) and data-processor (6), plus `node --test` for frontend-app (4). Node runs in a throwaway container if it isn't installed. Each service README says what its tests cover.
+This runs pytest for data-collector (5 tests) and data-processor (15), plus `node --test` for frontend-app (7). Node runs in a throwaway container if it isn't installed. Each service README says what its tests cover.
 
 ## Local development without Docker
 
@@ -114,10 +131,10 @@ Install [uv](https://docs.astral.sh/uv/getting-started/installation/). Each Pyth
 
 ```
 src/data-collector/   pull_data.py (download + manifest), make_data_doc.py (docs/DATA.md)
-src/data-processor/   preprocess.py (extract, chunk, embed, load pgvector)
+src/data-processor/   preprocess.py (extract, 10-K items, chunk, embed, load pgvector), report_data.py (numbers, flags, trades)
 src/model-deploy/     embedding API (FastAPI + fastembed)
 src/llm/              Gemma 3 1B on Ollama (answers now; fine-tuning target in MS3)
-src/frontend-app/     Express server + static report page
+src/frontend-app/     Express server (report, search, ask APIs) + static report page
 src/deployment/       Cloud Run deploy scripts and hosting options (not yet run)
 docs/                 DATA.md, RAG_EXAMPLE.md, mockup.png, evidence/
 scripts/              run_tests.sh, setup_data.sh

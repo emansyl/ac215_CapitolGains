@@ -1,6 +1,8 @@
 # Milestone 2 handoff: what's left and why
 
 > **Status (Oct 18):** gap items 1-9 are done; see the "Milestone 2 deliverables" table in the main README. Item 3 went with option (a), the local Gemma answer step. Item 6 used `src/llm` for the Gemma container. Remaining: slides, a fresh-clone run on a teammate's machine, and submitting the hash.
+>
+> **Update (Oct 19, after the TF check-in):** 10-Ks are now cut to Items 1, 1A and 7 before embedding, search is filtered to one ticker, and the report page shows real numbers, year-over-year flags and parsed House trades, all computed in Python (`src/data-processor/report_data.py`). The model gets those numbers as `[F]` instead of calculating. See "What's computed and what's the model" in the README.
 
 **Due:** Tue Oct 20, 10:00 PM ET. Submit the **full commit hash of the `milestone2` branch** on Canvas.
 **Graded by:** a 15-minute team presentation to our TF plus group and individual Q&A on the repo (see "Presentation prep").

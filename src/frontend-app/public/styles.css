@@ -43,10 +43,7 @@ main { max-width: 1200px; margin: 0 auto; padding: 16px 24px 48px; }
 .kpi .value { font-size: 24px; font-weight: 700; }
 .middle { display: grid; grid-template-columns: 1fr 1.2fr 0.9fr; gap: 16px; }
 
-/* Summary + sources */
-#summary p { margin: 0 0 10px; line-height: 1.5; font-size: 14px; }
-#summary h4 { margin: 12px 0 6px; font-size: 14px; }
-.cite { color: var(--accent); font-size: 12px; text-decoration: none; margin-left: 2px; }
+/* Sources */
 .sources { margin: 0; padding-left: 0; list-style: none; font-size: 14px; line-height: 1.9; }
 .sources a { color: var(--accent); text-decoration: none; }
 
@@ -55,8 +52,9 @@ main { max-width: 1200px; margin: 0 auto; padding: 16px 24px 48px; }
 .trades th { text-align: left; color: var(--muted); font-weight: 500; border-bottom: 1px solid var(--border); padding: 6px 4px; }
 .trades td { padding: 6px 4px; }
 .trades a { color: var(--accent); text-decoration: none; }
-.price-row { display: flex; align-items: center; gap: 16px; margin-top: 10px; }
-.price-row > div { flex: 1; }
+.trades td.late { font-weight: 700; }
+.flags { margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.6; }
+.result pre { white-space: pre-wrap; font: inherit; margin: 6px 0 0; }
 
 /* Ask box + results */
 .ask { display: flex; gap: 10px; align-items: center; border: 1px solid #9ec5fe; border-radius: 8px; padding: 10px; }

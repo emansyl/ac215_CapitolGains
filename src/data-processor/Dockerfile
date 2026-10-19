@@ -7,5 +7,5 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev
 ENV PATH="/app/.venv/bin:$PATH"
 
-COPY preprocess.py .
+COPY preprocess.py report_data.py ./
 CMD ["python", "preprocess.py"]

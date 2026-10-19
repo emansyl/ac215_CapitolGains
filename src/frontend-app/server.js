@@ -1,6 +1,7 @@
-// Web app: serves the static page in public/ plus two endpoints backed by pgvector.
+// Web app: serves the static page in public/ plus endpoints backed by Postgres.
+//   GET  /api/report/:ticker  numbers, year-over-year flags and House trades (computed in data-processor, no model)
 //   POST /api/search  question -> 5 closest chunks
-//   POST /api/ask     question -> 5 closest chunks -> Gemma writes a short answer citing them as [1]-[5]
+//   POST /api/ask     question -> 5 closest chunks + the ticker's exact numbers -> Gemma writes a short cited answer
 const fs = require("fs");
 const express = require("express");
 const { Pool } = require("pg");
@@ -36,12 +37,26 @@ async function authHeaders(url) {
   return { Authorization: `Bearer ${await resp.text()}` };
 }
 
+// Company names people type, so "Who sold Microsoft stock?" searches Microsoft's documents only.
+const COMPANY_NAMES = { AAPL: ["apple"], MSFT: ["microsoft"], NVDA: ["nvidia"], AMZN: ["amazon"], JPM: ["jpmorgan", "jp morgan"] };
+
+// The ticker a question is about: a ticker or company name in the question wins, else the report open on the page.
+function detectTicker(query, fallback) {
+  for (const [ticker, names] of Object.entries(COMPANY_NAMES)) {
+    if (new RegExp(`\\b${ticker}\\b`).test(query) || names.some((n) => new RegExp(`\\b${n}`, "i").test(query))) return ticker;
+  }
+  const t = String(fallback || "").toUpperCase();
+  return COMPANY_NAMES[t] ? t : null;
+}
+
 // Trim the question and cap its length so one request can't send a huge prompt downstream.
 function cleanQuery(raw) {
   return String(raw || "").trim().slice(0, MAX_QUERY_CHARS);
 }
 
-async function retrieve(query) {
+// With a ticker, search only that company's 10-K passages and the House reports that list its ticker.
+// Without the filter, an NVIDIA question can match Microsoft's near-identical supply-chain paragraph (docs/RAG_EXAMPLE.md).
+async function retrieve(query, ticker) {
   // 1. Turn the question into a vector with the same model used for the documents.
   const embedResp = await fetch(`${EMBEDDER_URL}/embed`, {
     method: "POST",
@@ -52,23 +67,42 @@ async function retrieve(query) {
 
   // 2. Find the closest chunks by cosine distance (<=> is pgvector's cosine distance operator).
   const { rows } = await pool.query(
-    `SELECT doc_type, ticker, source, source_url, content, data_version, 1 - (embedding <=> $1::vector) AS similarity
-     FROM chunks ORDER BY embedding <=> $1::vector LIMIT $2`,
-    [JSON.stringify(vector), RESULTS]
+    `SELECT doc_type, ticker, source, source_url, section, content, data_version, 1 - (embedding <=> $1::vector) AS similarity
+     FROM chunks
+     WHERE $3::text IS NULL OR ticker = $3 OR (doc_type = 'ptr' AND content LIKE '%(' || $3 || ')%')
+     ORDER BY embedding <=> $1::vector LIMIT $2`,
+    [JSON.stringify(vector), RESULTS, ticker]
   );
   return rows;
 }
 
+async function report(ticker) {
+  const { rows } = await pool.query("SELECT report, facts, trades, data_version FROM reports WHERE ticker = $1", [ticker]);
+  return rows[0] || null;
+}
+
+// Trades only go into the prompt when the question is about trading: the 1B model does worse with more text.
+const TRADE_WORDS = /congress|house|member|representative|\brep\b|trade|traded|trading|sold|sell|bought|buy|purchas/i;
+
+function factsFor(query, row) {
+  if (!row) return null;
+  return TRADE_WORDS.test(query) ? `${row.facts}\nHouse trades:\n${row.trades}` : row.facts;
+}
+
 // The prompt numbers each chunk so the answer can cite it as [1]..[5], the same numbers the page shows.
-function buildPrompt(query, chunks) {
+// Facts (exact numbers computed in Python from XBRL, plus parsed House trades) come first as [F]: the model
+// copies numbers from there instead of doing arithmetic, which a 1B model gets wrong.
+function buildPrompt(query, chunks, facts) {
   const context = chunks
-    .map((c, i) => `[${i + 1}] (${c.doc_type}${c.ticker ? " " + c.ticker : ""}, ${c.source})\n${c.content}`)
+    .map((c, i) => `[${i + 1}] (${c.doc_type}${c.ticker ? " " + c.ticker : ""}${c.section ? " " + c.section : ""}, ${c.source})\n${c.content}`)
     .join("\n\n");
   return [
-    "Answer the question using only the numbered passages below.",
-    "Write 2-3 sentences. After each sentence, cite the passage it came from, like [2].",
-    'If the passages do not answer the question, say "The sources don\'t answer this."',
+    "Answer the question using only the facts and numbered passages below.",
+    "Write 2-3 sentences. After each sentence, cite where it came from, like [F] or [2].",
+    ...(facts ? ["Use numbers only as written in [F]; do not calculate new ones."] : []),
+    'If they do not answer the question, say "The sources don\'t answer this."',
     "",
+    ...(facts ? [`[F] ${facts}`, ""] : []),
     context,
     "",
     `Question: ${query}`,
@@ -82,7 +116,7 @@ async function generate(prompt) {
     body: JSON.stringify({
       model: LLM_MODEL,
       stream: false,
-      options: { temperature: 0 }, // same question + same chunks -> same answer
+      options: { temperature: 0, seed: 215 }, // same question + same chunks -> same answer
       messages: [{ role: "user", content: prompt }],
     }),
   });
@@ -94,15 +128,32 @@ function summarize(rows) {
   return rows.map((r) => `${r.source} (${r.similarity.toFixed(2)})`).join(", ");
 }
 
+app.get("/api/report/:ticker", async (req, res) => {
+  const ticker = String(req.params.ticker).toUpperCase();
+  if (!COMPANY_NAMES[ticker]) {
+    return res.status(404).json({ error: `${ticker} isn't one of the example stocks yet.`, tickers: Object.keys(COMPANY_NAMES) });
+  }
+  try {
+    const row = await report(ticker);
+    if (!row) return res.status(404).json({ error: "No report yet. Has data-processor finished?" });
+    log(`report ${ticker} [data ${row.data_version}]`);
+    res.json({ ...row.report, data_version: row.data_version });
+  } catch (err) {
+    log(`report ${ticker} failed: ${err.message}`);
+    res.status(500).json({ error: "Report failed, see logs/frontend-app.log." });
+  }
+});
+
 app.post("/api/search", async (req, res) => {
   const query = cleanQuery(req.body.query);
   if (!query) return res.status(400).json({ error: "Type a question first." });
 
   try {
-    const rows = await retrieve(query);
+    const ticker = detectTicker(query, req.body.ticker);
+    const rows = await retrieve(query, ticker);
     const dataVersion = rows[0]?.data_version;
-    log(`search "${query}" [data ${dataVersion}] -> ${summarize(rows)}`);
-    res.json({ query, data_version: dataVersion, results: rows });
+    log(`search "${query}" [ticker ${ticker || "any"}, data ${dataVersion}] -> ${summarize(rows)}`);
+    res.json({ query, ticker, data_version: dataVersion, results: rows });
   } catch (err) {
     log(`search "${query}" failed: ${err.message}`);
     res.status(500).json({ error: "Search failed, see logs/frontend-app.log." });
@@ -113,9 +164,11 @@ app.post("/api/ask", async (req, res) => {
   const query = cleanQuery(req.body.query);
   if (!query) return res.status(400).json({ error: "Type a question first." });
 
-  let rows;
+  const ticker = detectTicker(query, req.body.ticker);
+  let rows, facts;
   try {
-    rows = await retrieve(query);
+    rows = await retrieve(query, ticker);
+    facts = ticker ? factsFor(query, await report(ticker)) : null;
   } catch (err) {
     log(`ask "${query}" search failed: ${err.message}`);
     return res.status(500).json({ error: "Search failed, see logs/frontend-app.log." });
@@ -125,12 +178,12 @@ app.post("/api/ask", async (req, res) => {
   // If the LLM is down, still return the passages so the page shows something useful.
   try {
     const started = Date.now();
-    const answer = await generate(buildPrompt(query, rows));
-    log(`ask "${query}" [data ${dataVersion}] -> ${summarize(rows)} -> answer in ${Date.now() - started} ms: ${answer}`);
-    res.json({ query, data_version: dataVersion, model: LLM_MODEL, answer, results: rows });
+    const answer = await generate(buildPrompt(query, rows, facts));
+    log(`ask "${query}" [ticker ${ticker || "any"}, data ${dataVersion}] -> ${summarize(rows)} -> answer in ${Date.now() - started} ms: ${answer}`);
+    res.json({ query, ticker, data_version: dataVersion, model: LLM_MODEL, answer, facts: facts || null, results: rows });
   } catch (err) {
     log(`ask "${query}" llm failed: ${err.message}`);
-    res.json({ query, data_version: dataVersion, answer: null, error: "The answer model is unavailable; showing passages only.", results: rows });
+    res.json({ query, ticker, data_version: dataVersion, answer: null, facts: facts || null, error: "The answer model is unavailable; showing passages only.", results: rows });
   }
 });
 
@@ -139,4 +192,4 @@ if (require.main === module) {
   app.listen(port, () => log(`listening on port ${port}`));
 }
 
-module.exports = { app, cleanQuery, buildPrompt, MAX_QUERY_CHARS };
+module.exports = { app, cleanQuery, buildPrompt, detectTicker, factsFor, MAX_QUERY_CHARS };

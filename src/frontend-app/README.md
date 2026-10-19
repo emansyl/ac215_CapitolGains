@@ -1,12 +1,15 @@
 # frontend-app
 
-Node/Express web app at http://localhost:3000: the report page from the MS1 sketch plus the live Ask box.
+Node/Express web app at http://localhost:3000: the report page from the MS1 sketch, with real numbers and trades, plus the Ask box.
 
 | Endpoint | What it does |
 | --- | --- |
-| `GET /` | Report page (`public/`). KPIs, summary and trades are placeholder data for now (see `TODO.md`). |
-| `POST /api/search` `{"query"}` | Embed the question (model-deploy), return the 5 closest chunks from pgvector by cosine distance |
-| `POST /api/ask` `{"query"}` | Same retrieval, then the `llm` service (Gemma 3 1B) writes a 2-3 sentence answer citing the chunks as [1]-[5]. If the LLM is down it still returns the passages. |
+| `GET /` | Report page (`public/`): KPI cards, 5-year trend, year-over-year flags, sources and House trades for one ticker (AAPL by default; search any of the 5). Financials and Congress tabs show the full tables. The AI summary and Risks tab are next (`TODO.md`). |
+| `GET /api/report/:ticker` | The ticker's row from the `reports` table, computed by data-processor in plain Python. 404 with the list of tickers for anything else. |
+| `POST /api/search` `{"query", "ticker"?}` | Embed the question (model-deploy), return the 5 closest chunks from pgvector by cosine distance, for one ticker |
+| `POST /api/ask` `{"query", "ticker"?}` | Same retrieval, plus the ticker's exact numbers as `[F]` (and its House trades if the question is about trading). Then the `llm` service (Gemma 3 1B, temperature 0, fixed seed) writes a 2-3 sentence answer citing `[F]` and [1]-[5]. If the LLM is down it still returns the passages. |
+
+**Which ticker:** a ticker or company name in the question wins ("Who sold Microsoft stock?" → MSFT), otherwise the report open on the page. Retrieval then only searches that company's 10-K chunks and the House reports that list its ticker, so a question about NVIDIA can't be answered from Microsoft's 10-K.
 
 Each response includes `data_version`, the data snapshot the chunks came from. Every request is one line in `logs/frontend-app.log`.
 
@@ -29,4 +32,4 @@ cd src/frontend-app && npm install && npm test
 docker run --rm -v "$PWD":/src:ro node:22-slim sh -c "cp -r /src /app && cd /app && npm ci && npm test"
 ```
 
-Covers question trimming and the 500-character cap, prompt numbering for citations, and that both endpoints reject an empty question with a 400.
+Covers question trimming and the 500-character cap, prompt numbering for citations, the `[F]` facts block, picking the ticker from the question, adding trades only to trading questions, and that both endpoints reject an empty question with a 400.
