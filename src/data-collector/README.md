@@ -31,4 +31,4 @@ uv run pull_data.py && uv run make_data_doc.py
 cd src/data-collector && uv run pytest
 ```
 
-Covers the ticker regex on PTR text, the 10-K filter (skips 10-K/A amendments), and that the snapshot ID is stable and changes when any file changes.
+Covers the ticker regex on PTR text, the 10-K filter (skips 10-K/A amendments), stripping the rotating script tag sec.gov adds to every page (so the same 10-K always hashes the same), and that the snapshot ID is stable and changes when any file changes.

@@ -1,0 +1,284 @@
+{
+    "kpis": [
+        {
+            "fy": "FY2026",
+            "key": "revenue",
+            "label": "Revenue",
+            "value": "$215.9B",
+            "change": "+65%",
+            "series": [
+                26914000000,
+                26974000000,
+                60922000000,
+                130497000000,
+                215938000000
+            ]
+        },
+        {
+            "fy": "FY2026",
+            "key": "net_margin",
+            "label": "Net margin",
+            "value": "55.6%",
+            "change": "-0.2 pts",
+            "series": [
+                36.2,
+                16.2,
+                48.8,
+                55.8,
+                55.6
+            ]
+        },
+        {
+            "fy": "FY2026",
+            "key": "operating_cash_flow",
+            "label": "Operating cash flow",
+            "value": "$102.7B",
+            "change": "+60%",
+            "series": [
+                9108000000,
+                5641000000,
+                28090000000,
+                64089000000,
+                102718000000
+            ]
+        },
+        {
+            "fy": "FY2026",
+            "key": "eps_diluted",
+            "label": "Diluted EPS",
+            "value": "$4.90",
+            "change": "+67%",
+            "series": [
+                1.19,
+                2.94,
+                4.9
+            ]
+        }
+    ],
+    "flags": [
+        "Net income fell 55% in FY2023 ($9.8B to $4.4B)",
+        "Net margin fell 20.0 points in FY2023 (36.2% to 16.2%)",
+        "Operating cash flow fell 38% in FY2023 ($9.1B to $5.6B)"
+    ],
+    "labels": {
+        "revenue": "Revenue",
+        "net_income": "Net income",
+        "net_margin": "Net margin",
+        "eps_diluted": "Diluted EPS",
+        "operating_cash_flow": "Operating cash flow"
+    },
+    "series": {
+        "revenue": [
+            {
+                "fy": "FY2022",
+                "end": "2022-01-30",
+                "value": 26914000000
+            },
+            {
+                "fy": "FY2023",
+                "end": "2023-01-29",
+                "value": 26974000000
+            },
+            {
+                "fy": "FY2024",
+                "end": "2024-01-28",
+                "value": 60922000000
+            },
+            {
+                "fy": "FY2025",
+                "end": "2025-01-26",
+                "value": 130497000000
+            },
+            {
+                "fy": "FY2026",
+                "end": "2026-01-25",
+                "value": 215938000000
+            }
+        ],
+        "net_income": [
+            {
+                "fy": "FY2022",
+                "end": "2022-01-30",
+                "value": 9752000000
+            },
+            {
+                "fy": "FY2023",
+                "end": "2023-01-29",
+                "value": 4368000000
+            },
+            {
+                "fy": "FY2024",
+                "end": "2024-01-28",
+                "value": 29760000000
+            },
+            {
+                "fy": "FY2025",
+                "end": "2025-01-26",
+                "value": 72880000000
+            },
+            {
+                "fy": "FY2026",
+                "end": "2026-01-25",
+                "value": 120067000000
+            }
+        ],
+        "net_margin": [
+            {
+                "fy": "FY2022",
+                "end": "2022-01-30",
+                "value": 36.2
+            },
+            {
+                "fy": "FY2023",
+                "end": "2023-01-29",
+                "value": 16.2
+            },
+            {
+                "fy": "FY2024",
+                "end": "2024-01-28",
+                "value": 48.8
+            },
+            {
+                "fy": "FY2025",
+                "end": "2025-01-26",
+                "value": 55.8
+            },
+            {
+                "fy": "FY2026",
+                "end": "2026-01-25",
+                "value": 55.6
+            }
+        ],
+        "eps_diluted": [
+            {
+                "fy": "FY2024",
+                "end": "2024-01-28",
+                "value": 1.19
+            },
+            {
+                "fy": "FY2025",
+                "end": "2025-01-26",
+                "value": 2.94
+            },
+            {
+                "fy": "FY2026",
+                "end": "2026-01-25",
+                "value": 4.9
+            }
+        ],
+        "operating_cash_flow": [
+            {
+                "fy": "FY2022",
+                "end": "2022-01-30",
+                "value": 9108000000
+            },
+            {
+                "fy": "FY2023",
+                "end": "2023-01-29",
+                "value": 5641000000
+            },
+            {
+                "fy": "FY2024",
+                "end": "2024-01-28",
+                "value": 28090000000
+            },
+            {
+                "fy": "FY2025",
+                "end": "2025-01-26",
+                "value": 64089000000
+            },
+            {
+                "fy": "FY2026",
+                "end": "2026-01-25",
+                "value": 102718000000
+            }
+        ]
+    },
+    "ticker": "NVDA",
+    "trades": [
+        {
+            "type": "Sell (partial)",
+            "filed": "2026-10-14",
+            "amount": "$1,001 - $15,000",
+            "doc_id": "20035487",
+            "member": "Daniel Meuser",
+            "ticker": "NVDA",
+            "source_url": "https://disclosures-clerk.house.gov/public_disc/ptr-pdfs/2026/20035487.pdf",
+            "trade_date": "2026-08-31",
+            "days_to_disclose": 44
+        },
+        {
+            "type": "Sell (partial)",
+            "filed": "2026-09-10",
+            "amount": "$1,001 - $15,000",
+            "doc_id": "20035390",
+            "member": "Gilbert Cisneros",
+            "ticker": "NVDA",
+            "source_url": "https://disclosures-clerk.house.gov/public_disc/ptr-pdfs/2026/20035390.pdf",
+            "trade_date": "2026-08-18",
+            "days_to_disclose": 23
+        },
+        {
+            "type": "Buy",
+            "filed": "2026-09-02",
+            "amount": "$1,001 - $15,000",
+            "doc_id": "20035367",
+            "member": "John J Mr McGuire",
+            "ticker": "NVDA",
+            "source_url": "https://disclosures-clerk.house.gov/public_disc/ptr-pdfs/2026/20035367.pdf",
+            "trade_date": "2026-08-18",
+            "days_to_disclose": 15
+        },
+        {
+            "type": "Buy",
+            "filed": "2026-09-04",
+            "amount": "$1,001 - $15,000",
+            "doc_id": "20035190",
+            "member": "Gilbert Cisneros",
+            "ticker": "NVDA",
+            "source_url": "https://disclosures-clerk.house.gov/public_disc/ptr-pdfs/2026/20035190.pdf",
+            "trade_date": "2026-07-17",
+            "days_to_disclose": 49
+        },
+        {
+            "type": "Buy",
+            "filed": "2026-08-07",
+            "amount": "$1,001 - $15,000",
+            "doc_id": "20035147",
+            "member": "Michael Rulli",
+            "ticker": "NVDA",
+            "source_url": "https://disclosures-clerk.house.gov/public_disc/ptr-pdfs/2026/20035147.pdf",
+            "trade_date": "2026-06-25",
+            "days_to_disclose": 43
+        },
+        {
+            "type": "Buy",
+            "filed": "2026-08-07",
+            "amount": "$1,001 - $15,000",
+            "doc_id": "20035147",
+            "member": "Michael Rulli",
+            "ticker": "NVDA",
+            "source_url": "https://disclosures-clerk.house.gov/public_disc/ptr-pdfs/2026/20035147.pdf",
+            "trade_date": "2025-08-01",
+            "days_to_disclose": 371
+        },
+        {
+            "type": "Sell",
+            "filed": "2026-08-07",
+            "amount": "$1,001 - $15,000",
+            "doc_id": "20035147",
+            "member": "Michael Rulli",
+            "ticker": "NVDA",
+            "source_url": "https://disclosures-clerk.house.gov/public_disc/ptr-pdfs/2026/20035147.pdf",
+            "trade_date": "2025-07-31",
+            "days_to_disclose": 372
+        }
+    ],
+    "company": "NVIDIA CORP",
+    "sources": {
+        "xbrl": "https://data.sec.gov/api/xbrl/companyfacts/CIK0001045810.json",
+        "ten_k": "https://www.sec.gov/Archives/edgar/data/1045810/000104581026000021/nvda-20260125.htm"
+    },
+    "fiscal_year": "FY2026",
+    "data_version": "139f9cc7e3db"
+}

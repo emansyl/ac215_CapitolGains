@@ -1,0 +1,60 @@
+{
+    "query": "Did Amazon's net income ever fall?",
+    "ticker": "AMZN",
+    "data_version": "139f9cc7e3db",
+    "model": "gemma3:1b",
+    "answer": "Yes, in FY2022, Net income turned negative. [2]",
+    "facts": "AMAZON COM INC (AMZN) numbers from SEC XBRL, by fiscal year:\nRevenue: FY2021 $469.8B, FY2022 $514.0B, FY2023 $574.8B, FY2024 $638.0B, FY2025 $716.9B.\nNet income: FY2021 $33.4B, FY2022 -$2.7B, FY2023 $30.4B, FY2024 $59.2B, FY2025 $77.7B.\nNet margin: FY2021 7.1%, FY2022 -0.5%, FY2023 5.3%, FY2024 9.3%, FY2025 10.8%.\nOperating cash flow: FY2021 $46.3B, FY2022 $46.8B, FY2023 $84.9B, FY2024 $115.9B, FY2025 $139.5B.\nDiluted EPS: FY2023 $2.90, FY2024 $5.53, FY2025 $7.17.\nDeclines: Net income turned negative in FY2022 ($33.4B to -$2.7B); Net margin fell 7.6 points in FY2022 (7.1% to -0.5%).",
+    "results": [
+        {
+            "doc_type": "10-K",
+            "ticker": "AMZN",
+            "source": "10k/AMZN/2025-12-31.htm",
+            "source_url": "https://www.sec.gov/Archives/edgar/data/1018724/000101872426000004/amzn-20251231.htm",
+            "section": "Item 7",
+            "content": "increased fulfillment and shipping costs. Changes in foreign exchange rates positively impacted operating income by $903 million in 2025. The increase in AWS operating income in 2025, compared to the prior year, is primarily due to increased sales, partially offset by spending on technology infrastructure that was primarily driven by additional investments to support AWS business growth. Changes in foreign exchange rates negatively impacted operating income by $341 million in 2025. Interest Income and Expense Our interest income was $4.7",
+            "data_version": "139f9cc7e3db",
+            "similarity": 0.7068305226215879
+        },
+        {
+            "doc_type": "10-K",
+            "ticker": "AMZN",
+            "source": "10k/AMZN/2025-12-31.htm",
+            "source_url": "https://www.sec.gov/Archives/edgar/data/1018724/000101872426000004/amzn-20251231.htm",
+            "section": "Item 1A",
+            "content": "of any such controversy may be materially different from our expectations. For example, the Indian tax authority has asserted that tax applies to cloud services fees paid to 16 Table of Contents Amazon in the U.S. We are contesting this position; however, if this matter is adversely resolved, we may be required to pay additional amounts with respect to current and prior periods and our taxes in the future could increase. We regularly assess the likelihood of an adverse outcome",
+            "data_version": "139f9cc7e3db",
+            "similarity": 0.6823085735852389
+        },
+        {
+            "doc_type": "10-K",
+            "ticker": "AMZN",
+            "source": "10k/AMZN/2025-12-31.htm",
+            "source_url": "https://www.sec.gov/Archives/edgar/data/1018724/000101872426000004/amzn-20251231.htm",
+            "section": "Item 7",
+            "content": "February 5, 2026, in our earnings release furnished on Form 8-K as set forth below. These forward-looking statements reflect Amazon.com\u2019s expectations as of February 5, 2026, and are subject to substantial uncertainty. Our results are inherently unpredictable and may be materially affected by many factors, such as fluctuations in foreign exchange rates and energy prices, changes in global economic and geopolitical conditions, tariff and trade policies, resource and supply volatility, including for memory chips, and customer demand and spending (including",
+            "data_version": "139f9cc7e3db",
+            "similarity": 0.6797498869746869
+        },
+        {
+            "doc_type": "10-K",
+            "ticker": "AMZN",
+            "source": "10k/AMZN/2025-12-31.htm",
+            "source_url": "https://www.sec.gov/Archives/edgar/data/1018724/000101872426000004/amzn-20251231.htm",
+            "section": "Item 7",
+            "content": "180 basis points from foreign exchange rates. \u2022 Operating income is expected to be between $16.5 billion and $21.5 billion, compared with $18.4 billion in first quarter 2025. This guidance includes approximately $1 billion of higher year-over-year Amazon Leo costs as we scale in 2026, as well as investment in quick commerce and even sharper prices in our international stores business. \u2022 This guidance assumes, among other things, that no additional business acquisitions, restructurings, or legal settlements are concluded. 30",
+            "data_version": "139f9cc7e3db",
+            "similarity": 0.6640721759753134
+        },
+        {
+            "doc_type": "10-K",
+            "ticker": "AMZN",
+            "source": "10k/AMZN/2025-12-31.htm",
+            "source_url": "https://www.sec.gov/Archives/edgar/data/1018724/000101872426000004/amzn-20251231.htm",
+            "section": "Item 7",
+            "content": "sales primarily represent third-party seller fees, which includes commissions and any related fulfillment and shipping fees, AWS sales, advertising services, Amazon Prime membership fees, and certain digital media content subscriptions. Net sales information is as follows (in millions): Year Ended December 31, 2024 2025 Net Sales: North America $ 387,497 $ 426,305 International 142,906 161,894 AWS 107,556 128,725 Consolidated $ 637,959 $ 716,924 Year-over-year Percentage Growth: North America 10 % 10 % International 9 13 AWS 19 20 Consolidated 11",
+            "data_version": "139f9cc7e3db",
+            "similarity": 0.662697037297665
+        }
+    ]
+}

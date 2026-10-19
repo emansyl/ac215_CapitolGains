@@ -12,7 +12,7 @@ docker compose up --build     # pulls data, chunks + embeds it, starts the app
 
 Open http://localhost:3000 and ask something like "Who in Congress sold Microsoft stock?". Stop with `Ctrl+C`, or `docker compose down` (add `-v` to also delete the database).
 
-Needs [Docker Desktop](https://www.docker.com/products/docker-desktop/) with about 8 GB of memory. The first run takes about 5-15 minutes, mostly image builds. A clean run took 2.5 minutes on an 18-core Mac after the images were built. Later runs skip finished steps and start in seconds.
+Needs [Docker Desktop](https://www.docker.com/products/docker-desktop/) with about 8 GB of memory. The first run takes about 5-15 minutes, mostly image builds. A clean run from a fresh clone took about 3 minutes on an 18-core Mac, including the data download. Later runs skip finished steps and start in seconds.
 
 ## Milestone 2 deliverables
 
@@ -28,7 +28,7 @@ Needs [Docker Desktop](https://www.docker.com/products/docker-desktop/) with abo
 | Logs from a full run | [`docs/evidence/logs/`](docs/evidence/logs) |
 | Mock-up + working app | MS1 sketch [`docs/mockup.png`](docs/mockup.png); app [`docs/evidence/app_report_page.png`](docs/evidence/app_report_page.png), [`app_financials.png`](docs/evidence/app_financials.png), [`app_ask_answer.png`](docs/evidence/app_ask_answer.png) |
 | Slides | [`docs/slides/CapitolGains_MS2.pptx`](docs/slides/CapitolGains_MS2.pptx) (speaker notes included) |
-| Tests | `scripts/run_tests.sh` (27 tests across 3 services) |
+| Tests | `scripts/run_tests.sh` (28 tests across 3 services) |
 | Cloud deployment (prepared, not yet run) | [`src/deployment/`](src/deployment) |
 
 ## Pipeline
@@ -75,7 +75,8 @@ Every container appends one line per step to `logs/<container>.log` (gitignored)
 
 ## Data versions
 
-- data-collector records every file it saves in `data/raw/manifest.json`: source URL, filing metadata and SHA-256. The **snapshot ID** is a 12-character hash of all the file hashes, so the same files always give the same ID. Two separate pulls on 2026-10-18 both produced `79cd94674f58`.
+- data-collector records every file it saves in `data/raw/manifest.json`: source URL, filing metadata and SHA-256. The **snapshot ID** is a 12-character hash of all the file hashes, so the same files always give the same ID. Two separate pulls on 2026-10-19 (a fresh clone and a `REFRESH=1` rerun) both produced `139f9cc7e3db`.
+- sec.gov adds a bot-check `<script>` with a random path to every HTML page it serves, so the same 10-K downloaded on two days used to get two different hashes. data-collector strips that tag before hashing (`clean_sec_html`, tested). Files that really change, like the House index or a company's XBRL file after a new filing, still change the ID.
 - data-processor logs the snapshot it used and stores it on every row (`chunks.data_version`).
 - frontend-app returns `data_version` with every search and answer, and logs it.
 - [`docs/DATA.md`](docs/DATA.md) lists every SEC filing and House report behind the current snapshot, with links. Regenerate it with `cd src/data-collector && uv run make_data_doc.py`.
@@ -121,7 +122,7 @@ Still being decided: how much of the 10-K summary to make deterministic (e.g. pa
 scripts/run_tests.sh
 ```
 
-This runs pytest for data-collector (5 tests) and data-processor (15), plus `node --test` for frontend-app (7). Node runs in a throwaway container if it isn't installed. Each service README says what its tests cover.
+This runs pytest for data-collector (6 tests) and data-processor (15), plus `node --test` for frontend-app (7). Node runs in a throwaway container if it isn't installed. Each service README says what its tests cover.
 
 ## Local development without Docker
 

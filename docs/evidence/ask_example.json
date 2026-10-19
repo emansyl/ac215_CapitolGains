@@ -1,53 +1,60 @@
 {
     "query": "Who in Congress sold Microsoft stock?",
-    "data_version": "79cd94674f58",
+    "ticker": "MSFT",
+    "data_version": "139f9cc7e3db",
     "model": "gemma3:1b",
-    "answer": "According to the provided passages, Hon. Michael Rulli in the House of Representatives sold Microsoft stock. [5]",
+    "answer": "According to the provided text, Thomas H. Kean sold Microsoft stock on 2026-08-27, for $15,001 - $50,000.",
+    "facts": "MICROSOFT CORPORATION (MSFT) numbers from SEC XBRL, by fiscal year:\nRevenue: FY2022 $198.3B, FY2023 $211.9B, FY2024 $245.1B, FY2025 $281.7B, FY2026 $331.8B.\nNet income: FY2022 $72.7B, FY2023 $72.4B, FY2024 $88.1B, FY2025 $101.8B, FY2026 $133.7B.\nNet margin: FY2022 36.7%, FY2023 34.1%, FY2024 36.0%, FY2025 36.1%, FY2026 40.3%.\nOperating cash flow: FY2022 $89.0B, FY2023 $87.6B, FY2024 $118.5B, FY2025 $136.2B, FY2026 $182.9B.\nDiluted EPS: FY2024 $11.80, FY2025 $13.64, FY2026 $17.95.\nDeclines: Net margin fell 2.6 points in FY2023 (36.7% to 34.1%).\nHouse trades:\nLisa McClain: buy of MSFT on 2026-09-30, $1,001 - $15,000, disclosed 12 days later.\nMichael Rulli: sell (partial) of MSFT on 2026-09-28, $1,001 - $15,000, disclosed 4 days later.\nMaria Elvira Salazar: sell (partial) of MSFT on 2026-09-24, $1,001 - $15,000, disclosed 13 days later.\nCleo Fields: buy of MSFT on 2026-09-10, $1,001 - $15,000, disclosed 21 days later.\nCleo Fields: buy of MSFT on 2026-09-10, $1,001 - $15,000, disclosed 21 days later.\nThomas H. Kean: sell (partial) of MSFT on 2026-08-27, $15,001 - $50,000, disclosed 16 days later.\nDavid J. Taylor: sell of MSFT on 2026-08-26, $1,001 - $15,000, disclosed 10 days later.\nKevin Hern: sell (partial) of MSFT on 2026-08-21, $15,001 - $50,000, disclosed 11 days later.\nGilbert Cisneros: buy of MSFT on 2026-08-18, $15,001 - $50,000, disclosed 23 days later.\nJosh Gottheimer: buy of MSFT on 2026-08-14, $250,001 - $500,000, disclosed 31 days later.",
     "results": [
-        {
-            "doc_type": "10-K",
-            "ticker": "MSFT",
-            "source": "10k/MSFT/2026-06-30.htm",
-            "source_url": "https://www.sec.gov/Archives/edgar/data/789019/000119312526323660/msft-20260630.htm",
-            "content": "98052-6399 ( 425 ) 882-8080 www.microsoft.com/investor Securities registered pursuant to Section 12(b) of the Act: Title of each class Trading Symbol Name of exchange on which registered Common stock, $ 0.00000625 par value per share MSFT Nasdaq 3.125% Notes due 2028 MSFT Nasdaq 2.625% Notes due 2033 MSFT Nasdaq Securities registered pursuant to Section 12(g) of the Act: N one Indicate by check mark if the registrant is a well-known seasoned issuer, as defined in Rule 405 of the Securities",
-            "data_version": "79cd94674f58",
-            "similarity": 0.7444102764129639
-        },
         {
             "doc_type": "ptr",
             "ticker": null,
             "source": "house/ptr-pdfs/2026/20035390.pdf",
             "source_url": "https://disclosures-clerk.house.gov/public_disc/ptr-pdfs/2026/20035390.pdf",
+            "section": null,
             "content": "[ST] S (partial) 08/20/2026 09/04/2026 $1,001 - $15,000 F S : New S O : 150 Main Street Trust > Bank of America Microsoft Corporation - Common Stock (MSFT) [ST] P 08/18/2026 09/04/2026 $15,001 - $50,000 F S : New S O : 150 Main Street Trust > Bank of America Moog Inc. Class A Common Stock (MOG.A) [ST] P 08/07/2026 09/04/2026 $15,001 - $50,000 F S : New S O : 150 Main Street Trust > Bank of America",
-            "data_version": "79cd94674f58",
+            "data_version": "139f9cc7e3db",
             "similarity": 0.7364420357145729
-        },
-        {
-            "doc_type": "10-K",
-            "ticker": "MSFT",
-            "source": "10k/MSFT/2026-06-30.htm",
-            "source_url": "https://www.sec.gov/Archives/edgar/data/789019/000119312526323660/msft-20260630.htm",
-            "content": "of Shareholders to be held on December 8, 2026 are incorporated by reference into Part III. MICROSOFT CORPORATION FORM 10-K For the Fiscal Year Ended June 30, 2026 INDEX Page PART I Item 1. Business 3 Information about our Executive Officers 12 Item 1A. Risk Factors 14 Item 1B. Unresolved Staff Comments 29 Item 1C. Cybersecurity 29 Item 2. Properties 31 Item 3. Legal Proceedings 31 Item 4. Mine Safety Disclosures 31 PART II Item 5. Market for Registrant\u2019s Common",
-            "data_version": "79cd94674f58",
-            "similarity": 0.7294805919504923
-        },
-        {
-            "doc_type": "10-K",
-            "ticker": "MSFT",
-            "source": "10k/MSFT/2026-06-30.htm",
-            "source_url": "https://www.sec.gov/Archives/edgar/data/789019/000119312526323660/msft-20260630.htm",
-            "content": "10-K UNITED STATES SECURITIES AND EXCHANGE COMMISSION Washington, D.C. 20549 FORM 10-K \u2612 ANNUAL REPORT PURSUANT TO SECTION 13 OR 15(d) OF THE SECURITIES EXCHANGE ACT OF 1934 For the Fiscal Year Ended June 30 , 2026 OR \u2610 TRANSITION REPORT PURSUANT TO SECTION 13 OR 15(d) OF THE SECURITIES EXCHANGE ACT OF 1934 For the Transition Period From to Commission File Number 001-37845 MICROSOFT CORPORATION Washington 91-1144442 (STATE OF INCORPORATION) (I.R.S. ID) ONE MICROSOFT WAY , REDMOND , Washington",
-            "data_version": "79cd94674f58",
-            "similarity": 0.7236005067825317
         },
         {
             "doc_type": "ptr",
             "ticker": null,
             "source": "house/ptr-pdfs/2026/20035558.pdf",
             "source_url": "https://disclosures-clerk.house.gov/public_disc/ptr-pdfs/2026/20035558.pdf",
+            "section": null,
             "content": "P T R Clerk of the House of Representatives \u2022 Legislative Resource Center \u2022 B81 Cannon Building \u2022 Washington, DC 20515 F I Name: Hon. Michael Rulli Status: Member State/District: OH06 T ID Owner Asset Transaction Type Date Notification Date Amount Cap. Gains > $200? Goldman Sachs Group, Inc. (GS) [ST] P 09/03/2026 09/04/2026 $1,001 - $15,000 F S : New S O : Merrill Lynch SIMPLE Managed Account Microsoft Corporation - Common Stock (MSFT) [ST] S (partial) 09/28/2026 09/28/2026",
-            "data_version": "79cd94674f58",
+            "data_version": "139f9cc7e3db",
             "similarity": 0.723172946165381
+        },
+        {
+            "doc_type": "ptr",
+            "ticker": null,
+            "source": "house/ptr-pdfs/2026/20035464.pdf",
+            "source_url": "https://disclosures-clerk.house.gov/public_disc/ptr-pdfs/2026/20035464.pdf",
+            "section": null,
+            "content": "09/08/2026 $1,001 - $15,000 F S : New S O : Morgan Stanley - E*TRADE IRA Microsoft Corporation - Common Stock (MSFT) [ST] P 09/10/2026 09/10/2026 $1,001 - $15,000 F S : New S O : Morgan Stanley - E*TRADE #2 Microsoft Corporation - Common Stock (MSFT) [ST] P 09/10/2026 09/10/2026 $1,001 - $15,000 F S : New S O : Morgan Stanley - E*TRADE - Fields Law Firm 2, LLC Netflix, Inc. - Common Stock (NFLX) [ST] P 09/14/2026",
+            "data_version": "139f9cc7e3db",
+            "similarity": 0.720573349033199
+        },
+        {
+            "doc_type": "ptr",
+            "ticker": null,
+            "source": "house/ptr-pdfs/2026/20035431.pdf",
+            "source_url": "https://disclosures-clerk.house.gov/public_disc/ptr-pdfs/2026/20035431.pdf",
+            "section": null,
+            "content": "$15,000 F S : New S O : Kean Family Partnership Microsoft Corporation - Common Stock (MSFT) [ST] S (partial) 08/27/2026 09/10/2026 $15,001 - $50,000 F S : New S O : State Street Bank & Trust Co. Filing ID #20035431 * For the complete list of asset type abbreviations, please visit https://fd.house.gov/reference/asset-type-codes.aspx. I V D Kean Family Partnership (33% Interest) L : US State Street Bank & Trust Co. C Transactions are initiated and made by third party advisors",
+            "data_version": "139f9cc7e3db",
+            "similarity": 0.7135618499778611
+        },
+        {
+            "doc_type": "ptr",
+            "ticker": null,
+            "source": "house/ptr-pdfs/2026/20035392.pdf",
+            "source_url": "https://disclosures-clerk.house.gov/public_disc/ptr-pdfs/2026/20035392.pdf",
+            "section": null,
+            "content": "09/03/2026 $1,001 - $15,000 F S : New S O : David Taylor Trust > Schwab Joint Brokerage #1 (Home Grown) Microsoft Corporation - Common Stock (MSFT) [ST] S 08/26/2026 09/03/2026 $1,001 - $15,000 F S : New S O : David Taylor Trust > Schwab Joint Brokerage #1 (Home Grown) Vertex Pharmaceuticals Incorporated - Common Stock (VRTX) [ST] S 08/26/2026 09/03/2026 $1,001 - $15,000 F S : New S O : David Taylor Trust > Schwab Joint Brokerage #1",
+            "data_version": "139f9cc7e3db",
+            "similarity": 0.7095905119424766
         }
     ]
 }

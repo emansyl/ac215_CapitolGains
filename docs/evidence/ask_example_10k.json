@@ -1,53 +1,60 @@
 {
     "query": "What supply chain risks does NVIDIA describe?",
-    "data_version": "79cd94674f58",
+    "ticker": "NVDA",
+    "data_version": "139f9cc7e3db",
     "model": "gemma3:1b",
-    "answer": "Here\u2019s the answer to your question, based solely on the provided passages:\n\nNVIDIA describes supply chain challenges and disruptions, including shortages, outages, and capacity constraints, which could adversely affect their business, operations, financial condition, and results of operations. [1]",
+    "answer": "NVIDIA describes risks related to supply chain delays arising from climate change-related disruptions, which could result in increased litigation and costs. [F]",
+    "facts": "NVIDIA CORP (NVDA) numbers from SEC XBRL, by fiscal year:\nRevenue: FY2022 $26.9B, FY2023 $27.0B, FY2024 $60.9B, FY2025 $130.5B, FY2026 $215.9B.\nNet income: FY2022 $9.8B, FY2023 $4.4B, FY2024 $29.8B, FY2025 $72.9B, FY2026 $120.1B.\nNet margin: FY2022 36.2%, FY2023 16.2%, FY2024 48.8%, FY2025 55.8%, FY2026 55.6%.\nOperating cash flow: FY2022 $9.1B, FY2023 $5.6B, FY2024 $28.1B, FY2025 $64.1B, FY2026 $102.7B.\nDiluted EPS: FY2024 $1.19, FY2025 $2.94, FY2026 $4.90.\nDeclines: Net income fell 55% in FY2023 ($9.8B to $4.4B); Net margin fell 20.0 points in FY2023 (36.2% to 16.2%); Operating cash flow fell 38% in FY2023 ($9.1B to $5.6B).",
     "results": [
         {
             "doc_type": "10-K",
-            "ticker": "MSFT",
-            "source": "10k/MSFT/2026-06-30.htm",
-            "source_url": "https://www.sec.gov/Archives/edgar/data/789019/000119312526323660/msft-20260630.htm",
-            "content": "products such as XBOX consoles, Surface devices, and other hardware are similarly subject to supply chain challenges and disruptions, resulting in shortages which could adversely affect our business, operations, financial condition, and results of operations. We may experience outages, disruptions, or capacity constraints if we fail to maintain and operate adequate infrastructure or secure the resources necessary to support it. Maintaining, securing, and operating our infrastructure requires that we maintain an Internet connectivity infrastructure and storage and compute capacity that",
-            "data_version": "79cd94674f58",
-            "similarity": 0.7842965850653314
+            "ticker": "NVDA",
+            "source": "10k/NVDA/2026-01-25.htm",
+            "source_url": "https://www.sec.gov/Archives/edgar/data/1045810/000104581026000021/nvda-20260125.htm",
+            "section": "Item 1A",
+            "content": "contractual disputes due to supply chain delays arising from climate change-related disruptions, which could result in increased litigation and costs. We also face risks related to business trends that may be influenced by climate change concerns. Our business could be negatively impacted by concerns around the high absolute energy requirements of our GPUs, despite their much more energy efficient design and operation relative to alternative computing platforms. We may not be able to realize the potential benefits of business investments",
+            "data_version": "139f9cc7e3db",
+            "similarity": 0.7946761724159948
         },
         {
             "doc_type": "10-K",
             "ticker": "NVDA",
             "source": "10k/NVDA/2026-01-25.htm",
             "source_url": "https://www.sec.gov/Archives/edgar/data/1045810/000104581026000021/nvda-20260125.htm",
-            "content": "The USG may also impose export controls on our networking products, such as high-speed network interconnects, to limit the ability of downstream parties to create large clusters for frontier model training. Export controls have and are likely in the future to have a disproportionate impact on NVIDIA and may disadvantage us against certain of our competitors that sell chips that are outside the scope of such control. Export controls have already and may in the future encourage customers outside China",
-            "data_version": "79cd94674f58",
-            "similarity": 0.7785149348667316
+            "section": "Item 1A",
+            "content": "third-party applications and models, including applications built on foundation models originating in China such as DeepSeek, Qwen, or KIMMI, could have a material impact on our business, operating results, and financial condition. The USG already imposed export controls restricting certain gaming GPUs, and if the USG expands such controls to restrict additional gaming products, it may disrupt a significant portion of our supply and distribution chain and 27 Table of Contents negatively impact sales of such products to markets outside",
+            "data_version": "139f9cc7e3db",
+            "similarity": 0.7547945672518531
         },
         {
             "doc_type": "10-K",
             "ticker": "NVDA",
             "source": "10k/NVDA/2026-01-25.htm",
             "source_url": "https://www.sec.gov/Archives/edgar/data/1045810/000104581026000021/nvda-20260125.htm",
-            "content": "to offer standalone software solutions, including NVIDIA AI Enterprise, NVIDIA Omniverse, NVIDIA DRIVE, and other software products. These business models or strategies may not be successful, and we may fail to sell any meaningful standalone software or services. We may incur significant costs and may not achieve any significant revenue from these offerings. Competition could adversely impact our market share and financial results. Our target markets remain competitive, and competition may intensify with expanding and changing product and service offerings,",
-            "data_version": "79cd94674f58",
-            "similarity": 0.776957727165293
+            "section": "Item 1A",
+            "content": "used in servers containing our GPUs. The USG may also impose export controls on our networking products, such as high-speed network interconnects, to limit the ability of downstream parties to create large clusters for frontier model training. Export controls have and are likely in the future to have a disproportionate impact on NVIDIA and may disadvantage us against certain of our competitors that sell chips that are outside the scope of such control. Export controls have already and may in",
+            "data_version": "139f9cc7e3db",
+            "similarity": 0.7544291312182986
         },
         {
             "doc_type": "10-K",
             "ticker": "NVDA",
             "source": "10k/NVDA/2026-01-25.htm",
             "source_url": "https://www.sec.gov/Archives/edgar/data/1045810/000104581026000021/nvda-20260125.htm",
-            "content": "In addition, as the performance of the gaming GPUs increases over time, export controls may have a greater impact on our ability to compete in markets subject to those controls. Export controls may disrupt our supply and distribution chain for a substantial portion of our products, which are warehoused in and distributed from Hong Kong. Export controls restricting our ability to sell data center GPUs may also negatively impact demand for our networking products used in servers containing our GPUs.",
-            "data_version": "79cd94674f58",
-            "similarity": 0.7522791919375429
+            "section": "Item 1",
+            "content": "infrastructure. Some of our direct customers include original equipment manufacturers, or OEMs, original device manufacturers, or 5 Table of Contents ODMs, system integrators and distributors which we partner with to help bring our products to market. We also have partnerships in automotive, healthcare, financial services, manufacturing, retail, and technology among others, to accelerate the adoption of AI. At the foundation of the NVIDIA accelerated computing platform are our GPUs, which excel at parallel workloads such as the training and inferencing",
+            "data_version": "139f9cc7e3db",
+            "similarity": 0.7467805147171074
         },
         {
             "doc_type": "10-K",
-            "ticker": "AAPL",
-            "source": "10k/AAPL/2025-09-27.htm",
-            "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019325000079/aapl-20250927.htm",
-            "content": "its global supply chain are dependent on complex information technology systems and are exposed to information technology system failures or network disruptions caused by natural disasters, accidents, power disruptions, telecommunications failures, acts of terrorism or war, computer viruses, physical or electronic break-ins, ransomware or other cybersecurity incidents, or other events or disruptions. System upgrades, redundancy and other continuity measures may be ineffective or inadequate, and the Company\u2019s or its vendors\u2019 business continuity and disaster recovery planning may not be sufficient",
-            "data_version": "79cd94674f58",
-            "similarity": 0.7487896980297926
+            "ticker": "NVDA",
+            "source": "10k/NVDA/2026-01-25.htm",
+            "source_url": "https://www.sec.gov/Archives/edgar/data/1045810/000104581026000021/nvda-20260125.htm",
+            "section": "Item 1A",
+            "content": "benefits. We also offer or plan to offer standalone software solutions, including NVIDIA AI Enterprise, NVIDIA Omniverse, NVIDIA DRIVE, and other software products. These business models or strategies may not be successful, and we may fail to sell any meaningful standalone software or services. We may incur significant costs and may not achieve any significant revenue from these offerings. Competition could adversely impact our market share and financial results. Our target markets remain competitive, and competition may intensify with expanding",
+            "data_version": "139f9cc7e3db",
+            "similarity": 0.7441471219062858
         }
     ]
 }
