@@ -162,7 +162,8 @@ $("ask-form").addEventListener("submit", async (e) => {
     // Answers and passages come from the model and the database, so they are set with textContent, never innerHTML.
     if (data.answer) {
       const div = html(`<div class="answer"><div class="meta"></div><div></div></div>`);
-      div.children[0].textContent = `Answer (${data.model}, ${data.ticker ? data.ticker + " sources only, " : ""}data snapshot ${data.data_version})`;
+      const scope = data.tickers?.length ? `${data.tickers.join(" + ")} sources only` : "all companies";
+      div.children[0].textContent = `Answer (${data.model}, ${scope}, data snapshot ${data.data_version})`;
       div.children[1].textContent = data.answer;
       results.appendChild(div);
     }

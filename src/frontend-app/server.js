@@ -1,6 +1,6 @@
 // Web app: serves the static page in public/ plus endpoints backed by Postgres.
 //   GET  /api/report/:ticker  numbers, year-over-year flags and House trades (computed in data-processor, no model)
-//   POST /api/search  question -> 5 closest chunks
+//   POST /api/search  question -> 5 closest chunks for the companies it names (or the open report)
 //   POST /api/ask     question -> 5 closest chunks + the ticker's exact numbers -> Gemma writes a short cited answer
 const fs = require("fs");
 const express = require("express");
@@ -40,13 +40,15 @@ async function authHeaders(url) {
 // Company names people type, so "Who sold Microsoft stock?" searches Microsoft's documents only.
 const COMPANY_NAMES = { AAPL: ["apple"], MSFT: ["microsoft"], NVDA: ["nvidia"], AMZN: ["amazon"], JPM: ["jpmorgan", "jp morgan"] };
 
-// The ticker a question is about: a ticker or company name in the question wins, else the report open on the page.
-function detectTicker(query, fallback) {
-  for (const [ticker, names] of Object.entries(COMPANY_NAMES)) {
-    if (new RegExp(`\\b${ticker}\\b`).test(query) || names.some((n) => new RegExp(`\\b${n}`, "i").test(query))) return ticker;
-  }
+// The tickers a question is about: every ticker or company name in the question ("Compare Apple and Microsoft"),
+// else the report open on the page, else [] (search all companies).
+function detectTickers(query, fallback) {
+  const named = Object.entries(COMPANY_NAMES)
+    .filter(([ticker, names]) => new RegExp(`\\b${ticker}\\b`).test(query) || names.some((n) => new RegExp(`\\b${n}`, "i").test(query)))
+    .map(([ticker]) => ticker);
+  if (named.length) return named;
   const t = String(fallback || "").toUpperCase();
-  return COMPANY_NAMES[t] ? t : null;
+  return COMPANY_NAMES[t] ? [t] : [];
 }
 
 // Trim the question and cap its length so one request can't send a huge prompt downstream.
@@ -54,9 +56,10 @@ function cleanQuery(raw) {
   return String(raw || "").trim().slice(0, MAX_QUERY_CHARS);
 }
 
-// With a ticker, search only that company's 10-K passages and the House reports that list its ticker.
+// Search only the named companies' 10-K passages and the House reports that list their tickers.
 // Without the filter, an NVIDIA question can match Microsoft's near-identical supply-chain paragraph (docs/RAG_EXAMPLE.md).
-async function retrieve(query, ticker) {
+// With several companies, each gets its own share of the results, so one company can't take every slot.
+async function retrieve(query, tickers) {
   // 1. Turn the question into a vector with the same model used for the documents.
   const embedResp = await fetch(`${EMBEDDER_URL}/embed`, {
     method: "POST",
@@ -66,14 +69,28 @@ async function retrieve(query, ticker) {
   const [vector] = (await embedResp.json()).vectors;
 
   // 2. Find the closest chunks by cosine distance (<=> is pgvector's cosine distance operator).
-  const { rows } = await pool.query(
+  const search = (ticker, limit) => pool.query(
     `SELECT doc_type, ticker, source, source_url, section, content, data_version, 1 - (embedding <=> $1::vector) AS similarity
      FROM chunks
      WHERE $3::text IS NULL OR ticker = $3 OR (doc_type = 'ptr' AND content LIKE '%(' || $3 || ')%')
      ORDER BY embedding <=> $1::vector LIMIT $2`,
-    [JSON.stringify(vector), RESULTS, ticker]
+    [JSON.stringify(vector), limit, ticker]
   );
-  return rows;
+  if (!tickers.length) return (await search(null, RESULTS)).rows;
+  const perTicker = Math.ceil(RESULTS / tickers.length);
+  const results = await Promise.all(tickers.map((t) => search(t, perTicker)));
+  return mergeResults(results.map((r) => r.rows));
+}
+
+// Merge per-company results by similarity. A PTR listing two of the tickers can come back twice; keep it once.
+function mergeResults(lists) {
+  const seen = new Set();
+  return lists.flat()
+    .sort((a, b) => b.similarity - a.similarity)
+    .filter((r) => {
+      const key = `${r.source}|${r.content}`;
+      return seen.has(key) ? false : seen.add(key);
+    });
 }
 
 async function report(ticker) {
@@ -87,6 +104,12 @@ const TRADE_WORDS = /congress|house|member|representative|\brep\b|trade|traded|t
 function factsFor(query, row) {
   if (!row) return null;
   return TRADE_WORDS.test(query) ? `${row.facts}\nHouse trades:\n${row.trades}` : row.facts;
+}
+
+// One facts block per company in the question, so "compare Apple and Microsoft revenue" gets both sets of numbers.
+async function factsForTickers(query, tickers) {
+  const blocks = (await Promise.all(tickers.map(report))).map((row) => factsFor(query, row)).filter(Boolean);
+  return blocks.length ? blocks.join("\n\n") : null;
 }
 
 // The prompt numbers each chunk so the answer can cite it as [1]..[5], the same numbers the page shows.
@@ -149,11 +172,11 @@ app.post("/api/search", async (req, res) => {
   if (!query) return res.status(400).json({ error: "Type a question first." });
 
   try {
-    const ticker = detectTicker(query, req.body.ticker);
-    const rows = await retrieve(query, ticker);
+    const tickers = detectTickers(query, req.body.ticker);
+    const rows = await retrieve(query, tickers);
     const dataVersion = rows[0]?.data_version;
-    log(`search "${query}" [ticker ${ticker || "any"}, data ${dataVersion}] -> ${summarize(rows)}`);
-    res.json({ query, ticker, data_version: dataVersion, results: rows });
+    log(`search "${query}" [tickers ${tickers.join(",") || "all"}, data ${dataVersion}] -> ${summarize(rows)}`);
+    res.json({ query, tickers, data_version: dataVersion, results: rows });
   } catch (err) {
     log(`search "${query}" failed: ${err.message}`);
     res.status(500).json({ error: "Search failed, see logs/frontend-app.log." });
@@ -164,11 +187,11 @@ app.post("/api/ask", async (req, res) => {
   const query = cleanQuery(req.body.query);
   if (!query) return res.status(400).json({ error: "Type a question first." });
 
-  const ticker = detectTicker(query, req.body.ticker);
+  const tickers = detectTickers(query, req.body.ticker);
   let rows, facts;
   try {
-    rows = await retrieve(query, ticker);
-    facts = ticker ? factsFor(query, await report(ticker)) : null;
+    rows = await retrieve(query, tickers);
+    facts = await factsForTickers(query, tickers);
   } catch (err) {
     log(`ask "${query}" search failed: ${err.message}`);
     return res.status(500).json({ error: "Search failed, see logs/frontend-app.log." });
@@ -179,11 +202,11 @@ app.post("/api/ask", async (req, res) => {
   try {
     const started = Date.now();
     const answer = await generate(buildPrompt(query, rows, facts));
-    log(`ask "${query}" [ticker ${ticker || "any"}, data ${dataVersion}] -> ${summarize(rows)} -> answer in ${Date.now() - started} ms: ${answer}`);
-    res.json({ query, ticker, data_version: dataVersion, model: LLM_MODEL, answer, facts: facts || null, results: rows });
+    log(`ask "${query}" [tickers ${tickers.join(",") || "all"}, data ${dataVersion}] -> ${summarize(rows)} -> answer in ${Date.now() - started} ms: ${answer}`);
+    res.json({ query, tickers, data_version: dataVersion, model: LLM_MODEL, answer, facts: facts || null, results: rows });
   } catch (err) {
     log(`ask "${query}" llm failed: ${err.message}`);
-    res.json({ query, ticker, data_version: dataVersion, answer: null, facts: facts || null, error: "The answer model is unavailable; showing passages only.", results: rows });
+    res.json({ query, tickers, data_version: dataVersion, answer: null, facts: facts || null, error: "The answer model is unavailable; showing passages only.", results: rows });
   }
 });
 
@@ -192,4 +215,4 @@ if (require.main === module) {
   app.listen(port, () => log(`listening on port ${port}`));
 }
 
-module.exports = { app, cleanQuery, buildPrompt, detectTicker, factsFor, MAX_QUERY_CHARS };
+module.exports = { app, cleanQuery, buildPrompt, detectTickers, factsFor, mergeResults, MAX_QUERY_CHARS };

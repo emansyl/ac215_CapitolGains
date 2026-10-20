@@ -37,12 +37,22 @@ for (const path of ["/api/search", "/api/ask"]) {
   });
 }
 
-test("detectTicker prefers the company named in the question over the open report", () => {
-  const { detectTicker } = require("../server");
-  assert.strictEqual(detectTicker("Who in Congress sold Microsoft stock?", "AAPL"), "MSFT");
-  assert.strictEqual(detectTicker("NVDA supply chain risks", null), "NVDA");
-  assert.strictEqual(detectTicker("What are the main risks?", "jpm"), "JPM");
-  assert.strictEqual(detectTicker("Who purchased shares?", "TSLA"), null); // not one of the 5, and "purchased" isn't a name
+test("detectTickers finds every company named, else falls back to the open report", () => {
+  const { detectTickers } = require("../server");
+  assert.deepStrictEqual(detectTickers("Who in Congress sold Microsoft stock?", "AAPL"), ["MSFT"]);
+  assert.deepStrictEqual(detectTickers("Compare Apple and NVDA supply chain risks", "JPM"), ["AAPL", "NVDA"]);
+  assert.deepStrictEqual(detectTickers("What are the main risks?", "jpm"), ["JPM"]);
+  assert.deepStrictEqual(detectTickers("Who purchased shares?", "TSLA"), []); // not one of the 5: search all
+});
+
+test("mergeResults sorts by similarity and drops a PTR returned for two tickers", () => {
+  const { mergeResults } = require("../server");
+  const ptr = { source: "house/1.pdf", content: "(AAPL) ... (MSFT)", similarity: 0.7 };
+  const merged = mergeResults([
+    [{ source: "10k/AAPL.htm", content: "a", similarity: 0.6 }, ptr],
+    [{ source: "10k/MSFT.htm", content: "m", similarity: 0.8 }, { ...ptr }],
+  ]);
+  assert.deepStrictEqual(merged.map((r) => r.source), ["10k/MSFT.htm", "house/1.pdf", "10k/AAPL.htm"]);
 });
 
 test("buildPrompt puts the exact numbers first as [F] when there are facts", () => {
