@@ -71,3 +71,10 @@ test("factsFor adds House trades only for questions about trading", () => {
   assert.match(factsFor("Who in Congress sold it?", row), /House trades:\nRep\. A: sell/);
   assert.strictEqual(factsFor("anything", null), null);
 });
+
+test("answerKey changes with the prompt, so new data or a new question never reuses an old answer", () => {
+  const { answerKey } = require("../server");
+  assert.strictEqual(answerKey("same prompt"), answerKey("same prompt"));
+  assert.notStrictEqual(answerKey("Revenue: FY2025 $1.0B."), answerKey("Revenue: FY2025 $1.1B."));
+  assert.match(answerKey("x"), /^[0-9a-f]{64}$/);
+});

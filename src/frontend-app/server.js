@@ -2,6 +2,7 @@
 //   GET  /api/report/:ticker  numbers, year-over-year flags and House trades (computed in data-processor, no model)
 //   POST /api/search  question -> 5 closest chunks for the companies it names (or the open report)
 //   POST /api/ask     question -> 5 closest chunks + the ticker's exact numbers -> Gemma writes a short cited answer
+const crypto = require("crypto");
 const fs = require("fs");
 const express = require("express");
 const { Pool } = require("pg");
@@ -132,6 +133,24 @@ function buildPrompt(query, chunks, facts) {
   ].join("\n");
 }
 
+// Answers are stored by a hash of the exact prompt + model. Ollama gives a slightly different answer when it
+// reuses its cache for a prompt it has seen before (the math runs in a different order), so "temperature 0"
+// alone isn't enough: the first answer and the repeat could differ. Storing the first answer makes every repeat
+// identical. The prompt contains the chunks, the [F] numbers and the question, so new data means a new key.
+function answerKey(prompt) {
+  return crypto.createHash("sha256").update(`${LLM_MODEL}\n${prompt}`).digest("hex");
+}
+
+async function cachedGenerate(prompt) {
+  const key = answerKey(prompt);
+  await pool.query("CREATE TABLE IF NOT EXISTS answers (prompt_sha256 TEXT PRIMARY KEY, model TEXT, answer TEXT, created_at TIMESTAMPTZ DEFAULT now())");
+  const { rows } = await pool.query("SELECT answer FROM answers WHERE prompt_sha256 = $1", [key]);
+  if (rows.length) return { answer: rows[0].answer, cached: true };
+  const answer = await generate(prompt);
+  await pool.query("INSERT INTO answers (prompt_sha256, model, answer) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING", [key, LLM_MODEL, answer]);
+  return { answer, cached: false };
+}
+
 async function generate(prompt) {
   const resp = await fetch(`${LLM_URL}/api/chat`, {
     method: "POST",
@@ -139,7 +158,7 @@ async function generate(prompt) {
     body: JSON.stringify({
       model: LLM_MODEL,
       stream: false,
-      options: { temperature: 0, seed: 215 }, // same question + same chunks -> same answer
+      options: { temperature: 0, seed: 215 }, // no sampling randomness; see cachedGenerate for the rest
       messages: [{ role: "user", content: prompt }],
     }),
   });
@@ -201,9 +220,10 @@ app.post("/api/ask", async (req, res) => {
   // If the LLM is down, still return the passages so the page shows something useful.
   try {
     const started = Date.now();
-    const answer = await generate(buildPrompt(query, rows, facts));
-    log(`ask "${query}" [tickers ${tickers.join(",") || "all"}, data ${dataVersion}] -> ${summarize(rows)} -> answer in ${Date.now() - started} ms: ${answer}`);
-    res.json({ query, tickers, data_version: dataVersion, model: LLM_MODEL, answer, facts: facts || null, results: rows });
+    const { answer, cached } = await cachedGenerate(buildPrompt(query, rows, facts));
+    log(`ask "${query}" [tickers ${tickers.join(",") || "all"}, data ${dataVersion}] -> ${summarize(rows)} -> ` +
+        `${cached ? "stored answer" : "new answer"} in ${Date.now() - started} ms: ${answer}`);
+    res.json({ query, tickers, data_version: dataVersion, model: LLM_MODEL, answer, cached, facts: facts || null, results: rows });
   } catch (err) {
     log(`ask "${query}" llm failed: ${err.message}`);
     res.json({ query, tickers, data_version: dataVersion, answer: null, facts: facts || null, error: "The answer model is unavailable; showing passages only.", results: rows });
@@ -215,4 +235,4 @@ if (require.main === module) {
   app.listen(port, () => log(`listening on port ${port}`));
 }
 
-module.exports = { app, cleanQuery, buildPrompt, detectTickers, factsFor, mergeResults, MAX_QUERY_CHARS };
+module.exports = { app, cleanQuery, buildPrompt, detectTickers, factsFor, mergeResults, answerKey, MAX_QUERY_CHARS };
