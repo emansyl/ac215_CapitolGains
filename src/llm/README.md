@@ -4,7 +4,7 @@ Serves `gemma3:1b` (4-bit, ~800 MB) with [Ollama](https://github.com/ollama/olla
 
 | Setting | Value | Why |
 | --- | --- | --- |
-| Cloud Run service | `llm`, `us-central1`, project `capitolgains-ac215` (not deployed yet) | |
+| Cloud Run service | `llm`, `us-central1`, project `capitolgains-512204` (deployed 2026-10-20 by `src/deployment/3_deploy.sh`) | |
 | CPU / memory | 4 vCPU / 4 GiB | Model uses ~1.4 GiB |
 | Threads | `NUM_THREAD=4` baked into the model (Dockerfile) | Must match `--cpu`; otherwise ~20x slower |
 | Concurrency | 4 requests per instance, max 2 instances | `OLLAMA_NUM_PARALLEL=4` |
