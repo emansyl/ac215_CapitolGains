@@ -1,6 +1,8 @@
 {
     "query": "Who in Congress sold Microsoft stock?",
-    "ticker": "MSFT",
+    "tickers": [
+        "MSFT"
+    ],
     "data_version": "139f9cc7e3db",
     "results": [
         {

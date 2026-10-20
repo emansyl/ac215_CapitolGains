@@ -2,11 +2,13 @@
 
 One question goes through the whole flow:
 
-**question → pick the ticker → embed (model-deploy) → 5 nearest chunks for that ticker (pgvector) + the ticker's exact numbers `[F]` (reports table) → answer citing them (llm, Gemma 3 1B)**
+**question → pick the tickers → embed (model-deploy) → 5 nearest chunks for those tickers (pgvector) + their exact numbers `[F]` (reports table) → answer citing them (llm, Gemma 3 1B), stored by prompt hash**
 
-All three examples are copied from a fresh clone of `milestone2` run with `docker compose up --build` on 2026-10-19 (data snapshot `139f9cc7e3db`); nothing is edited. Screenshot of the first one in the app: [`evidence/app_ask_answer.png`](evidence/app_ask_answer.png).
+All four examples are copied from a fresh clone of `milestone2` run with `docker compose up --build` on 2026-10-19 (data snapshot `139f9cc7e3db`); nothing is edited. Screenshot of the first one in the app: [`evidence/app_ask_answer.png`](evidence/app_ask_answer.png).
 
-Rerun them after starting the pipeline with the `curl` commands shown. The model runs at temperature 0 with a fixed seed, so repeated calls give the same answer. One caveat we saw: the **first** answer after the model container starts can differ from later ones (on this run it named Rep. Kevin Hern with the wrong date before settling on the answer below), so warm the model up with one question before a demo.
+Rerun them after starting the pipeline with the `curl` commands shown; you get the same answers word for word.
+
+**How the answers are kept deterministic.** Temperature 0 and a fixed seed remove sampling randomness, but that alone wasn't enough: Ollama gave one answer the first time it saw a prompt and a slightly different one when it reused its cache for the same prompt (the math runs in a different order). So frontend-app stores each answer in Postgres under a SHA-256 of the exact prompt and model name, and serves the stored answer for repeats (`"cached": true` in the response). The prompt holds the retrieved chunks, the `[F]` numbers and the question, so new data or a new question gets a new answer. We checked it: the same four questions after wiping the database (`docker compose down -v`) gave the same four answers.
 
 ## What changed since the first version (Oct 18)
 
@@ -57,11 +59,11 @@ curl -s localhost:3000/api/ask -H 'Content-Type: application/json' \
 
 **Answer** (gemma3:1b)
 
-> According to the provided text, Thomas H. Kean sold Microsoft stock on 2026-08-27, for $15,001 - $50,000.
+> According to the provided text, Kevin Hern sold Microsoft stock on 2026-08-26, $15,001 - $50,000.
 
 Full response: [`evidence/ask_example.json`](evidence/ask_example.json)
 
-**Is it right?** Yes: Rep. Thomas H. Kean's PTR (chunk [4]) shows "Microsoft Corporation - Common Stock (MSFT) [ST] S (partial) 08/27/2026 ... $15,001 - $50,000". It's the same row in `[F]`. But it's **incomplete**: `[F]` lists 5 sales and the page's Congress tab shows 21 MSFT trades, and the 1B model named only one, without a citation. For "who traded X", the trades table on the page is the real answer; the model is the weak link (TODO.md).
+**Is it right?** Partly. Rep. Kevin Hern did sell Microsoft stock in the $15,001 - $50,000 range (`[F]`: "Kevin Hern: sell (partial) of MSFT on 2026-08-21"), but the model gave the wrong date: 2026-08-26 belongs to Rep. David J. Taylor's sale on the next line. It's also **incomplete**: `[F]` lists 5 sales and the page's Congress tab shows 21 MSFT trades, and the model named one, without a citation. For "who traded X", the trades table on the page is the right answer; the model is the weak link (TODO.md).
 
 ## Example 2: 10-K risk factors
 
@@ -123,10 +125,38 @@ Full response: [`evidence/ask_example_numbers.json`](evidence/ask_example_number
 
 **Is it right?** Yes: Amazon's net income went from $33.4B in FY2021 to a loss of $2.7B in FY2022. The model got it from the `Declines` line in `[F]`, not from the passages, so it should cite [F], not [2]. This is the case the TF asked about: the FY2025 10-K text doesn't mention the 2022 loss at all, but the 5-year numbers flag it.
 
+## Example 4: comparing two companies
+
+```bash
+curl -s localhost:3000/api/ask -H 'Content-Type: application/json' \
+  -d '{"query": "Compare Apple and Microsoft revenue growth"}'
+```
+
+**Tickers:** `AAPL` and `MSFT`, both named in the question. Each company gets its own share of the results (3 each) so one can't take every slot, and `[F]` has both companies' numbers.
+
+**Retrieved context**
+
+| # | Type | Source | Similarity | Text (first 200 characters) |
+| --- | --- | --- | --- | --- |
+| [1] | 10-K MSFT Item 7 | [10k/MSFT/2026-06-30.htm](https://www.sec.gov/Archives/edgar/data/789019/000119312526323660/msft-20260630.htm) | 0.756 | 65,365 7% Operating income $ 155,237 $ 128,528 21% Reportable Segments Fiscal Year 2026 Compared with Fiscal Year 2025 Productivity and Business Processes Revenue increased $19.2 billion or 16%. • Mic... |
+| [2] | 10-K MSFT Item 7 | [10k/MSFT/2026-06-30.htm](https://www.sec.gov/Archives/edgar/data/789019/000119312526323660/msft-20260630.htm) | 0.752 | Revenue increased $50.1 billion or 18% driven by growth in Microsoft Cloud. Intelligent Cloud revenue increased driven by Azure. Productivity and Business Processes revenue increased driven by Microso... |
+| [3] | 10-K MSFT Item 7 | [10k/MSFT/2026-06-30.htm](https://www.sec.gov/Archives/edgar/data/789019/000119312526323660/msft-20260630.htm) | 0.736 | offerings. Microsoft 365 Commercial products revenue grew 13% driven by growth in the Windows Commercial on-premises components of Microsoft 365 suite sales, as well as an increase in Office 2024 tran... |
+| [4] | 10-K AAPL Item 7 | [10k/AAPL/2025-09-27.htm](https://www.sec.gov/Archives/edgar/data/320193/000032019325000079/aapl-20250927.htm) | 0.723 | % $ 57,467 5 % $ 54,847 Percentage of total net sales 15 % 15 % 14 % Research and Development The growth in R&D expense during 2025 compared to 2024 was primarily driven by increases in headcount-rela... |
+| [5] | 10-K AAPL Item 7 | [10k/AAPL/2025-09-27.htm](https://www.sec.gov/Archives/edgar/data/320193/000032019325000079/aapl-20250927.htm) | 0.708 | due to higher net sales from advertising, the App Store and cloud services. Apple Inc. / 2025 Form 10-K / 23 Gross Margin Products and Services gross margin and gross margin percentage for 2025, 2024 ... |
+| [6] | 10-K AAPL Item 7 | [10k/AAPL/2025-09-27.htm](https://www.sec.gov/Archives/edgar/data/320193/000032019325000079/aapl-20250927.htm) | 0.691 | Pacific net sales increased during 2025 compared to 2024 primarily due to higher net sales of iPhone, Services and Mac. Apple Inc. / 2025 Form 10-K / 22 Products and Services Performance The following... |
+
+**Answer** (gemma3:1b)
+
+> Apple Inc. experienced a significant revenue increase in FY2023 and FY2024, growing from $394.3B to $416.2B and $383.3B respectively, while Microsoft’s revenue also saw substantial growth, increasing from $198.3B to $281.7B and $211.9B respectively.
+
+Full response: [`evidence/ask_example_compare.json`](evidence/ask_example_compare.json)
+
+**Is it right?** **No.** Retrieval worked (both companies' MD&A), but the model scrambled the years: Apple's revenue was $394.3B in FY2022, $383.3B in FY2023 (down 3%, flagged in `[F]`), $391.0B in FY2024 and $416.2B in FY2025; Microsoft's went from $198.3B (FY2022) to $331.8B (FY2026). The exact numbers are right there in `[F]` and on each company's report page. Comparisons like this should be computed in Python (growth rates side by side) with the model only describing them; that's on the TODO list.
+
 ## What we learned and what's next
 
 1. **Numbers belong in code.** With `[F]` the model copies exact figures instead of computing them. When `[F]` was a long block, it misread Amazon's loss as "fell to $33.4 billion", so `[F]` is kept to a few short lines. The report page shows the same numbers and flags directly, so the model only adds sentences.
 2. **Filter by ticker, and drop boilerplate.** These two changes fixed both failures from the first version.
 3. **Trades are structured data.** "Who sold X" should be answered from the parsed trades table, with RAG reserved for 10-K text.
-4. **Check citations automatically.** Examples 2 and 3 cite the wrong source. A check that each cited chunk supports its sentence (MS1's plan: RAGAS + 100 hand checks) will measure this.
+4. **Check citations and numbers automatically.** Examples 2 and 3 cite the wrong source; Examples 1 and 4 misplace numbers that are correct in `[F]`. A check that each cited chunk supports its sentence (MS1's plan: RAGAS + 100 hand checks) will measure this.
 5. **1B is small.** It's free and runs on 4 CPUs (a few seconds per answer), but it follows instructions loosely. A bigger model (Gemma 3 4B, or Gemini via Vertex AI) is the comparison for MS3.

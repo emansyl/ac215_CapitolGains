@@ -1,9 +1,12 @@
 {
     "query": "Who in Congress sold Microsoft stock?",
-    "ticker": "MSFT",
+    "tickers": [
+        "MSFT"
+    ],
     "data_version": "139f9cc7e3db",
     "model": "gemma3:1b",
-    "answer": "According to the provided text, Thomas H. Kean sold Microsoft stock on 2026-08-27, for $15,001 - $50,000.",
+    "answer": "According to the provided text, Kevin Hern sold Microsoft stock on 2026-08-26, $15,001 - $50,000.",
+    "cached": true,
     "facts": "MICROSOFT CORPORATION (MSFT) numbers from SEC XBRL, by fiscal year:\nRevenue: FY2022 $198.3B, FY2023 $211.9B, FY2024 $245.1B, FY2025 $281.7B, FY2026 $331.8B.\nNet income: FY2022 $72.7B, FY2023 $72.4B, FY2024 $88.1B, FY2025 $101.8B, FY2026 $133.7B.\nNet margin: FY2022 36.7%, FY2023 34.1%, FY2024 36.0%, FY2025 36.1%, FY2026 40.3%.\nOperating cash flow: FY2022 $89.0B, FY2023 $87.6B, FY2024 $118.5B, FY2025 $136.2B, FY2026 $182.9B.\nDiluted EPS: FY2024 $11.80, FY2025 $13.64, FY2026 $17.95.\nDeclines: Net margin fell 2.6 points in FY2023 (36.7% to 34.1%).\nHouse trades:\nLisa McClain: buy of MSFT on 2026-09-30, $1,001 - $15,000, disclosed 12 days later.\nMichael Rulli: sell (partial) of MSFT on 2026-09-28, $1,001 - $15,000, disclosed 4 days later.\nMaria Elvira Salazar: sell (partial) of MSFT on 2026-09-24, $1,001 - $15,000, disclosed 13 days later.\nCleo Fields: buy of MSFT on 2026-09-10, $1,001 - $15,000, disclosed 21 days later.\nCleo Fields: buy of MSFT on 2026-09-10, $1,001 - $15,000, disclosed 21 days later.\nThomas H. Kean: sell (partial) of MSFT on 2026-08-27, $15,001 - $50,000, disclosed 16 days later.\nDavid J. Taylor: sell of MSFT on 2026-08-26, $1,001 - $15,000, disclosed 10 days later.\nKevin Hern: sell (partial) of MSFT on 2026-08-21, $15,001 - $50,000, disclosed 11 days later.\nGilbert Cisneros: buy of MSFT on 2026-08-18, $15,001 - $50,000, disclosed 23 days later.\nJosh Gottheimer: buy of MSFT on 2026-08-14, $250,001 - $500,000, disclosed 31 days later.",
     "results": [
         {

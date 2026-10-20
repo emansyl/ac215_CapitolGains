@@ -1,50 +1,100 @@
-2026-10-19 23:34:47,015 data-processor using data snapshot 139f9cc7e3db (54 files in manifest)
-2026-10-19 23:34:48,539 data-processor report AAPL: 4 KPIs, 5 flags, 13 trades
-2026-10-19 23:34:48,578 data-processor report AMZN: 4 KPIs, 2 flags, 3 trades
-2026-10-19 23:34:48,636 data-processor report JPM: 4 KPIs, 5 flags, 2 trades
-2026-10-19 23:34:48,677 data-processor report MSFT: 4 KPIs, 1 flags, 21 trades
-2026-10-19 23:34:48,704 data-processor report NVDA: 4 KPIs, 3 flags, 7 trades
-2026-10-19 23:34:48,718 data-processor created table chunks
-2026-10-19 23:34:48,798 data-processor loaded house/ptr-pdfs/2026/20033910.pdf: 2 chunks
-2026-10-19 23:34:49,195 data-processor loaded house/ptr-pdfs/2026/20035146.pdf: 6 chunks
-2026-10-19 23:34:50,061 data-processor loaded house/ptr-pdfs/2026/20035147.pdf: 12 chunks
-2026-10-19 23:34:51,580 data-processor loaded house/ptr-pdfs/2026/20035190.pdf: 28 chunks
-2026-10-19 23:34:52,325 data-processor loaded house/ptr-pdfs/2026/20035204.pdf: 10 chunks
-2026-10-19 23:34:52,596 data-processor loaded house/ptr-pdfs/2026/20035273.pdf: 4 chunks
-2026-10-19 23:34:52,676 data-processor loaded house/ptr-pdfs/2026/20035275.pdf: 2 chunks
-2026-10-19 23:34:53,062 data-processor loaded house/ptr-pdfs/2026/20035289.pdf: 4 chunks
-2026-10-19 23:34:53,927 data-processor loaded house/ptr-pdfs/2026/20035326.pdf: 11 chunks
-2026-10-19 23:34:54,017 data-processor loaded house/ptr-pdfs/2026/20035345.pdf: 2 chunks
-2026-10-19 23:34:54,109 data-processor loaded house/ptr-pdfs/2026/20035367.pdf: 3 chunks
-2026-10-19 23:34:55,660 data-processor loaded house/ptr-pdfs/2026/20035390.pdf: 24 chunks
-2026-10-19 23:34:56,091 data-processor loaded house/ptr-pdfs/2026/20035392.pdf: 6 chunks
-2026-10-19 23:34:56,328 data-processor loaded house/ptr-pdfs/2026/20035431.pdf: 4 chunks
-2026-10-19 23:34:56,753 data-processor loaded house/ptr-pdfs/2026/20035450.pdf: 6 chunks
-2026-10-19 23:34:57,107 data-processor loaded house/ptr-pdfs/2026/20035455.pdf: 5 chunks
-2026-10-19 23:34:57,311 data-processor loaded house/ptr-pdfs/2026/20035464.pdf: 4 chunks
-2026-10-19 23:34:57,373 data-processor loaded house/ptr-pdfs/2026/20035487.pdf: 2 chunks
-2026-10-19 23:34:59,639 data-processor loaded house/ptr-pdfs/2026/20035491.pdf: 36 chunks
-2026-10-19 23:34:59,730 data-processor loaded house/ptr-pdfs/2026/20035499.pdf: 2 chunks
-2026-10-19 23:34:59,904 data-processor loaded house/ptr-pdfs/2026/20035558.pdf: 3 chunks
-2026-10-19 23:35:01,140 data-processor loaded house/ptr-pdfs/2026/20035562.pdf: 15 chunks
-2026-10-19 23:35:01,958 data-processor loaded house/ptr-pdfs/2026/20035585.pdf: 6 chunks
-2026-10-19 23:35:01,982 data-processor 10k/AAPL/2025-09-27.htm: items 1, 1A, 7
-2026-10-19 23:35:04,492 data-processor loaded 10k/AAPL/2025-09-27.htm Item 1: 30 chunks
-2026-10-19 23:35:09,908 data-processor loaded 10k/AAPL/2025-09-27.htm Item 1A: 123 chunks
-2026-10-19 23:35:11,746 data-processor loaded 10k/AAPL/2025-09-27.htm Item 7: 36 chunks
-2026-10-19 23:35:11,768 data-processor 10k/AMZN/2025-12-31.htm: items 1, 1A, 7
-2026-10-19 23:35:13,229 data-processor loaded 10k/AMZN/2025-12-31.htm Item 1: 25 chunks
-2026-10-19 23:35:17,131 data-processor loaded 10k/AMZN/2025-12-31.htm Item 1A: 111 chunks
-2026-10-19 23:35:20,993 data-processor loaded 10k/AMZN/2025-12-31.htm Item 7: 87 chunks
-2026-10-19 23:35:21,080 data-processor 10k/JPM/2025-12-31.htm: items 1, 1A
-2026-10-19 23:35:24,327 data-processor loaded 10k/JPM/2025-12-31.htm Item 1: 73 chunks
-2026-10-19 23:35:32,240 data-processor loaded 10k/JPM/2025-12-31.htm Item 1A: 199 chunks
-2026-10-19 23:35:32,300 data-processor 10k/MSFT/2026-06-30.htm: items 1, 1A, 7
-2026-10-19 23:35:35,709 data-processor loaded 10k/MSFT/2026-06-30.htm Item 1: 74 chunks
-2026-10-19 23:35:42,189 data-processor loaded 10k/MSFT/2026-06-30.htm Item 1A: 147 chunks
-2026-10-19 23:35:47,311 data-processor loaded 10k/MSFT/2026-06-30.htm Item 7: 97 chunks
-2026-10-19 23:35:47,332 data-processor 10k/NVDA/2026-01-25.htm: items 1, 1A, 7
-2026-10-19 23:35:50,146 data-processor loaded 10k/NVDA/2026-01-25.htm Item 1: 75 chunks
-2026-10-19 23:35:59,233 data-processor loaded 10k/NVDA/2026-01-25.htm Item 1A: 216 chunks
-2026-10-19 23:36:02,322 data-processor loaded 10k/NVDA/2026-01-25.htm Item 7: 66 chunks
-2026-10-19 23:36:02,645 data-processor done: 1556 chunks from snapshot 139f9cc7e3db in pgvector, index built
+2026-10-20 00:09:32,672 data-processor using data snapshot 139f9cc7e3db (54 files in manifest)
+2026-10-20 00:09:34,303 data-processor report AAPL: 4 KPIs, 5 flags, 13 trades
+2026-10-20 00:09:34,338 data-processor report AMZN: 4 KPIs, 2 flags, 3 trades
+2026-10-20 00:09:34,394 data-processor report JPM: 4 KPIs, 5 flags, 2 trades
+2026-10-20 00:09:34,434 data-processor report MSFT: 4 KPIs, 1 flags, 21 trades
+2026-10-20 00:09:34,461 data-processor report NVDA: 4 KPIs, 3 flags, 7 trades
+2026-10-20 00:09:34,476 data-processor created table chunks
+2026-10-20 00:09:34,571 data-processor loaded house/ptr-pdfs/2026/20033910.pdf: 2 chunks
+2026-10-20 00:09:34,736 data-processor loaded house/ptr-pdfs/2026/20035146.pdf: 6 chunks
+2026-10-20 00:09:35,670 data-processor loaded house/ptr-pdfs/2026/20035147.pdf: 12 chunks
+2026-10-20 00:09:37,211 data-processor loaded house/ptr-pdfs/2026/20035190.pdf: 28 chunks
+2026-10-20 00:09:37,923 data-processor loaded house/ptr-pdfs/2026/20035204.pdf: 10 chunks
+2026-10-20 00:09:38,176 data-processor loaded house/ptr-pdfs/2026/20035273.pdf: 4 chunks
+2026-10-20 00:09:38,250 data-processor loaded house/ptr-pdfs/2026/20035275.pdf: 2 chunks
+2026-10-20 00:09:38,584 data-processor loaded house/ptr-pdfs/2026/20035289.pdf: 4 chunks
+2026-10-20 00:09:39,434 data-processor loaded house/ptr-pdfs/2026/20035326.pdf: 11 chunks
+2026-10-20 00:09:39,523 data-processor loaded house/ptr-pdfs/2026/20035345.pdf: 2 chunks
+2026-10-20 00:09:39,720 data-processor loaded house/ptr-pdfs/2026/20035367.pdf: 3 chunks
+2026-10-20 00:09:41,196 data-processor loaded house/ptr-pdfs/2026/20035390.pdf: 24 chunks
+2026-10-20 00:09:41,802 data-processor loaded house/ptr-pdfs/2026/20035392.pdf: 6 chunks
+2026-10-20 00:09:42,137 data-processor loaded house/ptr-pdfs/2026/20035431.pdf: 4 chunks
+2026-10-20 00:09:42,634 data-processor loaded house/ptr-pdfs/2026/20035450.pdf: 6 chunks
+2026-10-20 00:09:42,939 data-processor loaded house/ptr-pdfs/2026/20035455.pdf: 5 chunks
+2026-10-20 00:09:43,207 data-processor loaded house/ptr-pdfs/2026/20035464.pdf: 4 chunks
+2026-10-20 00:09:43,356 data-processor loaded house/ptr-pdfs/2026/20035487.pdf: 2 chunks
+2026-10-20 00:09:45,568 data-processor loaded house/ptr-pdfs/2026/20035491.pdf: 36 chunks
+2026-10-20 00:09:45,650 data-processor loaded house/ptr-pdfs/2026/20035499.pdf: 2 chunks
+2026-10-20 00:09:45,926 data-processor loaded house/ptr-pdfs/2026/20035558.pdf: 3 chunks
+2026-10-20 00:09:46,970 data-processor loaded house/ptr-pdfs/2026/20035562.pdf: 15 chunks
+2026-10-20 00:09:47,397 data-processor loaded house/ptr-pdfs/2026/20035585.pdf: 6 chunks
+2026-10-20 00:09:47,417 data-processor 10k/AAPL/2025-09-27.htm: items 1, 1A, 7
+2026-10-20 00:09:48,781 data-processor loaded 10k/AAPL/2025-09-27.htm Item 1: 30 chunks
+2026-10-20 00:09:53,046 data-processor loaded 10k/AAPL/2025-09-27.htm Item 1A: 123 chunks
+2026-10-20 00:09:54,861 data-processor loaded 10k/AAPL/2025-09-27.htm Item 7: 36 chunks
+2026-10-20 00:09:54,883 data-processor 10k/AMZN/2025-12-31.htm: items 1, 1A, 7
+2026-10-20 00:09:55,932 data-processor loaded 10k/AMZN/2025-12-31.htm Item 1: 25 chunks
+2026-10-20 00:09:59,741 data-processor loaded 10k/AMZN/2025-12-31.htm Item 1A: 111 chunks
+2026-10-20 00:10:03,439 data-processor loaded 10k/AMZN/2025-12-31.htm Item 7: 87 chunks
+2026-10-20 00:10:03,532 data-processor 10k/JPM/2025-12-31.htm: items 1, 1A
+2026-10-20 00:10:06,553 data-processor loaded 10k/JPM/2025-12-31.htm Item 1: 73 chunks
+2026-10-20 00:10:13,365 data-processor loaded 10k/JPM/2025-12-31.htm Item 1A: 199 chunks
+2026-10-20 00:10:13,421 data-processor 10k/MSFT/2026-06-30.htm: items 1, 1A, 7
+2026-10-20 00:10:16,169 data-processor loaded 10k/MSFT/2026-06-30.htm Item 1: 74 chunks
+2026-10-20 00:10:21,516 data-processor loaded 10k/MSFT/2026-06-30.htm Item 1A: 147 chunks
+2026-10-20 00:10:26,014 data-processor loaded 10k/MSFT/2026-06-30.htm Item 7: 97 chunks
+2026-10-20 00:10:26,037 data-processor 10k/NVDA/2026-01-25.htm: items 1, 1A, 7
+2026-10-20 00:10:28,970 data-processor loaded 10k/NVDA/2026-01-25.htm Item 1: 75 chunks
+2026-10-20 00:10:37,149 data-processor loaded 10k/NVDA/2026-01-25.htm Item 1A: 216 chunks
+2026-10-20 00:10:39,643 data-processor loaded 10k/NVDA/2026-01-25.htm Item 7: 66 chunks
+2026-10-20 00:10:39,920 data-processor done: 1556 chunks from snapshot 139f9cc7e3db in pgvector, index built
+2026-10-20 00:11:44,920 data-processor using data snapshot 139f9cc7e3db (54 files in manifest)
+2026-10-20 00:11:46,440 data-processor report AAPL: 4 KPIs, 5 flags, 13 trades
+2026-10-20 00:11:46,475 data-processor report AMZN: 4 KPIs, 2 flags, 3 trades
+2026-10-20 00:11:46,535 data-processor report JPM: 4 KPIs, 5 flags, 2 trades
+2026-10-20 00:11:46,574 data-processor report MSFT: 4 KPIs, 1 flags, 21 trades
+2026-10-20 00:11:46,601 data-processor report NVDA: 4 KPIs, 3 flags, 7 trades
+2026-10-20 00:11:46,614 data-processor created table chunks
+2026-10-20 00:11:46,669 data-processor loaded house/ptr-pdfs/2026/20033910.pdf: 2 chunks
+2026-10-20 00:11:47,180 data-processor loaded house/ptr-pdfs/2026/20035146.pdf: 6 chunks
+2026-10-20 00:11:47,968 data-processor loaded house/ptr-pdfs/2026/20035147.pdf: 12 chunks
+2026-10-20 00:11:49,925 data-processor loaded house/ptr-pdfs/2026/20035190.pdf: 28 chunks
+2026-10-20 00:11:50,770 data-processor loaded house/ptr-pdfs/2026/20035204.pdf: 10 chunks
+2026-10-20 00:11:51,066 data-processor loaded house/ptr-pdfs/2026/20035273.pdf: 4 chunks
+2026-10-20 00:11:51,150 data-processor loaded house/ptr-pdfs/2026/20035275.pdf: 2 chunks
+2026-10-20 00:11:51,496 data-processor loaded house/ptr-pdfs/2026/20035289.pdf: 4 chunks
+2026-10-20 00:11:52,350 data-processor loaded house/ptr-pdfs/2026/20035326.pdf: 11 chunks
+2026-10-20 00:11:52,426 data-processor loaded house/ptr-pdfs/2026/20035345.pdf: 2 chunks
+2026-10-20 00:11:52,678 data-processor loaded house/ptr-pdfs/2026/20035367.pdf: 3 chunks
+2026-10-20 00:11:53,936 data-processor loaded house/ptr-pdfs/2026/20035390.pdf: 24 chunks
+2026-10-20 00:11:54,212 data-processor loaded house/ptr-pdfs/2026/20035392.pdf: 6 chunks
+2026-10-20 00:11:54,559 data-processor loaded house/ptr-pdfs/2026/20035431.pdf: 4 chunks
+2026-10-20 00:11:54,861 data-processor loaded house/ptr-pdfs/2026/20035450.pdf: 6 chunks
+2026-10-20 00:11:55,120 data-processor loaded house/ptr-pdfs/2026/20035455.pdf: 5 chunks
+2026-10-20 00:11:55,269 data-processor loaded house/ptr-pdfs/2026/20035464.pdf: 4 chunks
+2026-10-20 00:11:55,428 data-processor loaded house/ptr-pdfs/2026/20035487.pdf: 2 chunks
+2026-10-20 00:11:57,469 data-processor loaded house/ptr-pdfs/2026/20035491.pdf: 36 chunks
+2026-10-20 00:11:57,544 data-processor loaded house/ptr-pdfs/2026/20035499.pdf: 2 chunks
+2026-10-20 00:11:57,848 data-processor loaded house/ptr-pdfs/2026/20035558.pdf: 3 chunks
+2026-10-20 00:11:58,904 data-processor loaded house/ptr-pdfs/2026/20035562.pdf: 15 chunks
+2026-10-20 00:11:59,480 data-processor loaded house/ptr-pdfs/2026/20035585.pdf: 6 chunks
+2026-10-20 00:11:59,502 data-processor 10k/AAPL/2025-09-27.htm: items 1, 1A, 7
+2026-10-20 00:12:01,059 data-processor loaded 10k/AAPL/2025-09-27.htm Item 1: 30 chunks
+2026-10-20 00:12:05,414 data-processor loaded 10k/AAPL/2025-09-27.htm Item 1A: 123 chunks
+2026-10-20 00:12:07,086 data-processor loaded 10k/AAPL/2025-09-27.htm Item 7: 36 chunks
+2026-10-20 00:12:07,103 data-processor 10k/AMZN/2025-12-31.htm: items 1, 1A, 7
+2026-10-20 00:12:08,144 data-processor loaded 10k/AMZN/2025-12-31.htm Item 1: 25 chunks
+2026-10-20 00:12:12,179 data-processor loaded 10k/AMZN/2025-12-31.htm Item 1A: 111 chunks
+2026-10-20 00:12:15,698 data-processor loaded 10k/AMZN/2025-12-31.htm Item 7: 87 chunks
+2026-10-20 00:12:15,783 data-processor 10k/JPM/2025-12-31.htm: items 1, 1A
+2026-10-20 00:12:18,862 data-processor loaded 10k/JPM/2025-12-31.htm Item 1: 73 chunks
+2026-10-20 00:12:26,391 data-processor loaded 10k/JPM/2025-12-31.htm Item 1A: 199 chunks
+2026-10-20 00:12:26,445 data-processor 10k/MSFT/2026-06-30.htm: items 1, 1A, 7
+2026-10-20 00:12:29,037 data-processor loaded 10k/MSFT/2026-06-30.htm Item 1: 74 chunks
+2026-10-20 00:12:34,526 data-processor loaded 10k/MSFT/2026-06-30.htm Item 1A: 147 chunks
+2026-10-20 00:12:38,887 data-processor loaded 10k/MSFT/2026-06-30.htm Item 7: 97 chunks
+2026-10-20 00:12:38,910 data-processor 10k/NVDA/2026-01-25.htm: items 1, 1A, 7
+2026-10-20 00:12:41,798 data-processor loaded 10k/NVDA/2026-01-25.htm Item 1: 75 chunks
+2026-10-20 00:12:50,494 data-processor loaded 10k/NVDA/2026-01-25.htm Item 1A: 216 chunks
+2026-10-20 00:12:53,424 data-processor loaded 10k/NVDA/2026-01-25.htm Item 7: 66 chunks
+2026-10-20 00:12:53,692 data-processor done: 1556 chunks from snapshot 139f9cc7e3db in pgvector, index built

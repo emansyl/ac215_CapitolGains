@@ -28,7 +28,7 @@ Needs [Docker Desktop](https://www.docker.com/products/docker-desktop/) with abo
 | Logs from a full run | [`docs/evidence/logs/`](docs/evidence/logs) |
 | Mock-up + working app | MS1 sketch [`docs/mockup.png`](docs/mockup.png); app [`docs/evidence/app_report_page.png`](docs/evidence/app_report_page.png), [`app_financials.png`](docs/evidence/app_financials.png), [`app_ask_answer.png`](docs/evidence/app_ask_answer.png) |
 | Slides | [`docs/slides/CapitolGains_MS2.pptx`](docs/slides/CapitolGains_MS2.pptx) (speaker notes included) |
-| Tests | `scripts/run_tests.sh` (28 tests across 3 services) |
+| Tests | `scripts/run_tests.sh` (30 tests across 3 services) |
 | Cloud deployment (prepared, not yet run) | [`src/deployment/`](src/deployment) |
 
 ## Pipeline
@@ -93,7 +93,10 @@ Financial numbers come from code; the model only writes sentences.
 | Year-over-year flags ("Net income fell 55% in FY2023") | Plain Python: any metric down 2%+, turned negative, or margin down 2+ points | A 10-K won't always say revenue fell; the numbers will. Tracking 5 years catches it |
 | House trades, days to disclose | Regex over PTR PDF text, filing date − trade date | Structured data, so the table is exact |
 | Which passages to show | Embedding search (bge-small + pgvector), filtered to one ticker | Finds relevant 10-K text without keyword rules |
-| The written answer | Gemma 3 1B, temperature 0, fixed seed | Turns the passages and the `[F]` numbers into 2-3 cited sentences |
+| Which companies | Tickers or names in the question ("Compare Apple and Microsoft"), else the open report | Each company gets its own share of the 5 results |
+| The written answer | Gemma 3 1B, temperature 0, fixed seed, stored by prompt hash | Turns the passages and the `[F]` numbers into 2-3 cited sentences. The same prompt always returns the same stored answer, even across restarts |
+
+Same data and same question give the same answer, word for word. Temperature 0 alone didn't guarantee that (Ollama answered a prompt differently the second time it saw it), so answers are stored in Postgres under a SHA-256 of the exact prompt and model; see `docs/RAG_EXAMPLE.md`. Deterministic isn't the same as correct: the 1B model still misplaces dates and cites the wrong source sometimes.
 
 The prompt gives the model the exact numbers as `[F]` and tells it not to calculate new ones. The page shows the same `[F]` block under each answer, so a reader can check the model against the numbers.
 
@@ -113,7 +116,7 @@ Still being decided: how much of the 10-K summary to make deterministic (e.g. pa
 - **Only the newest 10-K per company is embedded, and only Items 1, 1A and 7:** as planned in MS1. Dropping the cover page, contents and exhibits cut the chunks from 4,653 to 1,556 and stopped cover pages from crowding out real passages. The other 20 10-Ks are pulled and listed in DATA.md.
 - **5 example stocks instead of 100:** keeps a first run short.
 - **Ask box moved to the top of the page**, and answers come from a local Gemma 3 1B, so no API key or billing is needed.
-- **Search is filtered to one ticker,** after the first version answered an NVIDIA question from Microsoft's 10-K (see the RAG example).
+- **Search is filtered to the companies in the question (or the open report),** after the first version answered an NVIDIA question from Microsoft's 10-K (see the RAG example).
 - **Report numbers are computed in Python, not by the LLM,** and the 5-year view flags declines.
 
 ## Tests
@@ -122,7 +125,7 @@ Still being decided: how much of the 10-K summary to make deterministic (e.g. pa
 scripts/run_tests.sh
 ```
 
-This runs pytest for data-collector (6 tests) and data-processor (15), plus `node --test` for frontend-app (7). Node runs in a throwaway container if it isn't installed. Each service README says what its tests cover.
+This runs pytest for data-collector (6 tests) and data-processor (15), plus `node --test` for frontend-app (9). Node runs in a throwaway container if it isn't installed. Each service README says what its tests cover.
 
 ## Local development without Docker
 

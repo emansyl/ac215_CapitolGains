@@ -1,9 +1,12 @@
 {
     "query": "What supply chain risks does NVIDIA describe?",
-    "ticker": "NVDA",
+    "tickers": [
+        "NVDA"
+    ],
     "data_version": "139f9cc7e3db",
     "model": "gemma3:1b",
     "answer": "NVIDIA describes risks related to supply chain delays arising from climate change-related disruptions, which could result in increased litigation and costs. [F]",
+    "cached": true,
     "facts": "NVIDIA CORP (NVDA) numbers from SEC XBRL, by fiscal year:\nRevenue: FY2022 $26.9B, FY2023 $27.0B, FY2024 $60.9B, FY2025 $130.5B, FY2026 $215.9B.\nNet income: FY2022 $9.8B, FY2023 $4.4B, FY2024 $29.8B, FY2025 $72.9B, FY2026 $120.1B.\nNet margin: FY2022 36.2%, FY2023 16.2%, FY2024 48.8%, FY2025 55.8%, FY2026 55.6%.\nOperating cash flow: FY2022 $9.1B, FY2023 $5.6B, FY2024 $28.1B, FY2025 $64.1B, FY2026 $102.7B.\nDiluted EPS: FY2024 $1.19, FY2025 $2.94, FY2026 $4.90.\nDeclines: Net income fell 55% in FY2023 ($9.8B to $4.4B); Net margin fell 20.0 points in FY2023 (36.2% to 16.2%); Operating cash flow fell 38% in FY2023 ($9.1B to $5.6B).",
     "results": [
         {

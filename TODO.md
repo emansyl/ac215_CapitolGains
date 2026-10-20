@@ -6,6 +6,9 @@
 - [x] Drop 10-K cover pages / tables of contents before embedding: only Items 1, 1A and 7 are embedded.
 - [x] Give the model exact numbers (`[F]`) instead of letting it do arithmetic.
 - [ ] "Who traded X" lists every trade on the page, but the 1B model names only one of them. Answer trade questions straight from the trades table, or use a bigger model.
+- [x] Questions naming several companies search all of them, each with its own share of results.
+- [x] Deterministic answers: stored by a hash of the exact prompt + model (temperature 0 alone wasn't enough).
+- [ ] Comparisons ("Apple vs Microsoft revenue growth"): compute the growth rates side by side in Python and have the model only describe them; the 1B model scrambles years.
 - [ ] JPMorgan's MD&A lives in its annual report, not under Item 7; find it by its own heading.
 - [ ] Compare Gemma 3 1B vs 4B vs Gemini on the same questions; check that each citation's ticker matches the sentence.
 

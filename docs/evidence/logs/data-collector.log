@@ -1,54 +1,55 @@
-2026-10-19 23:33:13,872 data-collector saved xbrl facts AAPL
-2026-10-19 23:33:14,193 data-collector saved xbrl facts MSFT
-2026-10-19 23:33:14,701 data-collector saved xbrl facts NVDA
-2026-10-19 23:33:15,030 data-collector saved xbrl facts AMZN
-2026-10-19 23:33:15,383 data-collector saved xbrl facts JPM
-2026-10-19 23:33:16,467 data-collector saved 10-K AAPL FY ending 2025-09-27 from https://www.sec.gov/Archives/edgar/data/320193/000032019325000079/aapl-20250927.htm
-2026-10-19 23:33:16,871 data-collector saved 10-K AAPL FY ending 2024-09-28 from https://www.sec.gov/Archives/edgar/data/320193/000032019324000123/aapl-20240928.htm
-2026-10-19 23:33:17,450 data-collector saved 10-K AAPL FY ending 2023-09-30 from https://www.sec.gov/Archives/edgar/data/320193/000032019323000106/aapl-20230930.htm
-2026-10-19 23:33:18,008 data-collector saved 10-K AAPL FY ending 2022-09-24 from https://www.sec.gov/Archives/edgar/data/320193/000032019322000108/aapl-20220924.htm
-2026-10-19 23:33:18,414 data-collector saved 10-K AAPL FY ending 2021-09-25 from https://www.sec.gov/Archives/edgar/data/320193/000032019321000105/aapl-20210925.htm
-2026-10-19 23:33:20,132 data-collector saved 10-K MSFT FY ending 2026-06-30 from https://www.sec.gov/Archives/edgar/data/789019/000119312526323660/msft-20260630.htm
-2026-10-19 23:33:20,955 data-collector saved 10-K MSFT FY ending 2025-06-30 from https://www.sec.gov/Archives/edgar/data/789019/000095017025100235/msft-20250630.htm
-2026-10-19 23:33:21,613 data-collector saved 10-K MSFT FY ending 2024-06-30 from https://www.sec.gov/Archives/edgar/data/789019/000095017024087843/msft-20240630.htm
-2026-10-19 23:33:22,449 data-collector saved 10-K MSFT FY ending 2023-06-30 from https://www.sec.gov/Archives/edgar/data/789019/000095017023035122/msft-20230630.htm
-2026-10-19 23:33:23,061 data-collector saved 10-K MSFT FY ending 2022-06-30 from https://www.sec.gov/Archives/edgar/data/789019/000156459022026876/msft-10k_20220630.htm
-2026-10-19 23:33:23,885 data-collector saved 10-K NVDA FY ending 2026-01-25 from https://www.sec.gov/Archives/edgar/data/1045810/000104581026000021/nvda-20260125.htm
-2026-10-19 23:33:24,345 data-collector saved 10-K NVDA FY ending 2025-01-26 from https://www.sec.gov/Archives/edgar/data/1045810/000104581025000023/nvda-20250126.htm
-2026-10-19 23:33:24,912 data-collector saved 10-K NVDA FY ending 2024-01-28 from https://www.sec.gov/Archives/edgar/data/1045810/000104581024000029/nvda-20240128.htm
-2026-10-19 23:33:25,483 data-collector saved 10-K NVDA FY ending 2023-01-29 from https://www.sec.gov/Archives/edgar/data/1045810/000104581023000017/nvda-20230129.htm
-2026-10-19 23:33:26,168 data-collector saved 10-K NVDA FY ending 2022-01-30 from https://www.sec.gov/Archives/edgar/data/1045810/000104581022000036/nvda-20220130.htm
-2026-10-19 23:33:27,315 data-collector saved 10-K AMZN FY ending 2025-12-31 from https://www.sec.gov/Archives/edgar/data/1018724/000101872426000004/amzn-20251231.htm
-2026-10-19 23:33:27,645 data-collector saved 10-K AMZN FY ending 2024-12-31 from https://www.sec.gov/Archives/edgar/data/1018724/000101872425000004/amzn-20241231.htm
-2026-10-19 23:33:28,162 data-collector saved 10-K AMZN FY ending 2023-12-31 from https://www.sec.gov/Archives/edgar/data/1018724/000101872424000008/amzn-20231231.htm
-2026-10-19 23:33:28,527 data-collector saved 10-K AMZN FY ending 2022-12-31 from https://www.sec.gov/Archives/edgar/data/1018724/000101872423000004/amzn-20221231.htm
-2026-10-19 23:33:28,947 data-collector saved 10-K AMZN FY ending 2021-12-31 from https://www.sec.gov/Archives/edgar/data/1018724/000101872422000005/amzn-20211231.htm
-2026-10-19 23:33:59,145 data-collector saved 10-K JPM FY ending 2025-12-31 from https://www.sec.gov/Archives/edgar/data/19617/000162828026008131/jpm-20251231.htm
-2026-10-19 23:33:59,823 data-collector saved 10-K JPM FY ending 2024-12-31 from https://www.sec.gov/Archives/edgar/data/19617/000001961725000270/jpm-20241231.htm
-2026-10-19 23:34:00,554 data-collector saved 10-K JPM FY ending 2023-12-31 from https://www.sec.gov/Archives/edgar/data/19617/000001961724000225/jpm-20231231.htm
-2026-10-19 23:34:01,517 data-collector saved 10-K JPM FY ending 2022-12-31 from https://www.sec.gov/Archives/edgar/data/19617/000001961723000231/jpm-20221231.htm
-2026-10-19 23:34:02,769 data-collector saved 10-K JPM FY ending 2021-12-31 from https://www.sec.gov/Archives/edgar/data/19617/000001961722000272/jpm-20211231.htm
-2026-10-19 23:34:06,362 data-collector saved PTR 20035487 Daniel Meuser (10/14/2026): NVDA
-2026-10-19 23:34:08,423 data-collector saved PTR 20035585 Lisa McClain (10/12/2026): MSFT
-2026-10-19 23:34:09,897 data-collector saved PTR 20035562 Maria Elvira Salazar (10/7/2026): MSFT
-2026-10-19 23:34:11,684 data-collector saved PTR 20035558 Michael Rulli (10/2/2026): MSFT
-2026-10-19 23:34:12,886 data-collector saved PTR 20035464 Cleo Fields (10/1/2026): AAPL, MSFT
-2026-10-19 23:34:15,770 data-collector saved PTR 20035491 Kevin Hern (9/25/2026): AAPL
-2026-10-19 23:34:17,488 data-collector saved PTR 20035499 Pete Sessions (9/22/2026): AAPL
-2026-10-19 23:34:18,852 data-collector saved PTR 20035450 Scott Scott Franklin (9/17/2026): AAPL, JPM
-2026-10-19 23:34:20,630 data-collector saved PTR 20035455 Josh Gottheimer (9/14/2026): MSFT
-2026-10-19 23:34:21,491 data-collector saved PTR 20035431 Thomas H. Kean (9/12/2026): MSFT
-2026-10-19 23:34:23,256 data-collector saved PTR 20035390 Gilbert Cisneros (9/10/2026): MSFT, NVDA
-2026-10-19 23:34:25,907 data-collector saved PTR 20035392 David J. Taylor (9/5/2026): MSFT
-2026-10-19 23:34:26,468 data-collector saved PTR 20035190 Gilbert Cisneros (9/4/2026): MSFT, NVDA
-2026-10-19 23:34:27,814 data-collector saved PTR 20035345 Cleo Fields (9/2/2026): AAPL
-2026-10-19 23:34:28,253 data-collector saved PTR 20035367 John J Mr McGuire (9/2/2026): AAPL, NVDA
-2026-10-19 23:34:30,459 data-collector saved PTR 20035326 Kevin Hern (9/1/2026): MSFT
-2026-10-19 23:34:34,576 data-collector saved PTR 20035289 David J. Taylor (8/20/2026): MSFT
-2026-10-19 23:34:35,358 data-collector saved PTR 20035275 Ed Case (8/18/2026): AAPL
-2026-10-19 23:34:35,754 data-collector saved PTR 20035273 Thomas H. Kean (8/18/2026): AMZN
-2026-10-19 23:34:37,772 data-collector saved PTR 20035204 Richard Dean Dr McCormick (8/14/2026): AAPL, MSFT
-2026-10-19 23:34:39,322 data-collector saved PTR 20033910 Shri Thanedar (8/13/2026): AAPL
-2026-10-19 23:34:44,482 data-collector saved PTR 20035147 Michael Rulli (8/7/2026): AAPL, AMZN, MSFT, NVDA
-2026-10-19 23:34:45,316 data-collector saved PTR 20035146 David J. Taylor (8/6/2026): MSFT
-2026-10-19 23:34:45,703 data-collector done: 54 files, data snapshot 139f9cc7e3db written to data/raw/manifest.json
+2026-10-20 00:08:12,424 data-collector saved xbrl facts AAPL
+2026-10-20 00:08:12,731 data-collector saved xbrl facts MSFT
+2026-10-20 00:08:13,046 data-collector saved xbrl facts NVDA
+2026-10-20 00:08:13,408 data-collector saved xbrl facts AMZN
+2026-10-20 00:08:13,754 data-collector saved xbrl facts JPM
+2026-10-20 00:08:14,941 data-collector saved 10-K AAPL FY ending 2025-09-27 from https://www.sec.gov/Archives/edgar/data/320193/000032019325000079/aapl-20250927.htm
+2026-10-20 00:08:15,594 data-collector saved 10-K AAPL FY ending 2024-09-28 from https://www.sec.gov/Archives/edgar/data/320193/000032019324000123/aapl-20240928.htm
+2026-10-20 00:08:16,035 data-collector saved 10-K AAPL FY ending 2023-09-30 from https://www.sec.gov/Archives/edgar/data/320193/000032019323000106/aapl-20230930.htm
+2026-10-20 00:08:16,406 data-collector saved 10-K AAPL FY ending 2022-09-24 from https://www.sec.gov/Archives/edgar/data/320193/000032019322000108/aapl-20220924.htm
+2026-10-20 00:08:16,796 data-collector saved 10-K AAPL FY ending 2021-09-25 from https://www.sec.gov/Archives/edgar/data/320193/000032019321000105/aapl-20210925.htm
+2026-10-20 00:08:18,285 data-collector saved 10-K MSFT FY ending 2026-06-30 from https://www.sec.gov/Archives/edgar/data/789019/000119312526323660/msft-20260630.htm
+2026-10-20 00:08:18,819 data-collector saved 10-K MSFT FY ending 2025-06-30 from https://www.sec.gov/Archives/edgar/data/789019/000095017025100235/msft-20250630.htm
+2026-10-20 00:08:19,403 data-collector saved 10-K MSFT FY ending 2024-06-30 from https://www.sec.gov/Archives/edgar/data/789019/000095017024087843/msft-20240630.htm
+2026-10-20 00:08:20,104 data-collector saved 10-K MSFT FY ending 2023-06-30 from https://www.sec.gov/Archives/edgar/data/789019/000095017023035122/msft-20230630.htm
+2026-10-20 00:08:20,660 data-collector saved 10-K MSFT FY ending 2022-06-30 from https://www.sec.gov/Archives/edgar/data/789019/000156459022026876/msft-10k_20220630.htm
+2026-10-20 00:08:21,910 data-collector saved 10-K NVDA FY ending 2026-01-25 from https://www.sec.gov/Archives/edgar/data/1045810/000104581026000021/nvda-20260125.htm
+2026-10-20 00:08:22,240 data-collector saved 10-K NVDA FY ending 2025-01-26 from https://www.sec.gov/Archives/edgar/data/1045810/000104581025000023/nvda-20250126.htm
+2026-10-20 00:08:22,622 data-collector saved 10-K NVDA FY ending 2024-01-28 from https://www.sec.gov/Archives/edgar/data/1045810/000104581024000029/nvda-20240128.htm
+2026-10-20 00:08:23,208 data-collector saved 10-K NVDA FY ending 2023-01-29 from https://www.sec.gov/Archives/edgar/data/1045810/000104581023000017/nvda-20230129.htm
+2026-10-20 00:08:23,788 data-collector saved 10-K NVDA FY ending 2022-01-30 from https://www.sec.gov/Archives/edgar/data/1045810/000104581022000036/nvda-20220130.htm
+2026-10-20 00:08:24,952 data-collector saved 10-K AMZN FY ending 2025-12-31 from https://www.sec.gov/Archives/edgar/data/1018724/000101872426000004/amzn-20251231.htm
+2026-10-20 00:08:25,335 data-collector saved 10-K AMZN FY ending 2024-12-31 from https://www.sec.gov/Archives/edgar/data/1018724/000101872425000004/amzn-20241231.htm
+2026-10-20 00:08:25,724 data-collector saved 10-K AMZN FY ending 2023-12-31 from https://www.sec.gov/Archives/edgar/data/1018724/000101872424000008/amzn-20231231.htm
+2026-10-20 00:08:26,082 data-collector saved 10-K AMZN FY ending 2022-12-31 from https://www.sec.gov/Archives/edgar/data/1018724/000101872423000004/amzn-20221231.htm
+2026-10-20 00:08:26,469 data-collector saved 10-K AMZN FY ending 2021-12-31 from https://www.sec.gov/Archives/edgar/data/1018724/000101872422000005/amzn-20211231.htm
+2026-10-20 00:08:46,997 data-collector saved 10-K JPM FY ending 2025-12-31 from https://www.sec.gov/Archives/edgar/data/19617/000162828026008131/jpm-20251231.htm
+2026-10-20 00:08:47,710 data-collector saved 10-K JPM FY ending 2024-12-31 from https://www.sec.gov/Archives/edgar/data/19617/000001961725000270/jpm-20241231.htm
+2026-10-20 00:08:49,030 data-collector saved 10-K JPM FY ending 2023-12-31 from https://www.sec.gov/Archives/edgar/data/19617/000001961724000225/jpm-20231231.htm
+2026-10-20 00:08:50,439 data-collector saved 10-K JPM FY ending 2022-12-31 from https://www.sec.gov/Archives/edgar/data/19617/000001961723000231/jpm-20221231.htm
+2026-10-20 00:08:51,597 data-collector saved 10-K JPM FY ending 2021-12-31 from https://www.sec.gov/Archives/edgar/data/19617/000001961722000272/jpm-20211231.htm
+2026-10-20 00:08:55,339 data-collector saved PTR 20035487 Daniel Meuser (10/14/2026): NVDA
+2026-10-20 00:08:57,054 data-collector saved PTR 20035585 Lisa McClain (10/12/2026): MSFT
+2026-10-20 00:08:58,318 data-collector saved PTR 20035562 Maria Elvira Salazar (10/7/2026): MSFT
+2026-10-20 00:08:59,842 data-collector saved PTR 20035558 Michael Rulli (10/2/2026): MSFT
+2026-10-20 00:09:00,942 data-collector saved PTR 20035464 Cleo Fields (10/1/2026): AAPL, MSFT
+2026-10-20 00:09:03,677 data-collector saved PTR 20035491 Kevin Hern (9/25/2026): AAPL
+2026-10-20 00:09:05,192 data-collector saved PTR 20035499 Pete Sessions (9/22/2026): AAPL
+2026-10-20 00:09:06,434 data-collector saved PTR 20035450 Scott Scott Franklin (9/17/2026): AAPL, JPM
+2026-10-20 00:09:08,022 data-collector saved PTR 20035455 Josh Gottheimer (9/14/2026): MSFT
+2026-10-20 00:09:08,830 data-collector saved PTR 20035431 Thomas H. Kean (9/12/2026): MSFT
+2026-10-20 00:09:10,534 data-collector saved PTR 20035390 Gilbert Cisneros (9/10/2026): MSFT, NVDA
+2026-10-20 00:09:13,015 data-collector saved PTR 20035392 David J. Taylor (9/5/2026): MSFT
+2026-10-20 00:09:13,606 data-collector saved PTR 20035190 Gilbert Cisneros (9/4/2026): MSFT, NVDA
+2026-10-20 00:09:14,763 data-collector saved PTR 20035345 Cleo Fields (9/2/2026): AAPL
+2026-10-20 00:09:15,139 data-collector saved PTR 20035367 John J Mr McGuire (9/2/2026): AAPL, NVDA
+2026-10-20 00:09:17,090 data-collector saved PTR 20035326 Kevin Hern (9/1/2026): MSFT
+2026-10-20 00:09:20,593 data-collector saved PTR 20035289 David J. Taylor (8/20/2026): MSFT
+2026-10-20 00:09:21,374 data-collector saved PTR 20035275 Ed Case (8/18/2026): AAPL
+2026-10-20 00:09:21,781 data-collector saved PTR 20035273 Thomas H. Kean (8/18/2026): AMZN
+2026-10-20 00:09:23,767 data-collector saved PTR 20035204 Richard Dean Dr McCormick (8/14/2026): AAPL, MSFT
+2026-10-20 00:09:25,287 data-collector saved PTR 20033910 Shri Thanedar (8/13/2026): AAPL
+2026-10-20 00:09:30,447 data-collector saved PTR 20035147 Michael Rulli (8/7/2026): AAPL, AMZN, MSFT, NVDA
+2026-10-20 00:09:31,254 data-collector saved PTR 20035146 David J. Taylor (8/6/2026): MSFT
+2026-10-20 00:09:31,631 data-collector done: 54 files, data snapshot 139f9cc7e3db written to data/raw/manifest.json
+2026-10-20 00:11:39,764 data-collector skipping pull: /app/data/raw already has data snapshot 139f9cc7e3db (set REFRESH=1 to re-download)

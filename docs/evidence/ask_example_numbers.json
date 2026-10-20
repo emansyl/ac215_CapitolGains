@@ -1,9 +1,12 @@
 {
     "query": "Did Amazon's net income ever fall?",
-    "ticker": "AMZN",
+    "tickers": [
+        "AMZN"
+    ],
     "data_version": "139f9cc7e3db",
     "model": "gemma3:1b",
     "answer": "Yes, in FY2022, Net income turned negative. [2]",
+    "cached": true,
     "facts": "AMAZON COM INC (AMZN) numbers from SEC XBRL, by fiscal year:\nRevenue: FY2021 $469.8B, FY2022 $514.0B, FY2023 $574.8B, FY2024 $638.0B, FY2025 $716.9B.\nNet income: FY2021 $33.4B, FY2022 -$2.7B, FY2023 $30.4B, FY2024 $59.2B, FY2025 $77.7B.\nNet margin: FY2021 7.1%, FY2022 -0.5%, FY2023 5.3%, FY2024 9.3%, FY2025 10.8%.\nOperating cash flow: FY2021 $46.3B, FY2022 $46.8B, FY2023 $84.9B, FY2024 $115.9B, FY2025 $139.5B.\nDiluted EPS: FY2023 $2.90, FY2024 $5.53, FY2025 $7.17.\nDeclines: Net income turned negative in FY2022 ($33.4B to -$2.7B); Net margin fell 7.6 points in FY2022 (7.1% to -0.5%).",
     "results": [
         {

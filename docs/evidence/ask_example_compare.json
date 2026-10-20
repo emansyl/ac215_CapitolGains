@@ -1,0 +1,74 @@
+{
+    "query": "Compare Apple and Microsoft revenue growth",
+    "tickers": [
+        "AAPL",
+        "MSFT"
+    ],
+    "data_version": "139f9cc7e3db",
+    "model": "gemma3:1b",
+    "answer": "Apple Inc. experienced a significant revenue increase in FY2023 and FY2024, growing from $394.3B to $416.2B and $383.3B respectively, while Microsoft\u2019s revenue also saw substantial growth, increasing from $198.3B to $281.7B and $211.9B respectively.",
+    "cached": true,
+    "facts": "Apple Inc. (AAPL) numbers from SEC XBRL, by fiscal year:\nRevenue: FY2021 $365.8B, FY2022 $394.3B, FY2023 $383.3B, FY2024 $391.0B, FY2025 $416.2B.\nNet income: FY2021 $94.7B, FY2022 $99.8B, FY2023 $97.0B, FY2024 $93.7B, FY2025 $112.0B.\nNet margin: FY2021 25.9%, FY2022 25.3%, FY2023 25.3%, FY2024 24.0%, FY2025 26.9%.\nOperating cash flow: FY2021 $104.0B, FY2022 $122.2B, FY2023 $110.5B, FY2024 $118.3B, FY2025 $111.5B.\nDiluted EPS: FY2023 $6.13, FY2024 $6.08, FY2025 $7.46.\nDeclines: Operating cash flow fell 6% in FY2025 ($118.3B to $111.5B); Net income fell 3% in FY2024 ($97.0B to $93.7B); Revenue fell 3% in FY2023 ($394.3B to $383.3B); Net income fell 3% in FY2023 ($99.8B to $97.0B); Operating cash flow fell 10% in FY2023 ($122.2B to $110.5B).\n\nMICROSOFT CORPORATION (MSFT) numbers from SEC XBRL, by fiscal year:\nRevenue: FY2022 $198.3B, FY2023 $211.9B, FY2024 $245.1B, FY2025 $281.7B, FY2026 $331.8B.\nNet income: FY2022 $72.7B, FY2023 $72.4B, FY2024 $88.1B, FY2025 $101.8B, FY2026 $133.7B.\nNet margin: FY2022 36.7%, FY2023 34.1%, FY2024 36.0%, FY2025 36.1%, FY2026 40.3%.\nOperating cash flow: FY2022 $89.0B, FY2023 $87.6B, FY2024 $118.5B, FY2025 $136.2B, FY2026 $182.9B.\nDiluted EPS: FY2024 $11.80, FY2025 $13.64, FY2026 $17.95.\nDeclines: Net margin fell 2.6 points in FY2023 (36.7% to 34.1%).",
+    "results": [
+        {
+            "doc_type": "10-K",
+            "ticker": "MSFT",
+            "source": "10k/MSFT/2026-06-30.htm",
+            "source_url": "https://www.sec.gov/Archives/edgar/data/789019/000119312526323660/msft-20260630.htm",
+            "section": "Item 7",
+            "content": "65,365 7% Operating income $ 155,237 $ 128,528 21% Reportable Segments Fiscal Year 2026 Compared with Fiscal Year 2025 Productivity and Business Processes Revenue increased $19.2 billion or 16%. \u2022 Microsoft 365 Commercial products and cloud services revenue increased $14.2 billion or 16%. Microsoft 365 Commercial cloud revenue grew 17% with growth in revenue per user driven by Microsoft 365 Copilot and Microsoft 365 E5. Microsoft 365 Commercial seats grew 6% driven by small and medium businesses and frontline worker",
+            "data_version": "139f9cc7e3db",
+            "similarity": 0.7556799650192314
+        },
+        {
+            "doc_type": "10-K",
+            "ticker": "MSFT",
+            "source": "10k/MSFT/2026-06-30.htm",
+            "source_url": "https://www.sec.gov/Archives/edgar/data/789019/000119312526323660/msft-20260630.htm",
+            "section": "Item 7",
+            "content": "Revenue increased $50.1 billion or 18% driven by growth in Microsoft Cloud. Intelligent Cloud revenue increased driven by Azure. Productivity and Business Processes revenue increased driven by Microsoft 365 Commercial cloud. More Personal Computing revenue decreased driven by XBOX (formerly Gaming), offset in part by growth in Search advertising. Cost of revenue increased $18.5 billion or 21% driven by growth in Microsoft Cloud. Gross margin increased $31.6 billion or 16% with growth across each of our segments. \u2022 Gross margin",
+            "data_version": "139f9cc7e3db",
+            "similarity": 0.7522944660362296
+        },
+        {
+            "doc_type": "10-K",
+            "ticker": "MSFT",
+            "source": "10k/MSFT/2026-06-30.htm",
+            "source_url": "https://www.sec.gov/Archives/edgar/data/789019/000119312526323660/msft-20260630.htm",
+            "section": "Item 7",
+            "content": "offerings. Microsoft 365 Commercial products revenue grew 13% driven by growth in the Windows Commercial on-premises components of Microsoft 365 suite sales, as well as an increase in Office 2024 transactional purchasing. \u2022 Microsoft 365 Consumer products and cloud services revenue increased $1.8 billion or 24%. Microsoft 365 Consumer cloud revenue grew 28% driven by growth in revenue per user and Microsoft 365 Consumer subscriber growth of 7%. \u2022 LinkedIn revenue increased $2.0 billion or 11% with growth across all",
+            "data_version": "139f9cc7e3db",
+            "similarity": 0.7359148702570731
+        },
+        {
+            "doc_type": "10-K",
+            "ticker": "AAPL",
+            "source": "10k/AAPL/2025-09-27.htm",
+            "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019325000079/aapl-20250927.htm",
+            "section": "Item 7",
+            "content": "% $ 57,467 5 % $ 54,847 Percentage of total net sales 15 % 15 % 14 % Research and Development The growth in R&D expense during 2025 compared to 2024 was primarily driven by increases in headcount-related expenses and infrastructure-related costs. Selling, General and Administrative The growth in selling, general and administrative expense during 2025 compared to 2024 was primarily driven by increases in headcount-related expenses and variable selling expenses. Apple Inc. | 2025 Form 10-K | 24 Provision",
+            "data_version": "139f9cc7e3db",
+            "similarity": 0.7229592635011247
+        },
+        {
+            "doc_type": "10-K",
+            "ticker": "AAPL",
+            "source": "10k/AAPL/2025-09-27.htm",
+            "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019325000079/aapl-20250927.htm",
+            "section": "Item 7",
+            "content": "due to higher net sales from advertising, the App Store and cloud services. Apple Inc. | 2025 Form 10-K | 23 Gross Margin Products and Services gross margin and gross margin percentage for 2025, 2024 and 2023 were as follows (dollars in millions): 2025 2024 2023 Gross margin: Products $ 112,887 $ 109,633 $ 108,803 Services 82,314 71,050 60,345 Total gross margin $ 195,201 $ 180,683 $ 169,148 Gross margin percentage: Products 36.8 % 37.2 % 36.5 % Services 75.4",
+            "data_version": "139f9cc7e3db",
+            "similarity": 0.7083466475216549
+        },
+        {
+            "doc_type": "10-K",
+            "ticker": "AAPL",
+            "source": "10k/AAPL/2025-09-27.htm",
+            "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019325000079/aapl-20250927.htm",
+            "section": "Item 7",
+            "content": "Pacific net sales increased during 2025 compared to 2024 primarily due to higher net sales of iPhone, Services and Mac. Apple Inc. | 2025 Form 10-K | 22 Products and Services Performance The following table shows net sales by category for 2025, 2024 and 2023 (dollars in millions): 2025 Change 2024 Change 2023 iPhone $ 209,586 4 % $ 201,183 \u2014 % $ 200,583 Mac 33,708 12 % 29,984 2 % 29,357 iPad 28,023 5 % 26,694 (6) % 28,300",
+            "data_version": "139f9cc7e3db",
+            "similarity": 0.690664969761964
+        }
+    ]
+}
