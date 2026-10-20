@@ -30,8 +30,11 @@ log = logging.getLogger("data-processor")
 def setup_logging():
     """Each step is one log line, printed and appended to logs/data-processor.log."""
     Path("logs").mkdir(exist_ok=True)
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s data-processor %(message)s",
-                        handlers=[logging.StreamHandler(), logging.FileHandler("logs/data-processor.log")])
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s data-processor %(message)s",
+        handlers=[logging.StreamHandler(), logging.FileHandler("logs/data-processor.log")],
+    )
 
 
 def pdf_text(path):
@@ -57,10 +60,25 @@ def newest(paths, n):
 
 # 10-K item headings in filing order, with the start of each title (compared with spaces removed, because
 # some filings split words across tags, e.g. Microsoft's "ITEM 1. B USINESS").
-ITEM_TITLES = [("1", "business"), ("1A", "riskfactors"), ("1B", "unresolved"), ("1C", "cybersecurity"),
-               ("2", "properties"), ("3", "legalproceedings"), ("4", "minesafety"), ("5", "market"), ("6", "reserved"),
-               ("7", "management"), ("7A", "quantitative"), ("8", "financialstatements"), ("9", "changes"),
-               ("9A", "controls"), ("9B", "otherinformation"), ("9C", "disclosure"), ("10", "directors")]
+ITEM_TITLES = [
+    ("1", "business"),
+    ("1A", "riskfactors"),
+    ("1B", "unresolved"),
+    ("1C", "cybersecurity"),
+    ("2", "properties"),
+    ("3", "legalproceedings"),
+    ("4", "minesafety"),
+    ("5", "market"),
+    ("6", "reserved"),
+    ("7", "management"),
+    ("7A", "quantitative"),
+    ("8", "financialstatements"),
+    ("9", "changes"),
+    ("9A", "controls"),
+    ("9B", "otherinformation"),
+    ("9C", "disclosure"),
+    ("10", "directors"),
+]
 ITEM_ORDER = {item: i for i, (item, _) in enumerate(ITEM_TITLES)}
 ITEMS_TO_EMBED = ["1", "1A", "7"]  # business overview, risk factors, management's discussion (the MS1 plan)
 MIN_SECTION_WORDS = 200
@@ -99,8 +117,9 @@ def sections(text):
     for (item, end), start in spans.items():
         if end - start > len(best.get(item, "")):
             best[item] = text[start:end]
-    return {item: best[item] for item in ITEMS_TO_EMBED
-            if item in best and len(best[item].split()) >= MIN_SECTION_WORDS}
+    return {
+        item: best[item] for item in ITEMS_TO_EMBED if item in best and len(best[item].split()) >= MIN_SECTION_WORDS
+    }
 
 
 def chunk(text):
@@ -129,17 +148,31 @@ def load_reports(conn, snapshot, files):
     ptrs = [(pdf_text(DATA / path), meta) for path, meta in files.items() if meta.get("type") == "ptr"]
     trades = report_data.build_trades(ptrs, set(tickers))
     conn.execute("DROP TABLE IF EXISTS reports")
-    conn.execute("CREATE TABLE reports (ticker TEXT PRIMARY KEY, company TEXT, report JSONB, facts TEXT, trades TEXT, "
-                 "data_version TEXT)")
+    conn.execute(
+        "CREATE TABLE reports (ticker TEXT PRIMARY KEY, company TEXT, report JSONB, facts TEXT, trades TEXT, "
+        "data_version TEXT)"
+    )
     for ticker in tickers:
         xbrl = json.loads((DATA / "xbrl" / f"{ticker}.json").read_text())
         ten_ks = newest(DATA.glob(f"10k/{ticker}/*.htm"), 1)
         ten_k_url = files.get(str(ten_ks[0].relative_to(DATA)), {}).get("source_url") if ten_ks else None
-        report = report_data.build_report(ticker, xbrl, files.get(f"xbrl/{ticker}.json", {}).get("source_url"), trades, ten_k_url)
-        conn.execute("INSERT INTO reports VALUES (%s, %s, %s, %s, %s, %s)",
-                     (ticker, report["company"], json.dumps(report), report_data.facts_text(report),
-                      report_data.trades_text(report), snapshot))
-        log.info(f"report {ticker}: {len(report['kpis'])} KPIs, {len(report['flags'])} flags, {len(report['trades'])} trades")
+        report = report_data.build_report(
+            ticker, xbrl, files.get(f"xbrl/{ticker}.json", {}).get("source_url"), trades, ten_k_url
+        )
+        conn.execute(
+            "INSERT INTO reports VALUES (%s, %s, %s, %s, %s, %s)",
+            (
+                ticker,
+                report["company"],
+                json.dumps(report),
+                report_data.facts_text(report),
+                report_data.trades_text(report),
+                snapshot,
+            ),
+        )
+        log.info(
+            f"report {ticker}: {len(report['kpis'])} KPIs, {len(report['flags'])} flags, {len(report['trades'])} trades"
+        )
 
 
 def auth_headers():
@@ -147,8 +180,12 @@ def auth_headers():
     Locally (USE_GCP_AUTH unset) no token is needed."""
     if os.environ.get("USE_GCP_AUTH") != "1":
         return {}
-    token = requests.get("http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/identity",
-                         params={"audience": EMBEDDER_URL}, headers={"Metadata-Flavor": "Google"}, timeout=10).text
+    token = requests.get(
+        "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/identity",
+        params={"audience": EMBEDDER_URL},
+        headers={"Metadata-Flavor": "Google"},
+        timeout=10,
+    ).text
     return {"Authorization": f"Bearer {token}"}
 
 
@@ -170,12 +207,19 @@ def main():
         # Skip the embedding if this snapshot is already loaded with the current chunking;
         # a new snapshot, a new PROCESSING_VERSION or REFRESH=1 rebuilds.
         if os.environ.get("REFRESH") != "1" and conn.execute("SELECT to_regclass('chunks')").fetchone()[0]:
-            has_version = conn.execute("SELECT 1 FROM information_schema.columns WHERE table_name = 'chunks' "
-                                       "AND column_name = 'processing_version'").fetchone()
-            loaded = conn.execute("SELECT data_version, processing_version, count(*) FROM chunks GROUP BY 1, 2").fetchall() \
-                if has_version else [("old", "old", 0)]
+            has_version = conn.execute(
+                "SELECT 1 FROM information_schema.columns WHERE table_name = 'chunks' "
+                "AND column_name = 'processing_version'"
+            ).fetchone()
+            loaded = (
+                conn.execute("SELECT data_version, processing_version, count(*) FROM chunks GROUP BY 1, 2").fetchall()
+                if has_version
+                else [("old", "old", 0)]
+            )
             if len(loaded) == 1 and loaded[0][:2] == (snapshot, PROCESSING_VERSION):
-                log.info(f"skipping, {loaded[0][2]} chunks from snapshot {snapshot} already loaded (set REFRESH=1 to rebuild)")
+                log.info(
+                    f"skipping, {loaded[0][2]} chunks from snapshot {snapshot} already loaded (set REFRESH=1 to rebuild)"
+                )
                 return
             log.info(f"database has {loaded or 'no chunks'}, rebuilding for snapshot {snapshot} ({PROCESSING_VERSION})")
 
@@ -193,18 +237,36 @@ def main():
             source_url = files.get(source, {}).get("source_url")
             for start in range(0, len(pieces), BATCH_SIZE):
                 batch = pieces[start : start + BATCH_SIZE]
-                rows = [(doc_type, ticker, source, source_url, section, start + i, content, snapshot, PROCESSING_VERSION, str(vector))
-                        for i, (content, vector) in enumerate(zip(batch, embed(batch)))]
+                rows = [
+                    (
+                        doc_type,
+                        ticker,
+                        source,
+                        source_url,
+                        section,
+                        start + i,
+                        content,
+                        snapshot,
+                        PROCESSING_VERSION,
+                        str(vector),
+                    )
+                    for i, (content, vector) in enumerate(zip(batch, embed(batch)))
+                ]
                 with conn.cursor() as cur:
-                    cur.executemany("INSERT INTO chunks (doc_type, ticker, source, source_url, section, chunk_index, content, "
-                                    "data_version, processing_version, embedding) "
-                                    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s::vector)", rows)
+                    cur.executemany(
+                        "INSERT INTO chunks (doc_type, ticker, source, source_url, section, chunk_index, content, "
+                        "data_version, processing_version, embedding) "
+                        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s::vector)",
+                        rows,
+                    )
             total += len(pieces)
             log.info(f"loaded {source}{' ' + section if section else ''}: {len(pieces)} chunks")
 
         # Index for fast nearest-neighbour search by cosine distance.
         conn.execute("CREATE INDEX ON chunks USING hnsw (embedding vector_cosine_ops)")
-        log.info(f"done: {total} chunks from snapshot {snapshot} in pgvector, index built")  # committed when the `with` block exits
+        log.info(
+            f"done: {total} chunks from snapshot {snapshot} in pgvector, index built"
+        )  # committed when the `with` block exits
 
 
 if __name__ == "__main__":

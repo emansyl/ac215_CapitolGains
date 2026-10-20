@@ -1,6 +1,6 @@
 # Deployment (prepared, not yet run)
 
-Everything here is ready to run, but **nothing has been deployed**: the GCP project `capitolgains-ac215` has no billing account linked yet. Cloud Run's free tier still requires one.
+Everything here is ready to run, but **nothing has been deployed**: the GCP project is `capitolgains-512204` (billing linked 2026-10-20).
 
 ## Plan: serverless everything except the database
 
@@ -11,7 +11,7 @@ Everything here is ready to run, but **nothing has been deployed**: the GCP proj
 | llm (Gemma 3 1B) | Cloud Run service, private, 4 vCPU / 4 GiB | CPU is enough for 1B; scales to zero |
 | data-collector, data-processor | Cloud Run **Jobs** | Batch steps that run on demand, then stop |
 | Raw data + `manifest.json` | Cloud Storage bucket, mounted at `/app/data` | Same code as local; DVC remote in MS3 |
-| Vector database | **Neon free tier** (see options) | The one stateful piece |
+| Vector database | **Cloud SQL for PostgreSQL** (pgvector), smallest tier | The one stateful piece; reached only through the Cloud SQL connector |
 | Secrets | Secret Manager (`DATABASE_URL`, `SEC_USER_AGENT`) | Never in code or images |
 
 The app code is already cloud-ready. Services read `$PORT`, and with `USE_GCP_AUTH=1` the web app and data-processor attach Google identity tokens when calling the private services. No service account key files are used: Cloud Run hands each container short-lived tokens.
@@ -21,8 +21,7 @@ The app code is already cloud-ready. Services read `$PORT`, and with `USE_GCP_AU
 ```bash
 cd src/deployment
 # 0. One-time: install gcloud, then `gcloud auth login`. Link billing to the project, and add teammates as Editors.
-# 1. Create a free Neon project, run `CREATE EXTENSION vector;`, and copy its connection string (ends with ?sslmode=require).
-./1_setup_gcp.sh                     # APIs, Artifact Registry, bucket, service account, secrets (prompts for values)
+./1_setup_gcp.sh                     # APIs, Artifact Registry, bucket, Cloud SQL, service account, secrets (prompts for the SEC contact)
 ./2_build_images.sh                  # Cloud Build: builds and pushes all 5 images, tagged with the git commit
 TAG=<printed tag> ./3_deploy.sh      # deploys 3 services + 2 jobs, prints the public URL
 ./4_run_pipeline.sh                  # runs data-collector then data-processor, prints the data snapshot ID
@@ -30,6 +29,25 @@ TAG=<printed tag> ./3_deploy.sh      # deploys 3 services + 2 jobs, prints the p
 ```
 
 Settings (project, region, names) are in `config.sh`.
+
+## Continuous deployment (GitHub Actions)
+
+Two workflows in `.github/workflows/`:
+
+| Workflow | Trigger | What it does |
+| --- | --- | --- |
+| `ci.yml` | every pull request to `main` (and on demand) | pytest for data-collector and data-processor, `node --test` for frontend-app, and `docker compose build` for the four small images |
+| `deploy.yml` | merge (push) to `main`, or run by hand | runs the same CI checks, then `2_build_images.sh` and `3_deploy.sh` with the commit SHA as the image tag. The manual run has a checkbox to also run `4_run_pipeline.sh` |
+
+Flow: branch -> pull request (CI must pass) -> merge to `main` -> deploy. Each Cloud Run revision maps to one commit by its tag, so rolling back is `gcloud run services update-traffic <service> --to-revisions <previous>=100`.
+
+One-time setup, after `1_setup_gcp.sh`:
+
+```bash
+./5_setup_github_wif.sh   # deploy service account + Workload Identity Federation; sets the repo secrets with gh
+```
+
+GitHub authenticates to GCP with Workload Identity Federation: the workflow's OIDC token is exchanged for a short-lived token for `capitolgains-deployer@...`, and only tokens issued for this repository are accepted. There is no service account key to leak or rotate. The deployer account can deploy Cloud Run and submit builds, nothing else. For a reviewed-deploy gate, create a `production` environment in the repo settings and add a required reviewer; the deploy job already targets it.
 
 ## Affordable options
 
@@ -39,10 +57,11 @@ Sizes for our data: 4,653 chunks x (384-float vector + ~500 characters of text) 
 
 | Option | Cost | Trade-offs |
 | --- | --- | --- |
-| **Neon free** (recommended) | $0. 0.5 GB storage, 100 compute-hours/month, pgvector included | Serverless Postgres that suspends after 5 min idle (first query ~1 s slower). No GCP billing needed for this piece |
-| Supabase free | $0. 500 MB, pgvector included | Pauses after 7 days idle (unpause by hand); 2 projects max |
-| GCE e2-micro VM running our pgvector container | $0 under GCP's always-free tier (1 VM in us-central1/us-east1/us-west1, 30 GB disk) | 1 GB RAM; we patch and back it up; needs billing linked |
-| Cloud SQL (smallest instance) | ~$10/month and up, even when idle | Fully managed, but costs money 24/7; overkill for MS2-MS3 |
+| **Cloud SQL, `db-f1-micro`** (chosen) | ~$8-10/month, 24/7 | Managed Postgres on GCP with pgvector, automatic backups, no public exposure: no authorized networks, so only Cloud Run with the `cloudsql.client` role and the password can connect. Everything stays in one project |
+| GCE e2-micro VM running our pgvector container | $0 under GCP's always-free tier | 1 GB RAM; we patch, back up, and secure it ourselves |
+| Neon or Supabase free tiers | $0 | Serverless Postgres with pgvector, but off-GCP; suspends when idle |
+
+How the connection works: `1_setup_gcp.sh` generates the database password, sets it on the Cloud SQL user, and stores the full connection string in Secret Manager as `postgresql://user:password@/capitolgains?host=/cloudsql/<project>:<region>:capitolgains-db`. `3_deploy.sh` attaches the instance to frontend-app and the data-processor job (`--set-cloudsql-instances`), which makes that socket appear inside the container. Both `psycopg` and `node-postgres` read the socket path from the `host=` parameter, so the app code is unchanged from local.
 
 ### Compute
 
@@ -60,6 +79,6 @@ Images in Artifact Registry are ~3.5 GB total (llm 1.8 GB, model-deploy 0.7 GB, 
 - **$300 free trial:** needs a card that passes Google's verification. Per the team chat, one card was declined. Debit cards and virtual cards often fail; a regular credit card usually works.
 - One person owns billing and adds the rest of the team as **Editor** on the project, so we aren't all burning separate credits.
 
-**Expected total with the recommended setup: about $0-1/month** at demo traffic. That's the Artifact Registry storage, plus small Cloud Build charges past the free 120 build-minutes/day.
+**Expected total with the chosen setup: about $9-11/month** at demo traffic. Almost all of it is the Cloud SQL instance; the rest is Artifact Registry storage plus small Cloud Build charges past the free 120 build-minutes/day. Delete the instance between milestones if credits are tight.
 
-Prices were checked on 2026-10-18 and change often. Confirm on [Cloud Run pricing](https://cloud.google.com/run/pricing) and [Neon pricing](https://neon.com/pricing).
+Prices were checked on 2026-10-20 and change often. Confirm on [Cloud Run pricing](https://cloud.google.com/run/pricing) and [Cloud SQL pricing](https://cloud.google.com/sql/pricing).

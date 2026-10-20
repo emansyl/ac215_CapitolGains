@@ -22,8 +22,10 @@ def test_chunk_empty_text():
 
 def test_html_text_strips_tags_scripts_and_hidden_xbrl(tmp_path):
     page = tmp_path / "10k.htm"
-    page.write_text("<html><ix:header>HIDDEN XBRL</ix:header><script>var x</script>"
-                    "<p>Net sales &amp; revenue</p><div>grew</div></html>")
+    page.write_text(
+        "<html><ix:header>HIDDEN XBRL</ix:header><script>var x</script>"
+        "<p>Net sales &amp; revenue</p><div>grew</div></html>"
+    )
     words = html_text(page).split()
     assert words == ["Net", "sales", "&", "revenue", "grew"]
 
@@ -35,8 +37,9 @@ def test_newest_picks_latest_fiscal_years():
 
 
 def test_read_manifest(tmp_path, monkeypatch):
-    (tmp_path / "manifest.json").write_text(json.dumps(
-        {"snapshot_id": "abc123", "files": [{"path": "xbrl/AAPL.json", "source_url": "https://x"}]}))
+    (tmp_path / "manifest.json").write_text(
+        json.dumps({"snapshot_id": "abc123", "files": [{"path": "xbrl/AAPL.json", "source_url": "https://x"}]})
+    )
     monkeypatch.setattr(preprocess, "DATA", tmp_path)
     snapshot, files = preprocess.read_manifest()
     assert snapshot == "abc123"
@@ -45,10 +48,12 @@ def test_read_manifest(tmp_path, monkeypatch):
 
 def test_sections_skips_table_of_contents_and_cross_references():
     filler = " ".join(["word"] * 300)
-    text = ("Item 1. Business Item 1A. Risk Factors Item 7. Management’s Discussion Item 8. Financial Statements "
-            f"Item 1. Business We sell widgets. {filler} See Item 1A. Risk Factors on pages 9-31. "
-            f"Item 1A. Risk Factors Demand may fall. {filler} Item 1B. Unresolved Staff Comments None "
-            f"Item 7. Management’s Discussion and Analysis Revenue grew. {filler} Item 7A. Quantitative stuff")
+    text = (
+        "Item 1. Business Item 1A. Risk Factors Item 7. Management’s Discussion Item 8. Financial Statements "
+        f"Item 1. Business We sell widgets. {filler} See Item 1A. Risk Factors on pages 9-31. "
+        f"Item 1A. Risk Factors Demand may fall. {filler} Item 1B. Unresolved Staff Comments None "
+        f"Item 7. Management’s Discussion and Analysis Revenue grew. {filler} Item 7A. Quantitative stuff"
+    )
     found = preprocess.sections(text)
     assert list(found) == ["1", "1A", "7"]
     assert found["1"].startswith("Item 1. Business We sell widgets")
@@ -59,6 +64,8 @@ def test_sections_skips_table_of_contents_and_cross_references():
 def test_sections_handles_split_titles_and_drops_short_pointers():
     filler = " ".join(["word"] * 300)
     # Microsoft's HTML splits words ("B USINESS"); JPMorgan's Item 7 is only a pointer to another page.
-    text = (f"ITEM 1. B USINESS GENERAL {filler} ITEM 2. PROPERTIES x "
-            "Item 7. Management’s Discussion and Analysis appears on pages 50-150. Item 7A. Quantitative x")
+    text = (
+        f"ITEM 1. B USINESS GENERAL {filler} ITEM 2. PROPERTIES x "
+        "Item 7. Management’s Discussion and Analysis appears on pages 50-150. Item 7A. Quantitative x"
+    )
     assert list(preprocess.sections(text)) == ["1"]

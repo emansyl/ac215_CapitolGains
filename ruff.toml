@@ -1,0 +1,10 @@
+# Ruff replaces Black (formatting) and Flake8 (linting) in one tool. Run via pre-commit or: uvx ruff check . && uvx ruff format .
+line-length = 120
+target-version = "py312"
+
+[lint]
+extend-select = ["I"]  # also sort imports
+
+[lint.isort]
+# Each service is its own project with flat modules; without this Ruff sorts them among third-party imports.
+known-first-party = ["pull_data", "make_data_doc", "preprocess", "report_data", "app"]

@@ -1,0 +1,9 @@
+# Docker reads this at the build context root (src/data-processor), not the repo root: keep local envs, caches and tests out of the context.
+.venv/
+node_modules/
+__pycache__/
+.pytest_cache/
+tests/
+data/
+logs/
+.env

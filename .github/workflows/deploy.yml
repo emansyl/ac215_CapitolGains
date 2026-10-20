@@ -1,0 +1,63 @@
+# CD: every merge to main runs the CI checks, then builds the images with Cloud Build and deploys them to Cloud Run.
+# Auth is keyless: GitHub's OIDC token is exchanged for a short-lived GCP token through Workload Identity Federation
+# (set up once with src/deployment/5_setup_github_wif.sh). No service account key exists anywhere.
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      run_pipeline:
+        description: "Also run the data-collector and data-processor jobs after deploying (10-50 min)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  id-token: write   # needed to mint the OIDC token for Workload Identity Federation
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false   # never interrupt a deploy halfway; queue the next one
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    name: Build and deploy to Cloud Run
+    needs: test
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: ${{ steps.deploy.outputs.site }}
+    env:
+      PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      REGION: ${{ vars.GCP_REGION }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_DEPLOY_SERVICE_ACCOUNT }}
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+
+      - name: Build images (tagged with the commit SHA)
+        run: TAG="${GITHUB_SHA::7}" ./2_build_images.sh
+        working-directory: src/deployment
+
+      - name: Deploy services and jobs
+        id: deploy
+        run: |
+          TAG="${GITHUB_SHA::7}" ./3_deploy.sh
+          echo "site=$(gcloud run services describe frontend-app --region "$REGION" --format 'value(status.url)')" >> "$GITHUB_OUTPUT"
+        working-directory: src/deployment
+
+      - name: Run the data pipeline (manual runs only)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_pipeline }}
+        run: ./4_run_pipeline.sh
+        working-directory: src/deployment

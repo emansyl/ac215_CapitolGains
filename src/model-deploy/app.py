@@ -11,8 +11,11 @@ MODEL_NAME = "BAAI/bge-small-en-v1.5"  # small (~130 MB), CPU-friendly, 384 dime
 MODEL_DIR = "/models"  # model is downloaded here when the image is built
 
 Path("/app/logs").mkdir(exist_ok=True)
-logging.basicConfig(level=logging.INFO, format="%(asctime)s model-deploy %(message)s",
-                    handlers=[logging.StreamHandler(), logging.FileHandler("/app/logs/model-deploy.log")])
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s model-deploy %(message)s",
+    handlers=[logging.StreamHandler(), logging.FileHandler("/app/logs/model-deploy.log")],
+)
 log = logging.getLogger("model-deploy")
 
 model = TextEmbedding(MODEL_NAME, cache_dir=MODEL_DIR)

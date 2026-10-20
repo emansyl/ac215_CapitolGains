@@ -6,6 +6,7 @@ given these numbers to explain, never asked to calculate them.
 
 import re
 from datetime import date, datetime
+from itertools import pairwise
 
 YEARS = 5  # fiscal years shown on the report page
 DECLINE_FLAG = 0.02  # flag a metric that fell by 2% or more year over year
@@ -14,8 +15,16 @@ MARGIN_FLAG = 2.0  # flag a net margin that fell by 2 or more percentage points
 # For each metric, the XBRL concepts that can hold it. Companies tag the same line differently
 # (e.g. JPMorgan reports revenue net of interest expense), so the concept with the most recent data wins.
 METRICS = {
-    "revenue": ("Revenue", "USD", ["RevenuesNetOfInterestExpense", "RevenueFromContractWithCustomerExcludingAssessedTax",
-                                    "Revenues", "SalesRevenueNet"]),
+    "revenue": (
+        "Revenue",
+        "USD",
+        [
+            "RevenuesNetOfInterestExpense",
+            "RevenueFromContractWithCustomerExcludingAssessedTax",
+            "Revenues",
+            "SalesRevenueNet",
+        ],
+    ),
     "net_income": ("Net income", "USD", ["NetIncomeLoss"]),
     "operating_cash_flow": ("Operating cash flow", "USD", ["NetCashProvidedByUsedInOperatingActivities"]),
     "eps_diluted": ("Diluted EPS", "USD/shares", ["EarningsPerShareDiluted"]),
@@ -24,8 +33,10 @@ METRICS = {
 TRADE_TYPES = {"P": "Buy", "S": "Sell", "S (partial)": "Sell (partial)", "E": "Exchange"}
 # One PTR row as pypdf extracts it, after whitespace is collapsed:
 #   "Apple Inc. - Common Stock (AAPL) [ST] S (partial) 01/09/2026 01/09/2026 $100,001 - $250,000"
-TRADE_ROW = re.compile(r"\(([A-Z][A-Z.]{0,5})\)\s*\[(?:ST|OP)\]\s*(S \(partial\)|P|S|E)\s+"
-                       r"(\d\d/\d\d/\d{4})\s+(\d\d/\d\d/\d{4})\s+(\$[\d,]+\s*-\s*\$[\d,]+|Over \$[\d,]+)")
+TRADE_ROW = re.compile(
+    r"\(([A-Z][A-Z.]{0,5})\)\s*\[(?:ST|OP)\]\s*(S \(partial\)|P|S|E)\s+"
+    r"(\d\d/\d\d/\d{4})\s+(\d\d/\d\d/\d{4})\s+(\$[\d,]+\s*-\s*\$[\d,]+|Over \$[\d,]+)"
+)
 
 
 def _days(start, end):
@@ -70,8 +81,11 @@ def pct_change(old, new):
 def margin_series(revenue, net_income):
     """Net margin (%) for the years that have both revenue and net income."""
     rev = {p["end"]: p["value"] for p in revenue}
-    return [{"fy": p["fy"], "end": p["end"], "value": round(100 * p["value"] / rev[p["end"]], 1)}
-            for p in net_income if rev.get(p["end"])]
+    return [
+        {"fy": p["fy"], "end": p["end"], "value": round(100 * p["value"] / rev[p["end"]], 1)}
+        for p in net_income
+        if rev.get(p["end"])
+    ]
 
 
 def fmt_usd(value):
@@ -95,26 +109,46 @@ def yoy_flags(series_by_key, labels):
     This is the "is revenue quietly going down?" check: a 10-K won't always say it, the numbers will."""
     flags = []
     for key, series in series_by_key.items():
-        for prev, cur in zip(series, series[1:]):
+        for prev, cur in pairwise(series):
             label, old, new = labels[key], prev["value"], cur["value"]
             if key == "net_margin":
                 if old - new >= MARGIN_FLAG:
-                    flags.append((cur["end"], f"{label} fell {old - new:.1f} points in {cur['fy']} ({old:.1f}% to {new:.1f}%)"))
+                    flags.append(
+                        (cur["end"], f"{label} fell {old - new:.1f} points in {cur['fy']} ({old:.1f}% to {new:.1f}%)")
+                    )
                 continue
             if old > 0 and new < 0:
-                flags.append((cur["end"], f"{label} turned negative in {cur['fy']} ({fmt_value(key, old)} to {fmt_value(key, new)})"))
+                flags.append(
+                    (
+                        cur["end"],
+                        f"{label} turned negative in {cur['fy']} ({fmt_value(key, old)} to {fmt_value(key, new)})",
+                    )
+                )
                 continue
             change = pct_change(old, new)
             if change is not None and change <= -DECLINE_FLAG:
-                flags.append((cur["end"], f"{label} fell {-change:.0%} in {cur['fy']} ({fmt_value(key, old)} to {fmt_value(key, new)})"))
+                flags.append(
+                    (
+                        cur["end"],
+                        f"{label} fell {-change:.0%} in {cur['fy']} ({fmt_value(key, old)} to {fmt_value(key, new)})",
+                    )
+                )
     return [text for _, text in sorted(flags, key=lambda f: f[0], reverse=True)]
 
 
 def parse_trades(text, tickers):
     """House PTR rows for the given tickers: (ticker, type, trade date, amount range)."""
     text = " ".join(text.split())
-    return [{"ticker": t, "type": TRADE_TYPES[kind], "trade_date": traded, "amount": amount.replace(" ", "").replace("-", " - ")}
-            for t, kind, traded, _notified, amount in TRADE_ROW.findall(text) if t in tickers]
+    return [
+        {
+            "ticker": t,
+            "type": TRADE_TYPES[kind],
+            "trade_date": traded,
+            "amount": amount.replace(" ", "").replace("-", " - "),
+        }
+        for t, kind, traded, _notified, amount in TRADE_ROW.findall(text)
+        if t in tickers
+    ]
 
 
 def us_date_to_iso(value):
@@ -128,8 +162,17 @@ def build_trades(ptrs, tickers):
         filed = us_date_to_iso(meta["filing_date"])
         for t in parse_trades(text, tickers):
             traded = us_date_to_iso(t["trade_date"])
-            trades.append({**t, "trade_date": traded, "filed": filed, "days_to_disclose": _days(traded, filed),
-                           "member": meta.get("member"), "doc_id": meta.get("doc_id"), "source_url": meta.get("source_url")})
+            trades.append(
+                {
+                    **t,
+                    "trade_date": traded,
+                    "filed": filed,
+                    "days_to_disclose": _days(traded, filed),
+                    "member": meta.get("member"),
+                    "doc_id": meta.get("doc_id"),
+                    "source_url": meta.get("source_url"),
+                }
+            )
     return sorted(trades, key=lambda t: t["trade_date"], reverse=True)
 
 
@@ -152,8 +195,16 @@ def build_report(ticker, xbrl, xbrl_url, trades, ten_k_url=None):
                 change = f"{latest - prev:+.1f} pts"
             elif pct_change(prev, latest) is not None:
                 change = f"{pct_change(prev, latest):+.0%}"
-        kpis.append({"key": key, "label": labels[key], "value": fmt_value(key, latest), "change": change,
-                     "series": [p["value"] for p in s], "fy": s[-1]["fy"]})
+        kpis.append(
+            {
+                "key": key,
+                "label": labels[key],
+                "value": fmt_value(key, latest),
+                "change": change,
+                "series": [p["value"] for p in s],
+                "fy": s[-1]["fy"],
+            }
+        )
 
     latest_fy = series["revenue"][-1]["fy"] if series["revenue"] else None
     return {
@@ -163,7 +214,10 @@ def build_report(ticker, xbrl, xbrl_url, trades, ten_k_url=None):
         "kpis": kpis,
         "series": series,
         "labels": labels,
-        "flags": yoy_flags({k: series[k] for k in ("revenue", "net_income", "net_margin", "operating_cash_flow", "eps_diluted")}, labels),
+        "flags": yoy_flags(
+            {k: series[k] for k in ("revenue", "net_income", "net_margin", "operating_cash_flow", "eps_diluted")},
+            labels,
+        ),
         "trades": [t for t in trades if t["ticker"] == ticker],
         "sources": {"xbrl": xbrl_url, "ten_k": ten_k_url},
     }
@@ -176,7 +230,9 @@ def facts_text(report):
     for key in ("revenue", "net_income", "net_margin", "operating_cash_flow", "eps_diluted"):
         s = report["series"].get(key) or []
         if s:
-            lines.append(f"{report['labels'][key]}: " + ", ".join(f"{p['fy']} {fmt_value(key, p['value'])}" for p in s) + ".")
+            lines.append(
+                f"{report['labels'][key]}: " + ", ".join(f"{p['fy']} {fmt_value(key, p['value'])}" for p in s) + "."
+            )
     lines.append("Declines: " + ("; ".join(report["flags"]) if report["flags"] else "none in these years") + ".")
     return "\n".join(lines)
 
@@ -185,5 +241,8 @@ def trades_text(report):
     """The ticker's House trades as one sentence each (only added to the prompt for questions about trading)."""
     if not report["trades"]:
         return f"No House trades of {report['ticker']} in the pulled reports."
-    return "\n".join(f"{t['member']}: {t['type'].lower()} of {t['ticker']} on {t['trade_date']}, {t['amount']}, "
-                     f"disclosed {t['days_to_disclose']} days later." for t in report["trades"][:10])
+    return "\n".join(
+        f"{t['member']}: {t['type'].lower()} of {t['ticker']} on {t['trade_date']}, {t['amount']}, "
+        f"disclosed {t['days_to_disclose']} days later."
+        for t in report["trades"][:10]
+    )

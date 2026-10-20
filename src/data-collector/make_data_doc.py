@@ -15,7 +15,9 @@ EMBEDDED_10KS = 1  # must match TEN_KS_PER_COMPANY in src/data-processor/preproc
 
 def render(manifest):
     files = manifest["files"]
-    ten_ks = sorted((f for f in files if f["type"] == "10-K"), key=lambda f: (f["ticker"], f["report_date"]), reverse=True)
+    ten_ks = sorted(
+        (f for f in files if f["type"] == "10-K"), key=lambda f: (f["ticker"], f["report_date"]), reverse=True
+    )
     ptrs = sorted((f for f in files if f["type"] == "ptr"), key=lambda f: f["path"])
     embedded = {}  # newest 10-Ks per ticker are the ones preprocess embeds
     for f in ten_ks:
@@ -28,8 +30,10 @@ def render(manifest):
         "",
         f"- **Data snapshot ID:** `{manifest['snapshot_id']}` (short hash of every file's SHA-256; same files give the same ID)",
         f"- **Pulled:** {manifest['created_at']}",
-        f"- **Files:** {len(files)} ({len(ten_ks)} 10-Ks, {len(ptrs)} House PTRs, "
-        f"{sum(f['type'] == 'xbrl' for f in files)} XBRL fact files, 1 House index)",
+        (
+            f"- **Files:** {len(files)} ({len(ten_ks)} 10-Ks, {len(ptrs)} House PTRs, "
+            f"{sum(f['type'] == 'xbrl' for f in files)} XBRL fact files, 1 House index)"
+        ),
         "",
         "Every container logs this snapshot ID, and each chunk in pgvector stores it in its `data_version` column.",
         "",
@@ -43,19 +47,35 @@ def render(manifest):
         link = f"[CIK{cik:010d}.json]({xbrl[ticker]['source_url']})" if ticker in xbrl else "not pulled"
         lines.append(f"| {ticker} | {cik} | {link} |")
 
-    lines += ["", "## 10-K filings (SEC EDGAR)", "",
-              f"The newest {EMBEDDED_10KS} per company is chunked and embedded into pgvector; the rest are pulled for later work.", "",
-              "| Ticker | Fiscal year end | Filed | Accession | Embedded | Source |", "| --- | --- | --- | --- | --- | --- |"]
+    lines += [
+        "",
+        "## 10-K filings (SEC EDGAR)",
+        "",
+        f"The newest {EMBEDDED_10KS} per company is chunked and embedded into pgvector; the rest are pulled for later work.",
+        "",
+        "| Ticker | Fiscal year end | Filed | Accession | Embedded | Source |",
+        "| --- | --- | --- | --- | --- | --- |",
+    ]
     for f in ten_ks:
         is_embedded = "yes" if f["path"] in embedded[f["ticker"]][:EMBEDDED_10KS] else ""
-        lines.append(f"| {f['ticker']} | {f['report_date']} | {f['filing_date']} | {f['accession']} | {is_embedded} | [10-K]({f['source_url']}) |")
+        lines.append(
+            f"| {f['ticker']} | {f['report_date']} | {f['filing_date']} | {f['accession']} | {is_embedded} | [10-K]({f['source_url']}) |"
+        )
 
-    lines += ["", "## House periodic transaction reports (House Clerk)", "",
-              "Newest PTRs of the year that mention one of the 5 tickers. All are chunked and embedded.", "",
-              "| DocID | Member | District | Filed | Tickers mentioned | Source |", "| --- | --- | --- | --- | --- | --- |"]
+    lines += [
+        "",
+        "## House periodic transaction reports (House Clerk)",
+        "",
+        "Newest PTRs of the year that mention one of the 5 tickers. All are chunked and embedded.",
+        "",
+        "| DocID | Member | District | Filed | Tickers mentioned | Source |",
+        "| --- | --- | --- | --- | --- | --- |",
+    ]
     for f in ptrs:
-        lines.append(f"| {f['doc_id']} | {f['member']} | {f['state_district']} | {f['filing_date']} | "
-                     f"{', '.join(f['tickers'])} | [PDF]({f['source_url']}) |")
+        lines.append(
+            f"| {f['doc_id']} | {f['member']} | {f['state_district']} | {f['filing_date']} | "
+            f"{', '.join(f['tickers'])} | [PDF]({f['source_url']}) |"
+        )
     return "\n".join(lines) + "\n"
 
 

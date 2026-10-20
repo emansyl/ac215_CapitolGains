@@ -40,8 +40,11 @@ manifest = []  # one dict per saved file, written to MANIFEST at the end
 def setup_logging():
     """Each download is one log line, printed and appended to logs/data-collector.log."""
     (ROOT / "logs").mkdir(exist_ok=True)
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s data-collector %(message)s",
-                        handlers=[logging.StreamHandler(), logging.FileHandler(ROOT / "logs" / "data-collector.log")])
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s data-collector %(message)s",
+        handlers=[logging.StreamHandler(), logging.FileHandler(ROOT / "logs" / "data-collector.log")],
+    )
 
 
 def sha256(content):
@@ -80,8 +83,15 @@ def save(path, content, **meta):
     path.parent.mkdir(parents=True, exist_ok=True)
     data = content if isinstance(content, bytes) else content.encode()
     path.write_bytes(data)
-    manifest.append({"path": str(path.relative_to(DATA)), **meta, "bytes": len(data), "sha256": sha256(data),
-                     "pulled_at": datetime.now().isoformat(timespec="seconds")})
+    manifest.append(
+        {
+            "path": str(path.relative_to(DATA)),
+            **meta,
+            "bytes": len(data),
+            "sha256": sha256(data),
+            "pulled_at": datetime.now().isoformat(timespec="seconds"),
+        }
+    )
 
 
 def pull_xbrl_facts():
@@ -110,15 +120,21 @@ def pull_10ks():
         for extra in sub["filings"].get("files", []):
             pages.append(sec_get(f"https://data.sec.gov/submissions/{extra['name']}").json())
 
-        filings = [
-            dict(zip(page.keys(), row)) for page in pages for row in zip(*page.values())
-        ]
+        filings = [dict(zip(page.keys(), row)) for page in pages for row in zip(*page.values())]
         for f in latest_10ks(filings):
             accession = f["accessionNumber"].replace("-", "")
             url = f"https://www.sec.gov/Archives/edgar/data/{cik}/{accession}/{f['primaryDocument']}"
-            save(DATA / "10k" / ticker / f"{f['reportDate']}.htm", clean_sec_html(sec_get(url).text), type="10-K", ticker=ticker,
-                 cik=cik, accession=f["accessionNumber"], filing_date=f["filingDate"], report_date=f["reportDate"],
-                 source_url=url)
+            save(
+                DATA / "10k" / ticker / f"{f['reportDate']}.htm",
+                clean_sec_html(sec_get(url).text),
+                type="10-K",
+                ticker=ticker,
+                cik=cik,
+                accession=f["accessionNumber"],
+                filing_date=f["filingDate"],
+                report_date=f["reportDate"],
+                source_url=url,
+            )
             log.info(f"saved 10-K {ticker} FY ending {f['reportDate']} from {url}")
 
 
@@ -146,9 +162,17 @@ def pull_house_ptrs():
         tickers = find_tickers(text)
         if tickers:
             member = f"{m.findtext('First')} {m.findtext('Last')}"
-            save(DATA / "house" / "ptr-pdfs" / str(year) / f"{doc_id}.pdf", pdf, type="ptr", tickers=tickers,
-                 doc_id=doc_id, member=member, state_district=m.findtext("StateDst"),
-                 filing_date=m.findtext("FilingDate"), source_url=url)
+            save(
+                DATA / "house" / "ptr-pdfs" / str(year) / f"{doc_id}.pdf",
+                pdf,
+                type="ptr",
+                tickers=tickers,
+                doc_id=doc_id,
+                member=member,
+                state_district=m.findtext("StateDst"),
+                filing_date=m.findtext("FilingDate"),
+                source_url=url,
+            )
             log.info(f"saved PTR {doc_id} {member} ({m.findtext('FilingDate')}): {', '.join(tickers)}")
 
 
@@ -165,8 +189,12 @@ def main():
     pull_house_ptrs()
     # Written last, so a pull that crashes halfway leaves no manifest and the next run starts over.
     snapshot = snapshot_id(manifest)
-    MANIFEST.write_text(json.dumps({"snapshot_id": snapshot, "created_at": datetime.now().isoformat(timespec="seconds"),
-                                    "files": manifest}, indent=2))
+    MANIFEST.write_text(
+        json.dumps(
+            {"snapshot_id": snapshot, "created_at": datetime.now().isoformat(timespec="seconds"), "files": manifest},
+            indent=2,
+        )
+    )
     log.info(f"done: {len(manifest)} files, data snapshot {snapshot} written to {MANIFEST.relative_to(ROOT)}")
 
 

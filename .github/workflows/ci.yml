@@ -1,0 +1,109 @@
+# CI: runs on every pull request to main (each push to the PR branch re-runs it) and on demand. Also reusable,
+# so deploy.yml runs the same checks before deploying. Not on plain branch pushes too: that would run every
+# job twice per push once a PR is open, and main is protected so all changes arrive through PRs anyway.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    # Same hooks as a local `pre-commit run --all-files`: whitespace, YAML, Ruff lint + format.
+    name: pre-commit (ruff)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+      - run: uvx pre-commit run --all-files --show-diff-on-failure
+
+  python-tests:
+    name: pytest (${{ matrix.service }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [data-collector, data-processor]
+    defaults:
+      run:
+        working-directory: src/${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: src/${{ matrix.service }}/uv.lock
+      - run: uv sync --frozen
+      - run: uv run pytest -q --cov=. --cov-report=term-missing --cov-report=xml --cov-report=html
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: coverage-${{ matrix.service }}
+          path: |
+            src/${{ matrix.service }}/coverage.xml
+            src/${{ matrix.service }}/htmlcov
+
+  node-tests:
+    name: node --test (frontend-app)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: src/frontend-app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: src/frontend-app/package-lock.json
+      - run: npm ci
+      - run: npm test
+
+  docker-build:
+    # Proves every Dockerfile still builds. The llm image is skipped here: its build pulls the 4 GB Ollama image
+    # and the Gemma weights, which is slow and tight on a hosted runner. Cloud Build builds it on deploy.
+    name: docker compose build
+    runs-on: ubuntu-latest
+    env:
+      SEC_USER_AGENT: "CapitolGains CI ci@example.com"   # compose requires the variable; nothing runs
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker compose build data-collector data-processor model-deploy frontend-app
+
+  system-test:
+    # Boots the real frontend image and hits it over HTTP: proves the container starts, listens on $PORT,
+    # and routes requests. Uses no database or model: /health never touches them, and an empty question
+    # is rejected before any lookup.
+    name: frontend image smoke test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker build -t frontend-app:ci src/frontend-app
+      - name: Start the container
+        run: |
+          docker run -d --name web -p 3000:3000 \
+            -e DATABASE_URL=postgresql://none:none@localhost:1/none \
+            -e EMBEDDER_URL=http://localhost:1 -e LLM_URL=http://localhost:1 \
+            frontend-app:ci
+          for i in $(seq 1 20); do curl -fsS http://localhost:3000/health && exit 0; sleep 1; done
+          echo "frontend never became healthy"; exit 1
+      - name: Check routes
+        run: |
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' \
+            -d '{"query":"   "}' http://localhost:3000/api/search)" = 400
+          curl -fsS http://localhost:3000/ | grep -q '<title>CapitolGains</title>'
+      - name: Container logs
+        if: always()
+        run: docker logs web
+      - name: Cleanup
+        if: always()
+        run: docker rm -f web
