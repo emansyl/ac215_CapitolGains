@@ -1,0 +1,6 @@
+# Ruff replaces Black (formatting) and Flake8 (linting) in one tool. Run via pre-commit or: uvx ruff check . && uvx ruff format .
+line-length = 120
+target-version = "py312"
+
+[lint]
+extend-select = ["I"]  # also sort imports

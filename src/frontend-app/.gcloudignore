@@ -1,0 +1,6 @@
+# Not uploaded to Cloud Build (gcloud builds submit): local envs, caches, tests.
+.venv/
+node_modules/
+__pycache__/
+.pytest_cache/
+tests/

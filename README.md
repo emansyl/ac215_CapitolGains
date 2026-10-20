@@ -119,13 +119,24 @@ Still being decided: how much of the 10-K summary to make deterministic (e.g. pa
 - **Search is filtered to the companies in the question (or the open report),** after the first version answered an NVIDIA question from Microsoft's 10-K (see the RAG example).
 - **Report numbers are computed in Python, not by the LLM,** and the 5-year view flags declines.
 
-## Tests
+## Tests and code style
 
 ```bash
 scripts/run_tests.sh
 ```
 
-This runs pytest for data-collector (6 tests) and data-processor (15), plus `node --test` for frontend-app (9). Node runs in a throwaway container if it isn't installed. Each service README says what its tests cover.
+This runs pytest with coverage for data-collector (6 tests) and data-processor (15), plus `node --test` for frontend-app (10). Node runs in a throwaway container if it isn't installed. Each service README says what its tests cover. CI (`.github/workflows/ci.yml`) runs the same tests on every push, uploads the coverage reports, and boots the frontend image for an HTTP smoke test.
+
+Formatting and linting use [Ruff](https://docs.astral.sh/ruff/) through pre-commit. Install the hooks once after cloning, and they run on every commit:
+
+```bash
+uvx pre-commit install          # or: pip install pre-commit && pre-commit install
+uvx pre-commit run --all-files  # run by hand
+```
+
+## CI and deployment
+
+`.github/workflows/ci.yml` runs the tests and image builds on every push and pull request. `.github/workflows/deploy.yml` deploys every merge to `main` to Cloud Run with keyless (Workload Identity Federation) auth. Setup and details: [`src/deployment/README.md`](src/deployment/README.md).
 
 ## Local development without Docker
 

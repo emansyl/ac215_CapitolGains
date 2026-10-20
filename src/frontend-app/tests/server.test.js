@@ -20,6 +20,17 @@ test("buildPrompt numbers each chunk so the answer can cite [1]..[n]", () => {
   assert.match(prompt, /Question: Who sold MSFT\?$/);
 });
 
+test("/health answers without touching the database or models", async () => {
+  const server = app.listen(0);
+  try {
+    const resp = await fetch(`http://localhost:${server.address().port}/health`);
+    assert.strictEqual(resp.status, 200);
+    assert.deepStrictEqual(await resp.json(), { status: "ok" });
+  } finally {
+    server.close();
+  }
+});
+
 for (const path of ["/api/search", "/api/ask"]) {
   test(`${path} rejects an empty question without touching the database`, async () => {
     const server = app.listen(0);

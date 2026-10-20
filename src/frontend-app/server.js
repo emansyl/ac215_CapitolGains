@@ -170,6 +170,9 @@ function summarize(rows) {
   return rows.map((r) => `${r.source} (${r.similarity.toFixed(2)})`).join(", ");
 }
 
+// Liveness check for Cloud Run uptime checks and the CI system test. No database or model call.
+app.get("/health", (req, res) => res.json({ status: "ok" }));
+
 app.get("/api/report/:ticker", async (req, res) => {
   const ticker = String(req.params.ticker).toUpperCase();
   if (!COMPANY_NAMES[ticker]) {

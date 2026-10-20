@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../src"
 for service in data-collector data-processor; do
-  echo "== $service" && (cd "$service" && uv run pytest -q)
+  echo "== $service" && (cd "$service" && uv run pytest -q --cov=. --cov-report=term-missing)
 done
 echo "== frontend-app"
 if command -v npm >/dev/null; then
