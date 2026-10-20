@@ -9,7 +9,8 @@ SERVICES=(data-collector data-processor model-deploy llm frontend-app)
 
 ids=()
 for service in "${SERVICES[@]}"; do
-  id=$(gcloud builds submit "../$service" --tag "$IMAGE_PREFIX/$service:$TAG" --timeout=40m --async --format='value(id)')
+  id=$(gcloud builds submit "../$service" --tag "$IMAGE_PREFIX/$service:$TAG" --timeout=40m --async --format='value(id)' \
+    --gcs-source-staging-dir "gs://${PROJECT_ID}_cloudbuild/source")  # explicit, so a non-owner deployer can stage source
   echo "== submitted $service:$TAG  build $id"
   ids+=("$id")
 done
@@ -19,9 +20,9 @@ failed=0; finished=()
 while [ "${#finished[@]}" -lt "${#ids[@]}" ]; do
   for i in "${!ids[@]}"; do
     [[ " ${finished[*]} " == *" $i "* ]] && continue
-    status=$(gcloud builds describe "${ids[$i]}" --format='value(status)')
+    status=$(gcloud builds describe "${ids[$i]}" --format='value(status)' 2>/dev/null) || status=""  # a transient API error is not a failed build
     case "$status" in
-      QUEUED|WORKING|PENDING) ;;
+      QUEUED|WORKING|PENDING|STATUS_UNKNOWN|"") ;;
       SUCCESS) echo "== ${SERVICES[$i]}: SUCCESS"; finished+=("$i") ;;
       *) echo "!! ${SERVICES[$i]} build ${ids[$i]}: $status"; failed=1; finished+=("$i") ;;
     esac

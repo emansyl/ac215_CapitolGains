@@ -36,7 +36,7 @@ Two workflows in `.github/workflows/`:
 
 | Workflow | Trigger | What it does |
 | --- | --- | --- |
-| `ci.yml` | every branch push, every pull request to `main` | pytest for data-collector and data-processor, `node --test` for frontend-app, and `docker compose build` for the four small images |
+| `ci.yml` | every pull request to `main` (and on demand) | pytest for data-collector and data-processor, `node --test` for frontend-app, and `docker compose build` for the four small images |
 | `deploy.yml` | merge (push) to `main`, or run by hand | runs the same CI checks, then `2_build_images.sh` and `3_deploy.sh` with the commit SHA as the image tag. The manual run has a checkbox to also run `4_run_pipeline.sh` |
 
 Flow: branch -> pull request (CI must pass) -> merge to `main` -> deploy. Each Cloud Run revision maps to one commit by its tag, so rolling back is `gcloud run services update-traffic <service> --to-revisions <previous>=100`.

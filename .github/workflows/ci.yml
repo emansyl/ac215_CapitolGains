@@ -1,11 +1,12 @@
-# CI: runs on every branch push and pull request. Also reusable, so deploy.yml runs the same checks before deploying.
+# CI: runs on every pull request to main (each push to the PR branch re-runs it) and on demand. Also reusable,
+# so deploy.yml runs the same checks before deploying. Not on plain branch pushes too: that would run every
+# job twice per push once a PR is open, and main is protected so all changes arrive through PRs anyway.
 name: CI
 
 on:
-  push:
-    branches-ignore: [main]   # main is covered by pull requests, then by deploy.yml
   pull_request:
     branches: [main]
+  workflow_dispatch:
   workflow_call:
 
 permissions:

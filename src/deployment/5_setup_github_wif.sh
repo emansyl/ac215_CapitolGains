@@ -24,7 +24,9 @@ gcloud iam service-accounts add-iam-policy-binding "$COMPUTE_SA" --member="servi
 gcloud storage buckets add-iam-policy-binding "gs://$BUCKET" --member="serviceAccount:$DEPLOY_SA" --role=roles/storage.objectViewer >/dev/null
 # `gcloud builds submit` uploads the source to this bucket.
 gcloud storage buckets create "gs://${PROJECT_ID}_cloudbuild" --location="$REGION" --uniform-bucket-level-access 2>/dev/null || true
-gcloud storage buckets add-iam-policy-binding "gs://${PROJECT_ID}_cloudbuild" --member="serviceAccount:$DEPLOY_SA" --role=roles/storage.objectAdmin >/dev/null
+for role in roles/storage.objectAdmin roles/storage.legacyBucketReader; do  # objects + buckets.get, which `builds submit` needs
+  gcloud storage buckets add-iam-policy-binding "gs://${PROJECT_ID}_cloudbuild" --member="serviceAccount:$DEPLOY_SA" --role="$role" >/dev/null
+done
 
 # Trust GitHub's OIDC tokens, but only ones issued for this repository.
 gcloud iam workload-identity-pools create "$POOL" --location=global --display-name="GitHub Actions" 2>/dev/null || echo "pool exists"

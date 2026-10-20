@@ -125,7 +125,7 @@ Still being decided: how much of the 10-K summary to make deterministic (e.g. pa
 scripts/run_tests.sh
 ```
 
-This runs pytest with coverage for data-collector (6 tests) and data-processor (15), plus `node --test` for frontend-app (10). Node runs in a throwaway container if it isn't installed. Each service README says what its tests cover. CI (`.github/workflows/ci.yml`) runs the same tests on every push, uploads the coverage reports, and boots the frontend image for an HTTP smoke test.
+This runs pytest with coverage for data-collector (6 tests) and data-processor (15), plus `node --test` for frontend-app (10). Node runs in a throwaway container if it isn't installed. Each service README says what its tests cover. CI (`.github/workflows/ci.yml`) runs the same tests on every pull request, uploads the coverage reports, and boots the frontend image for an HTTP smoke test.
 
 Formatting and linting use [Ruff](https://docs.astral.sh/ruff/) through pre-commit. Install the hooks once after cloning, and they run on every commit:
 
@@ -136,7 +136,7 @@ uvx pre-commit run --all-files  # run by hand
 
 ## CI and deployment
 
-`.github/workflows/ci.yml` runs the tests and image builds on every push and pull request. `.github/workflows/deploy.yml` deploys every merge to `main` to Cloud Run with keyless (Workload Identity Federation) auth. Setup and details: [`src/deployment/README.md`](src/deployment/README.md).
+`.github/workflows/ci.yml` runs the tests and image builds on every pull request. `.github/workflows/deploy.yml` deploys every merge to `main` to Cloud Run with keyless (Workload Identity Federation) auth. Setup and details: [`src/deployment/README.md`](src/deployment/README.md).
 
 ## Local development without Docker
 

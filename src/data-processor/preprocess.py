@@ -9,9 +9,10 @@ import re
 from pathlib import Path
 
 import psycopg
-import report_data
 import requests
 from pypdf import PdfReader
+
+import report_data
 
 DATA = Path(os.environ.get("DATA_DIR", "/app/data/raw"))
 EMBEDDER_URL = os.environ.get("EMBEDDER_URL", "http://model-deploy:8000")

@@ -32,17 +32,28 @@ gcloud sql instances describe "$SQL_INSTANCE" >/dev/null 2>&1 || gcloud sql inst
 gcloud sql databases describe "$DB_NAME" --instance="$SQL_INSTANCE" >/dev/null 2>&1 || gcloud sql databases create "$DB_NAME" --instance="$SQL_INSTANCE"
 
 # Secrets are never committed or printed. Replication is pinned to the region: the Harvard org policy
-# (constraints/gcp.resourceLocations) rejects the default "automatic" (global) replication. The database password is generated here, set on the Cloud SQL user,
-# and stored only inside the DATABASE_URL secret (socket form, which both psycopg and node-postgres accept).
-gcloud secrets describe "$DB_SECRET" >/dev/null 2>&1 || {
+# (constraints/gcp.resourceLocations) rejects the default "automatic" (global) replication.
+# The database password is generated here, set on the Cloud SQL user, and stored only inside the DATABASE_URL
+# secret (socket form, which both psycopg and node-postgres accept). The user and the secret are checked
+# separately, so re-running after the instance was deleted (teardown keeps the secrets) recreates the user
+# and writes a new secret version instead of leaving a stale password behind.
+if ! gcloud sql users describe "$DB_USER" --instance="$SQL_INSTANCE" >/dev/null 2>&1; then
   password=$(openssl rand -hex 24)
-  gcloud sql users describe "$DB_USER" --instance="$SQL_INSTANCE" >/dev/null 2>&1 \
-    && gcloud sql users set-password "$DB_USER" --instance="$SQL_INSTANCE" --password="$password" \
-    || gcloud sql users create "$DB_USER" --instance="$SQL_INSTANCE" --password="$password"
+  gcloud sql users create "$DB_USER" --instance="$SQL_INSTANCE" --password="$password"
+  url=$(printf 'postgresql://%s:%s@/%s?host=/cloudsql/%s' "$DB_USER" "$password" "$DB_NAME" "$SQL_CONNECTION")
+  if gcloud secrets describe "$DB_SECRET" >/dev/null 2>&1; then
+    printf '%s' "$url" | gcloud secrets versions add "$DB_SECRET" --data-file=-
+  else
+    printf '%s' "$url" | gcloud secrets create "$DB_SECRET" --replication-policy=user-managed --locations="$REGION" --data-file=-
+  fi
+  unset password url
+elif ! gcloud secrets describe "$DB_SECRET" >/dev/null 2>&1; then
+  password=$(openssl rand -hex 24)
+  gcloud sql users set-password "$DB_USER" --instance="$SQL_INSTANCE" --password="$password"
   printf 'postgresql://%s:%s@/%s?host=/cloudsql/%s' "$DB_USER" "$password" "$DB_NAME" "$SQL_CONNECTION" \
     | gcloud secrets create "$DB_SECRET" --replication-policy=user-managed --locations="$REGION" --data-file=-
   unset password
-}
+fi
 # The SEC contact string is typed in (or piped) so it never lands in shell history or the repo.
 gcloud secrets describe "$SEC_SECRET" >/dev/null 2>&1 || {
   read -rp "SEC contact string (e.g. CapitolGains AC215 you@school.edu): " value
