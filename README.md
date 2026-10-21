@@ -28,8 +28,8 @@ Needs [Docker Desktop](https://www.docker.com/products/docker-desktop/) with abo
 | Logs from a full run | [`docs/evidence/logs/`](docs/evidence/logs) |
 | Mock-up + working app | MS1 sketch [`docs/mockup.png`](docs/mockup.png); app [`docs/evidence/app_report_page.png`](docs/evidence/app_report_page.png), [`app_financials.png`](docs/evidence/app_financials.png), [`app_ask_answer.png`](docs/evidence/app_ask_answer.png) |
 | Slides | [`docs/slides/CapitolGains_MS2.pptx`](docs/slides/CapitolGains_MS2.pptx) (speaker notes included) |
-| Tests | `scripts/run_tests.sh` (30 tests across 3 services) |
-| Cloud deployment (prepared, not yet run) | [`src/deployment/`](src/deployment) |
+| Tests | `scripts/run_tests.sh` (31 tests across 3 services); CI runs them on every pull request ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) |
+| Cloud deployment | Live at **https://frontend-app-64dmk7w5la-uc.a.run.app** (Cloud Run + Cloud SQL, deployed 2026-10-20 with data snapshot `139f9cc7e3db`). Scripts and architecture: [`src/deployment/`](src/deployment); automatic deploy on merge to `main`: [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) |
 
 ## Pipeline
 
@@ -81,7 +81,7 @@ Every container appends one line per step to `logs/<container>.log` (gitignored)
 - frontend-app returns `data_version` with every search and answer, and logs it.
 - [`docs/DATA.md`](docs/DATA.md) lists every SEC filing and House report behind the current snapshot, with links. Regenerate it with `cd src/data-collector && uv run make_data_doc.py`.
 
-The House PTR list is "the newest 100 filings of the year", so a pull on a later day gives a new snapshot. That's expected, and the ID makes the change visible. DVC with a Cloud Storage remote replaces this in MS3, once the GCP project has billing.
+The House PTR list is "the newest 100 filings of the year", so a pull on a later day gives a new snapshot. That's expected, and the ID makes the change visible. In the cloud the same manifest lives in the `capitolgains-512204-data` bucket, so the deployed app reports the same snapshot ID. DVC with that bucket as its remote is planned for MS3.
 
 ## What's computed and what's the model
 
@@ -115,7 +115,7 @@ Still being decided: how much of the 10-K summary to make deterministic (e.g. pa
 - **Separate embedder container:** documents and questions must use the same model. One service guarantees that, and the model is baked into the image.
 - **Only the newest 10-K per company is embedded, and only Items 1, 1A and 7:** as planned in MS1. Dropping the cover page, contents and exhibits cut the chunks from 4,653 to 1,556 and stopped cover pages from crowding out real passages. The other 20 10-Ks are pulled and listed in DATA.md.
 - **5 example stocks instead of 100:** keeps a first run short.
-- **Ask box moved to the top of the page**, and answers come from a local Gemma 3 1B, so no API key or billing is needed.
+- **Ask box moved to the top of the page**, and answers come from a local Gemma 3 1B, so no API key is needed to run it.
 - **Search is filtered to the companies in the question (or the open report),** after the first version answered an NVIDIA question from Microsoft's 10-K (see the RAG example).
 - **Report numbers are computed in Python, not by the LLM,** and the 5-year view flags declines.
 
@@ -136,7 +136,9 @@ uvx pre-commit run --all-files  # run by hand
 
 ## CI and deployment
 
-`.github/workflows/ci.yml` runs the tests and image builds on every pull request. `.github/workflows/deploy.yml` deploys every merge to `main` to Cloud Run with keyless (Workload Identity Federation) auth. Setup and details: [`src/deployment/README.md`](src/deployment/README.md).
+The app runs on GCP at **https://frontend-app-64dmk7w5la-uc.a.run.app**: three Cloud Run services (frontend-app public; model-deploy and llm private), two Cloud Run jobs (data-collector, data-processor), raw data in a Cloud Storage bucket, pgvector on Cloud SQL, and secrets in Secret Manager. The same images and code run locally and in the cloud; only the environment variables differ.
+
+`.github/workflows/ci.yml` runs the tests and image builds on every pull request. `.github/workflows/deploy.yml` deploys every merge to `main` to Cloud Run with keyless (Workload Identity Federation) auth, tagging images with the commit SHA. Architecture, scripts, costs and setup: [`src/deployment/README.md`](src/deployment/README.md).
 
 ## Local development without Docker
 
@@ -150,7 +152,7 @@ src/data-processor/   preprocess.py (extract, 10-K items, chunk, embed, load pgv
 src/model-deploy/     embedding API (FastAPI + fastembed)
 src/llm/              Gemma 3 1B on Ollama (answers now; fine-tuning target in MS3)
 src/frontend-app/     Express server (report, search, ask APIs) + static report page
-src/deployment/       Cloud Run deploy scripts and hosting options (not yet run)
+src/deployment/       Cloud Run + Cloud SQL deploy scripts, CI/CD setup, hosting notes
 docs/                 DATA.md, RAG_EXAMPLE.md, mockup.png, evidence/
 scripts/              run_tests.sh, setup_data.sh
 data/                 pulled data (gitignored, see data/README.md)

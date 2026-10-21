@@ -1,8 +1,10 @@
-# Deployment (prepared, not yet run)
+# Deployment
 
-Everything here is ready to run, but **nothing has been deployed**: the GCP project is `capitolgains-512204` (billing linked 2026-10-20).
+**Live:** https://frontend-app-64dmk7w5la-uc.a.run.app
 
-## Plan: serverless everything except the database
+Deployed by hand on 2026-10-20 with the scripts below, in GCP project `capitolgains-512204`, region `us-central1`. The first cloud pipeline run produced data snapshot `139f9cc7e3db`, the same ID as the local run documented in [`docs/DATA.md`](../../docs/DATA.md). After the one-time setup in "Continuous deployment", every merge to `main` redeploys automatically.
+
+## Architecture: serverless everything except the database
 
 | Piece | Runs on | Why |
 | --- | --- | --- |
@@ -75,9 +77,8 @@ Images in Artifact Registry are ~3.5 GB total (llm 1.8 GB, model-deploy 0.7 GB, 
 
 ### Paying for it
 
-- **Course GCP credits:** ask the TFs whether AC215 coupons are available. This is the cleanest route and avoids the card problem.
-- **$300 free trial:** needs a card that passes Google's verification. Per the team chat, one card was declined. Debit cards and virtual cards often fail; a regular credit card usually works.
-- One person owns billing and adds the rest of the team as **Editor** on the project, so we aren't all burning separate credits.
+- Billing is linked to `capitolgains-512204` under one team member's account. Teammates are added as **Editor** on the project so they can view logs, run the jobs and redeploy; cost stays on the one billing account.
+- **Course GCP credits:** ask the TFs whether AC215 coupons are available and apply them to this project.
 
 **Expected total with the chosen setup: about $9-11/month** at demo traffic. Almost all of it is the Cloud SQL instance; the rest is Artifact Registry storage plus small Cloud Build charges past the free 120 build-minutes/day. Delete the instance between milestones if credits are tight.
 

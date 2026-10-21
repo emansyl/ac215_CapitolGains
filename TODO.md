@@ -42,8 +42,9 @@ The page in `src/frontend-app/public/` follows the MS1 sketch and loads `GET /ap
 - [ ] OCR for scanned (paper) PTRs, which are skipped today.
 - [x] Split 10-Ks by section (Items 1, 1A, 7) before chunking.
 - [x] MS2: manifest.json + snapshot ID per pull, stored on every chunk (`data_version`).
-- [ ] Version data/raw with DVC (GCS remote) once billing exists.
-- [ ] Deploy to Cloud Run with `src/deployment/` once billing exists (scripts ready, not run).
+- [ ] Version data/raw with DVC, using the `capitolgains-512204-data` bucket as the remote.
+- [x] Deploy to Cloud Run + Cloud SQL with `src/deployment/` (live 2026-10-20); CI on pull requests and auto-deploy on merge to `main` via GitHub Actions.
+- [ ] Dockerfile hardening: non-root `USER`, base images pinned by digest, `exec` form for the model-deploy start command.
 - [ ] Once data is versioned with DVC and the RAG database runs in a production cloud setup, remove the "already exists locally" skips (and `REFRESH`) from `pull_data.py` and `preprocess.py`. Data and embeddings will come from versioned cloud storage, so each run pulls a known version instead of checking local folders.
 - [ ] Faster embedding on Apple Silicon. Docker on Mac can't use the GPU (containers run in a Linux VM), so CPU embedding runs ~7 chunks/s (all 25 10-Ks ≈ 50 min). Plan discussed:
   - Switch the embedder to `sentence-transformers` and pick the device by capability at startup: `cuda` if `torch.cuda.is_available()`, else `mps` if `torch.backends.mps.is_available()`, else `cpu`. (Checking CPU architecture doesn't work: Docker on Mac and AWS Graviton both report `aarch64` with no Apple GPU.)
