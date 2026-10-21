@@ -22,6 +22,8 @@ done
 gcloud iam service-accounts add-iam-policy-binding "$RUNTIME_SA" --member="serviceAccount:$DEPLOY_SA" --role=roles/iam.serviceAccountUser >/dev/null
 gcloud iam service-accounts add-iam-policy-binding "$COMPUTE_SA" --member="serviceAccount:$DEPLOY_SA" --role=roles/iam.serviceAccountUser >/dev/null
 gcloud storage buckets add-iam-policy-binding "gs://$BUCKET" --member="serviceAccount:$DEPLOY_SA" --role=roles/storage.objectViewer >/dev/null
+# `gcloud run deploy` checks that the deployer can read the image it is deploying.
+gcloud artifacts repositories add-iam-policy-binding "$REPO" --location="$REGION" --member="serviceAccount:$DEPLOY_SA" --role=roles/artifactregistry.reader >/dev/null
 # `gcloud builds submit` uploads the source to this bucket.
 gcloud storage buckets create "gs://${PROJECT_ID}_cloudbuild" --location="$REGION" --uniform-bucket-level-access 2>/dev/null || true
 for role in roles/storage.objectAdmin roles/storage.legacyBucketReader; do  # objects + buckets.get, which `builds submit` needs
