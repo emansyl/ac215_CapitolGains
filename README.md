@@ -1,5 +1,7 @@
 # CapitolGains
 
+[![CI](https://github.com/emansyl/ac215_CapitolGains/actions/workflows/ci.yml/badge.svg)](https://github.com/emansyl/ac215_CapitolGains/actions/workflows/ci.yml) [![Deploy](https://github.com/emansyl/ac215_CapitolGains/actions/workflows/deploy.yml/badge.svg)](https://github.com/emansyl/ac215_CapitolGains/actions/workflows/deploy.yml)
+
 Enter a ticker and get a short, sourced report built from SEC filings and House trade disclosures.
 This repo runs the end-to-end pipeline for 5 example stocks (AAPL, MSFT, NVDA, AMZN, JPM).
 

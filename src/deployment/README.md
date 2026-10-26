@@ -41,6 +41,15 @@ Two workflows in `.github/workflows/`:
 | `ci.yml` | every pull request to `main` (and on demand) | pytest for data-collector and data-processor, `node --test` for frontend-app, and `docker compose build` for the four small images |
 | `deploy.yml` | merge (push) to `main`, or run by hand | runs the same CI checks, then `2_build_images.sh` and `3_deploy.sh` with the commit SHA as the image tag. The manual run has a checkbox to also run `4_run_pipeline.sh` |
 
+Watching a deploy, from the terminal or on GitHub:
+
+```bash
+./deploy_status.py --watch      # live dashboard: Actions jobs -> Cloud Build images -> Cloud Run revisions -> /health
+./deploy_status.py <run id>     # snapshot of an older run (IDs from `gh run list --workflow deploy.yml`)
+```
+
+The same script writes the **Summary** page of every deploy run on GitHub (the tables under the job graph), and the README badges show the latest CI and deploy results. A deploy takes about 10 minutes: the five images build in parallel on Cloud Build, and the llm image (Ollama base + Gemma weights, no layer cache) is the slow one at ~8 minutes; the Cloud Run rollout is under 2 minutes.
+
 Flow: branch -> pull request (CI must pass) -> merge to `main` -> deploy. Each Cloud Run revision maps to one commit by its tag, so rolling back is `gcloud run services update-traffic <service> --to-revisions <previous>=100`.
 
 One-time setup, after `1_setup_gcp.sh`:
