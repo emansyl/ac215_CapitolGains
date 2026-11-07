@@ -9,6 +9,8 @@ const { Pool } = require("pg");
 
 const EMBEDDER_URL = process.env.EMBEDDER_URL || "http://model-deploy:8000";
 const LLM_URL = process.env.LLM_URL || "http://llm:8080";
+// MS3 trade-matcher API (src/trade-matcher). Optional: without it the Congress tab shows the MS2 parsed trades.
+const TRADE_API_URL = process.env.TRADE_API_URL || "";
 const LLM_MODEL = "gemma3:1b";
 const MAX_QUERY_CHARS = 500;
 const RESULTS = 5;
@@ -186,6 +188,24 @@ app.get("/api/report/:ticker", async (req, res) => {
   } catch (err) {
     log(`report ${ticker} failed: ${err.message}`);
     res.status(500).json({ error: "Report failed, see logs/frontend-app.log." });
+  }
+});
+
+// Every House trade the trade-matcher model linked to this ticker (all PTRs since 2025, not just the 23 in the
+// MS2 pull), including rows that never printed the ticker. Unsure matches are passed through flagged.
+app.get("/api/trades/:ticker", async (req, res) => {
+  const ticker = String(req.params.ticker).toUpperCase().replace(/[^A-Z.]/g, "").slice(0, 6);
+  if (!TRADE_API_URL) return res.status(503).json({ error: "trade-matcher API not configured" });
+  try {
+    const url = `${TRADE_API_URL}/trades/${ticker}?limit=200`;
+    const resp = await fetch(url, { headers: await authHeaders(TRADE_API_URL), signal: AbortSignal.timeout(20000) });
+    if (!resp.ok) throw new Error(`trade-matcher ${resp.status}`);
+    const body = await resp.json();
+    log(`trades ${ticker} -> ${body.count} matched [${body.predictions_version}]`);
+    res.json(body);
+  } catch (err) {
+    log(`trades ${ticker} failed: ${err.message}`);
+    res.status(502).json({ error: "trade-matcher unavailable" });
   }
 });
 

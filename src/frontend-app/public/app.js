@@ -85,6 +85,7 @@ function renderReport(r) {
   $("trades").replaceChildren(...rows(r.trades.slice(0, 8)));
   $("trades-note").textContent = r.trades.length ? `${r.trades.length} trades in the pulled House reports${r.trades.length > 8 ? ", newest 8 shown (all on the Congress tab)" : ""}. Over 45 days to disclose is marked.` : "No House trades for this ticker in the pulled reports.";
   $("all-trades").replaceChildren(...rows(r.trades));
+  loadMatchedTrades(r.ticker, rows);
 
   // Financials tab: every year and metric behind the cards.
   const keys = ["revenue", "net_income", "net_margin", "operating_cash_flow", "eps_diluted"];
@@ -190,3 +191,25 @@ $("ask-form").addEventListener("submit", async (e) => {
 });
 
 loadReport(DEFAULT_TICKER);
+
+// MS3: if the trade-matcher API is up, the Congress tab lists every trade its model matched to this ticker,
+// across all House PTRs since 2025. Unsure matches stay in the list but are marked, never shown as fact.
+const TXN = { P: "Buy", S: "Sell", "S (partial)": "Sell (partial)", E: "Exchange" };
+async function loadMatchedTrades(ticker, rows) {
+  try {
+    const resp = await fetch(`/api/trades/${ticker}`);
+    if (!resp.ok) return;
+    const body = await resp.json();
+    if (!body.count) return;
+    const trades = body.trades.map((t) => ({ trade_date: t.trade_date, member: t.member, type: TXN[t.txn_type] || t.txn_type,
+      amount: t.amount_range, days_to_disclose: t.days_to_disclose, source_url: t.filing_url, unsure: t.unsure, method: t.method }));
+    const trs = rows(trades);
+    trs.forEach((tr, i) => {
+      if (trades[i].unsure) { tr.classList.add("unsure"); tr.title = "Matched by name, not by a printed ticker: check the PTR"; tr.children[1].textContent += " (?)"; }
+    });
+    $("all-trades").replaceChildren(...trs);
+    const unsure = trades.filter((t) => t.unsure).length;
+    $("congress-note").textContent = `${body.count} trades matched by the trade-matcher model across all House reports since 2025` +
+      (unsure ? `, ${unsure} marked (?) are uncertain matches.` : ".");
+  } catch { /* keep the MS2 table */ }
+}

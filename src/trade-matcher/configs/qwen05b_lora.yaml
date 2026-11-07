@@ -1,0 +1,24 @@
+# Production config: LoRA on Qwen2.5-0.5B-Instruct (Apache-2.0, not license-gated, so no HF token needed).
+# Same file is used locally (`python cli.py train --config configs/qwen05b_lora.yaml`) and on Vertex AI
+# (submit_vertex.py passes it to the container). Every key is logged to W&B with the run.
+base_model: Qwen/Qwen2.5-0.5B-Instruct
+base_revision: 7ae557604adf67be50417f59c2c2f167def9a775   # pinned so reruns use identical weights
+lora_r: 16
+lora_alpha: 32
+lora_dropout: 0.05
+target_modules: [q_proj, k_proj, v_proj, o_proj]
+lr: 0.0002
+epochs: 2
+batch_size: 16
+grad_accum: 1
+max_seq_len: 256
+warmup_ratio: 0.05
+log_every: 5
+eval_every: 50
+eval_samples: 200
+confidence_threshold: 0.6
+seed: 215
+device: auto
+data_dir: ../../data/processed/trade-matcher
+output_uri: ../../outputs/trade-matcher/local
+wandb_project: capitolgains-trade-matcher

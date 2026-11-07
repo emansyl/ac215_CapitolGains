@@ -2,8 +2,8 @@
 # Run every service's tests. Python via uv; Node in a throwaway container if Node isn't installed.
 set -euo pipefail
 cd "$(dirname "$0")/../src"
-for service in data-collector data-processor; do
-  echo "== $service" && (cd "$service" && uv run pytest -q --cov=. --cov-report=term-missing)
+for service in data-collector data-processor trade-matcher ml-pipeline; do
+  echo "== $service" && (cd "$service" && uv sync -q --all-extras && uv run pytest -q --cov=. --cov-report=term-missing)
 done
 echo "== frontend-app"
 if command -v npm >/dev/null; then

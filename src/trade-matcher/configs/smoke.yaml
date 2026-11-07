@@ -1,0 +1,16 @@
+# Smoke run (Lecture 13): a few gradient steps on the tiny random model, to prove the job runs end to end
+# (data -> train -> eval -> save -> W&B) before paying for a real Vertex job. ~20 s on CPU, no downloads.
+base_model: tiny
+target_modules: [q_proj, v_proj]
+epochs: 1
+max_steps: 5
+batch_size: 8
+eval_every: 3
+eval_samples: 16
+max_test_examples: 32
+log_every: 1
+compare_baseline: false
+device: cpu
+data_dir: ../../data/processed/trade-matcher
+output_uri: ../../outputs/trade-matcher/smoke
+run_name: smoke

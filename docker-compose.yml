@@ -63,13 +63,26 @@ services:
     cpus: 4  # matches NUM_THREAD baked into the model (see src/llm/Dockerfile)
     mem_limit: 3g
 
-  # 6. Web app: report page + search/answer API at http://localhost:3000.
+  # 6. MS3 trade-matcher API (rule baseline + fine-tuned model) at http://localhost:8080. Set MODEL_URI to a trained
+  #    run folder (e.g. /app/outputs/trade-matcher/<run>) to serve the fine-tuned model; without it, rules only.
+  trade-matcher:
+    build: src/trade-matcher
+    environment:
+      MODEL_URI: ${TRADE_MODEL_URI:-}
+      PREDICTIONS_URI: ${TRADE_PREDICTIONS_URI:-}
+      SEC_USER_AGENT: ${SEC_USER_AGENT:-}
+    volumes: [./outputs:/app/outputs:ro]
+    ports: ["8080:8080"]
+    mem_limit: 4g
+
+  # 7. Web app: report page + search/answer API at http://localhost:3000.
   frontend-app:
     build: src/frontend-app
     environment:
       DATABASE_URL: *db-url
       EMBEDDER_URL: http://model-deploy:8000
       LLM_URL: http://llm:8080
+      TRADE_API_URL: http://trade-matcher:8080
     ports: ["3000:3000"]
     volumes: [./logs:/app/logs]
     depends_on:

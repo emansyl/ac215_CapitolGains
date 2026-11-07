@@ -14,6 +14,20 @@ Open http://localhost:3000 and ask something like "Who in Congress sold Microsof
 
 Needs [Docker Desktop](https://www.docker.com/products/docker-desktop/) with about 8 GB of memory. The first run takes about 5-15 minutes, mostly image builds. A clean run from a fresh clone took about 3 minutes on an 18-core Mac, including the data download. Later runs skip finished steps and start in seconds.
 
+## Milestone 3 deliverables
+
+The trade-matcher is a fine-tuned small LLM, plus a retrieval shortlist, that maps every House trade row to a ticker and flags uncertain matches. MS3 adds W&B tracking, Vertex AI training, a Vertex AI pipeline, a Cloud Run API, and monitoring. The full write-up, with reproduce/deploy/pipeline instructions and results, is in **[`docs/ms3/README.md`](docs/ms3/README.md)**.
+
+| Deliverable | Where |
+| --- | --- |
+| Model + training (W&B, Vertex AI custom job) | [`src/trade-matcher`](src/trade-matcher) ([results](src/trade-matcher/README.md#results)), [`src/ml-pipeline/run_vertex.py`](src/ml-pipeline/run_vertex.py) |
+| Vertex AI pipeline (6 steps, PDFs to batch predictions) | [`src/ml-pipeline/pipeline.py`](src/ml-pipeline/pipeline.py) |
+| Cloud Run API: endpoints, schemas, curl examples | [`docs/ms3/API.md`](docs/ms3/API.md) |
+| Monitoring: logs, metrics, dashboard, alert | [`docs/ms3/MONITORING.md`](docs/ms3/MONITORING.md) |
+| Deploy/redeploy (GitHub Actions, scripts) | [`.github/workflows/ml.yml`](.github/workflows/ml.yml), [`src/deployment`](src/deployment) |
+| Evidence (W&B run, deployed API responding) | [`docs/ms3/evidence/`](docs/ms3/evidence) |
+| Changes since MS2 | [`docs/ms3/README.md#changes-since-milestone-2`](docs/ms3/README.md#changes-since-milestone-2) |
+
 ## Milestone 2 deliverables
 
 | Deliverable | Where |
@@ -151,9 +165,11 @@ src/data-collector/   pull_data.py (download + manifest), make_data_doc.py (docs
 src/data-processor/   preprocess.py (extract, 10-K items, chunk, embed, load pgvector), report_data.py (numbers, flags, trades)
 src/model-deploy/     embedding API (FastAPI + fastembed)
 src/llm/              Gemma 3 1B on Ollama (answers now; fine-tuning target in MS3)
-src/frontend-app/     Express server (report, search, ask APIs) + static report page
+src/frontend-app/     Express server (report, search, ask, matched-trades APIs) + static report page
+src/trade-matcher/    MS3: trade row -> ticker model (extract, dataset, baseline, train, eval, predict) + FastAPI service
+src/ml-pipeline/      MS3: Vertex AI pipeline (KFP) + Vertex AI training job submitter
 src/deployment/       Cloud Run + Cloud SQL deploy scripts, CI/CD setup, hosting notes
-docs/                 DATA.md, RAG_EXAMPLE.md, mockup.png, evidence/
+docs/                 DATA.md, RAG_EXAMPLE.md, mockup.png, evidence/, ms3/ (MS3 write-up, API, monitoring)
 scripts/              run_tests.sh, setup_data.sh
 data/                 pulled data (gitignored, see data/README.md)
 TODO.md               next steps

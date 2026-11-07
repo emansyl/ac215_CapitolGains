@@ -7,5 +7,5 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev
 ENV PATH="/app/.venv/bin:$PATH" APP_ROOT=/app
 
-COPY pull_data.py make_data_doc.py ./
+COPY pull_data.py pull_ptr_corpus.py make_data_doc.py ./
 CMD ["python", "pull_data.py"]

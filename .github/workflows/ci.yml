@@ -32,7 +32,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [data-collector, data-processor]
+        service: [data-collector, data-processor, trade-matcher, ml-pipeline]
     defaults:
       run:
         working-directory: src/${{ matrix.service }}
@@ -42,7 +42,7 @@ jobs:
         with:
           enable-cache: true
           cache-dependency-glob: src/${{ matrix.service }}/uv.lock
-      - run: uv sync --frozen
+      - run: uv sync --frozen --all-extras
       - run: uv run pytest -q --cov=. --cov-report=term-missing --cov-report=xml --cov-report=html
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
@@ -69,7 +69,7 @@ jobs:
       - run: npm test
 
   docker-build:
-    # Proves every Dockerfile still builds. The llm image is skipped here: its build pulls the 4 GB Ollama image
+    # Proves every Dockerfile still builds. The llm and trade-matcher images are skipped here (each bakes ~1-4 GB of model weights); its build pulls the 4 GB Ollama image
     # and the Gemma weights, which is slow and tight on a hosted runner. Cloud Build builds it on deploy.
     name: docker compose build
     runs-on: ubuntu-latest

@@ -53,6 +53,7 @@ main { max-width: 1200px; margin: 0 auto; padding: 16px 24px 48px; }
 .trades td { padding: 6px 4px; }
 .trades a { color: var(--accent); text-decoration: none; }
 .trades td.late { font-weight: 700; }
+.trades tr.unsure td { font-style: italic; opacity: 0.75; }
 .flags { margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.6; }
 .result pre { white-space: pre-wrap; font: inherit; margin: 6px 0 0; }
 

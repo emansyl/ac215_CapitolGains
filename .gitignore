@@ -19,3 +19,9 @@ node_modules/
 .coverage
 coverage.xml
 htmlcov/
+
+# MS3: training outputs and W&B run files (models live in GCS + W&B artifacts, never in git).
+outputs/
+wandb/
+*.safetensors
+*.gguf
