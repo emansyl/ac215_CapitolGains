@@ -69,8 +69,9 @@ jobs:
       - run: npm test
 
   docker-build:
-    # Proves every Dockerfile still builds. The llm and trade-matcher images are skipped here (each bakes ~1-4 GB of model weights); its build pulls the 4 GB Ollama image
-    # and the Gemma weights, which is slow and tight on a hosted runner. Cloud Build builds it on deploy.
+    # Proves every Dockerfile still builds. The llm and trade-matcher images are skipped here: they bake in model
+    # weights (the 4 GB Ollama image + Gemma, and Qwen2.5-0.5B), which is slow and tight on a hosted runner.
+    # Cloud Build builds both on deploy.
     name: docker compose build
     runs-on: ubuntu-latest
     env:

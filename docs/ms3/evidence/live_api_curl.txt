@@ -1,0 +1,15 @@
+# Live Cloud Run API, 2026-11-07T19:08Z, image b0c8db9 (rule backend until the first pipeline run promotes a model)
+$ curl -s https://trade-matcher-api-64dmk7w5la-uc.a.run.app/health
+{"status":"degraded","backend":"rules","model_version":null,"predictions_tickers":0,"error":"NotFound: 404 GET https://storage.googleapis.com/download/storage/v1/b/capitolgains-512204-models/o/trade-matcher%2Fpredictions%2Flatest.txt?alt=media: The specified bucket does not exist.: ('Request failed with status code', 404, 'Expected one of', <HTTPStatus.OK: 200>, <HTTPStatus.PARTIAL_CONTENT: 206>)"}
+
+$ curl -s -X POST https://trade-matcher-api-64dmk7w5la-uc.a.run.app/match -H 'Content-Type: application/json' -d '{"asset_text": "Zions Bancorporation N.A. - Common Stock", "asset_type_code": "ST"}'
+{"ticker":"ZION","asset_type":"ST","unsure":true,"method":"rules","model_version":null,"score":80.7}
+
+$ curl -s -X POST https://trade-matcher-api-64dmk7w5la-uc.a.run.app/match -H 'Content-Type: application/json' -d '{"asset_text": "SP Apple Inc. - Common Stock (AAPL)", "asset_type_code": "ST"}'
+{"ticker":"AAPL","asset_type":"ST","unsure":false,"method":"explicit","model_version":null}
+
+$ curl -s -X POST https://trade-matcher-api-64dmk7w5la-uc.a.run.app/match -H 'Content-Type: application/json' -d '{"asset_text": "US Treasury Bill 0% 12/31/2026", "asset_type_code": "GS"}'
+{"ticker":null,"asset_type":"GS","unsure":false,"method":"rules","model_version":null}
+
+$ curl -s -o /dev/null -w '%{http_code}' -X POST https://trade-matcher-api-64dmk7w5la-uc.a.run.app/match -H 'Content-Type: application/json' -d '{"asset_text": ""}'
+422
