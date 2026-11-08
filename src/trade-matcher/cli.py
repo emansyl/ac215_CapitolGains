@@ -28,19 +28,26 @@ def cmd_extract(args):
 
     corpus = storage.download_dir(args.corpus, Path(tempfile.mkdtemp(prefix="corpus-")))
     manifest_file = corpus / "corpus_manifest.json"
-    metas = {}
+    metas, snapshot = {}, None
     if manifest_file.exists():
-        metas = {Path(f["path"]).name: f for f in json.loads(manifest_file.read_text())["files"]}
+        # With a manifest, read exactly the PDFs it lists, so the corpus snapshot ID describes this data. Without
+        # one (a hand-made folder), read every PDF.
+        manifest = json.loads(manifest_file.read_text())
+        snapshot = manifest["snapshot_id"]
+        metas = {Path(f["path"]).name: f for f in manifest["files"]}
+        pdfs = sorted(corpus / f["path"] for f in manifest["files"] if (corpus / f["path"]).exists())
+    else:
+        pdfs = sorted(corpus.rglob("*.pdf"))
     rows, scanned = [], 0
-    pdfs = sorted(corpus.rglob("*.pdf"))
     for pdf in pdfs:
         trades = extract_trades(pdf, metas.get(pdf.name, {"doc_id": pdf.stem}))
         scanned += not trades
-        rows += [t.to_dict() for t in trades]
+        rows += [{**t.to_dict(), "corpus_snapshot": snapshot} for t in trades]
     text = "".join(json.dumps(r) + "\n" for r in rows)
     storage.write_text(args.out, text)
     log.info(
-        f"extracted {len(rows)} trades from {len(pdfs)} PTRs ({scanned} with no rows, mostly scanned) -> {args.out}"
+        f"extracted {len(rows)} trades from {len(pdfs)} PTRs ({scanned} with no rows, mostly scanned), "
+        f"corpus snapshot {snapshot} -> {args.out}"
     )
 
 

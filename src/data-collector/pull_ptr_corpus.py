@@ -103,17 +103,21 @@ def main():
     entries = pull_corpus(years, max_ptrs=int(os.environ.get("MAX_PTRS", "0")))
     snapshot = snapshot_id(entries)
     CORPUS.mkdir(parents=True, exist_ok=True)
-    CORPUS_MANIFEST.write_text(
-        json.dumps(
-            {
-                "snapshot_id": snapshot,
-                "created_at": datetime.now().isoformat(timespec="seconds"),
-                "years": years,
-                "files": entries,
-            },
-            indent=2,
-        )
+    manifest = json.dumps(
+        {
+            "snapshot_id": snapshot,
+            "created_at": datetime.now().isoformat(timespec="seconds"),
+            "years": years,
+            "files": entries,
+        },
+        indent=2,
     )
+    # corpus_manifest.json is the current snapshot. A copy per snapshot ID is kept too, so an older snapshot's exact
+    # file list (and sha256 of each PDF) is preserved, not just identified. PDFs are never deleted, so every file an
+    # old manifest lists is still in the corpus folder.
+    CORPUS_MANIFEST.write_text(manifest)
+    (CORPUS / "manifests").mkdir(exist_ok=True)
+    (CORPUS / "manifests" / f"{snapshot}.json").write_text(manifest)
     scanned = sum(e["scanned"] for e in entries)
     log.info(f"done: {len(entries)} PTRs ({scanned} scanned), corpus snapshot {snapshot} -> {CORPUS_MANIFEST}")
 

@@ -45,3 +45,19 @@ def test_pull_saves_new_pdfs_and_skips_existing(monkeypatch, tmp_path):
     calls.clear()
     corpus.pull_corpus([2026], delay=0)
     assert all(url.endswith(".zip") for url in calls), "second run downloads only the index"
+
+
+def test_main_keeps_a_manifest_per_snapshot(monkeypatch, tmp_path):
+    import json
+
+    monkeypatch.setattr(corpus, "CORPUS", tmp_path)
+    monkeypatch.setattr(corpus, "CORPUS_MANIFEST", tmp_path / "corpus_manifest.json")
+    monkeypatch.setattr(
+        corpus.requests, "get", lambda url, timeout: Resp(index_zip() if url.endswith(".zip") else b"%PDF")
+    )
+    monkeypatch.setattr(corpus, "setup_logging", lambda: None)
+    monkeypatch.setenv("PTR_YEARS", "2026")
+    corpus.main()
+    current = json.loads((tmp_path / "corpus_manifest.json").read_text())
+    kept = tmp_path / "manifests" / f"{current['snapshot_id']}.json"
+    assert json.loads(kept.read_text()) == current

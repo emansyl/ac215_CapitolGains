@@ -28,13 +28,13 @@ Code: [`src/trade-matcher`](../../src/trade-matcher), [`src/ml-pipeline`](../../
   - `ml-pipeline`: compiles and submits Vertex pipelines and jobs
 - `data-collector` gained `pull_ptr_corpus.py`. It pulls every PTR for the years given (972 for 2025-26, 122 of them scanned) instead of the 100 newest that mention our 5 tickers, and writes a corpus snapshot ID like `manifest.json`.
 - The web app's Congress tab now lists every trade the model matched to the ticker, across all 972 PTRs, through `GET /api/trades/:ticker`. Uncertain matches are marked "(?)". The MS2 table is the fallback if the API is down.
-- CI runs pytest for the two new services (90 Python tests in total) and builds the trade-matcher image. `ml.yml` deploys the API from `milestone3` and starts Vertex runs on request.
+- CI runs pytest for the two new services (98 Python tests in total) and builds the trade-matcher image. `ml.yml` deploys the API from `milestone3` and starts Vertex runs on request.
 - `6_setup_ml.sh`, a one-time Owner step, sets up Vertex AI, the models bucket, IAM, the W&B secret, metrics, the dashboard and the alert.
 
 ## Reproduce a training run
 
 1. **W&B:** `uv run wandb login` (the key is at https://wandb.ai/authorize). For Vertex jobs, `6_setup_ml.sh` stores the key in Secret Manager as `wandb-api-key`, and the container reads it through `--wandb-secret`. It is never an env var in the job spec.
-2. **Data:** `cd src/data-collector && uv run python pull_ptr_corpus.py`, then run `extract` and `dataset` (see the [trade-matcher README](../../src/trade-matcher/README.md#steps-cli)). The dataset version (`457ec062c487` for the reported run) and the corpus snapshot are logged with the run.
+2. **Data:** `cd src/data-collector && uv run python pull_ptr_corpus.py`, then run `extract` and `dataset` (see the [trade-matcher README](../../src/trade-matcher/README.md#steps-cli)). The dataset version (`457ec062c487` for the reported run) is logged with the run, and so is the corpus snapshot (`summary.json` → `corpus_snapshot`, for datasets built from now on). See [Data versions](#data-versions-identified-vs-preserved-reused-vs-refreshed).
 3. **Locally:** `cd src/trade-matcher && uv run python cli.py train --config configs/qwen05b_lora.yaml`. Smoke run first: `--config configs/smoke.yaml`.
 4. **On Vertex AI** (custom job, same container):
    ```bash
@@ -80,7 +80,35 @@ Bucket layout:
 - `…/production.json`: the served model
 - `…/predictions/latest.txt`
 
-Each step can be rerun from the Vertex console, and steps with unchanged inputs come from the cache.
+Each run writes to its own `pipeline/<run>/` folder, so nothing from an earlier run is overwritten. Caching is off for `pull-ptr-corpus`, `extract-trades`, `train` and `batch-predict`, because those must see new filings or produce a new model. `build-dataset` and `promote` could be cached, but their inputs include the run folder, so in practice every step runs every time.
+
+## Data versions: identified vs. preserved, reused vs. refreshed
+
+This is the MS2 feedback point, stated precisely for what the code does now.
+
+| Data | Identified by | Preserved? | Reused or refreshed |
+| --- | --- | --- | --- |
+| PTR PDFs (`raw/house/ptr-corpus/<year>/<DocID>.pdf`) | sha256 of each PDF, listed in the manifest | Yes. PDFs are only ever added, never deleted or overwritten. | **Reused** if the file is already in the bucket (not downloaded again). **Refreshed** every pipeline run: the House index is re-read and any new PTR for the configured years is downloaded. |
+| Corpus snapshot (`corpus_manifest.json`) | `snapshot_id`: a hash of every listed file's ID and sha256 | Yes. The current manifest is overwritten each run, but a copy is kept at `manifests/<snapshot_id>.json`, so an older snapshot's exact file list can be read back. Its PDFs are still in the folder, since none are deleted. | Recomputed every run. The ID only changes if a file was added or changed. |
+| Trades (`pipeline/<run>/trades.jsonl`) | The corpus snapshot it came from, stored on every row | Yes, one folder per run | Always re-extracted. With a manifest, `extract` reads exactly the PDFs it lists, so the snapshot ID describes the input. |
+| Dataset (`pipeline/<run>/dataset/`) | `dataset_version`: a hash of the train/val/test files. `summary.json` also records `corpus_snapshot`. | Yes, one folder per run. Both IDs are in each W&B run's config. | Rebuilt every run. Same trades and seed give the same version. |
+| Model (`runs/<run>/`) | W&B run, plus `serving.json` (dataset version, base revision, git SHA) | Yes. `production.json` only points at a run folder, so rollback means pointing it back. | A new one is trained each run and only served if `promote` passes. |
+
+Only `staging/` and `pipeline-root/` (Vertex scratch files) are deleted after 30 days. Locally, `data/processed/trade-matcher/` is overwritten each time you run `dataset`, and the local corpus keeps its own `manifests/` copies.
+
+## Isolating a failure: retrieval vs. selection
+
+The trade-matcher has two parts. **Retrieval** is the SEC fuzzy match that builds the top-5 shortlist; it involves no model. **Selection** is the model, or the baseline, picking an answer. `evaluate.py` scores them separately on every run (logged to W&B as `test/shortlist_recall`, `test/pick_accuracy_listed` and so on), so we know which part to fix before deciding to replace the model. On the 330-row test set ([`evidence/rag-v1_failure_breakdown.json`](evidence/rag-v1_failure_breakdown.json)):
+
+| | Fine-tuned (rag-v1) | Rule baseline |
+| --- | --- | --- |
+| Retrieval: right ticker is on the shortlist | 85.5% of ticker rows | same shortlist |
+| Selection: right answer when it's on the list | **97.8%** | 96.2% |
+| Right answer when it's not on the list | 0% | 0% |
+| Wrong answers caused by retrieval misses | 89% | 82% |
+| Wrong answers caused by wrong picks | 11% | 18% |
+
+So the model's lower F1 is not a selection problem. It picks better than the baseline when the answer is on the list. Almost all of its errors come from rows whose ticker is missing from the SEC list (OTC ADRs, renamed companies). There the model guesses a wrong ticker, while the baseline says nothing. The fix is retrieval: add OTC and historical symbols to the shortlist. A bigger model would not help. Every run reports this split, so it's a repeatable check, not a one-off analysis.
 
 ## Next steps
 

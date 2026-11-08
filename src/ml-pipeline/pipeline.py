@@ -8,7 +8,8 @@
     batch-predict     trade-matcher image    the production model labels every trade -> trade_matches.jsonl
 
 Each step is a container that runs one `cli.py` subcommand, and steps hand data to each other only through Cloud
-Storage paths (Lecture 15), so any step can be rerun on its own and Vertex caches steps whose inputs didn't change.
+Storage paths (Lecture 15), so any step can be rerun on its own. Caching is off for the steps that must see new
+filings or make a new model (pull, extract, train, batch-predict); every run writes to its own run folder.
 Images are fixed when the pipeline is compiled (the CI passes the commit's tag), so a compiled pipeline.yaml is a
 complete record of which code ran.
 """

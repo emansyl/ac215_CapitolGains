@@ -9,6 +9,16 @@ Per example, prediction and gold are a ticker or None (NONE).
 - unsure_rate: share of answers flagged unsure (the drift signal we also monitor in production).
 - sure_coverage / sure_accuracy: the product metric. Answers not flagged unsure are shown as fact (no "(?)"), so
   what matters is how many rows we can show as fact (coverage) and how often those are right (accuracy).
+
+Failure isolation (when examples carry the SEC shortlist): the system has two parts, retrieval (the fuzzy match that
+builds the top-5 shortlist) and selection (the model picking from it). These are scored separately, so an error can
+be blamed on the right part before deciding what to change:
+- shortlist_recall: rows with a ticker whose right answer is on the shortlist (retrieval only, no model involved).
+- pick_accuracy_listed: of those rows, how often the final answer is right (selection, given retrieval worked).
+- pick_accuracy_unlisted: rows whose right answer is NOT on the shortlist; the model can only win from memory.
+- errors_from_retrieval / errors_from_selection: wrong answers on ticker rows, split by whether the right ticker
+  was on the shortlist. Errors from retrieval mean fix the shortlist (more symbols, old names); errors from
+  selection mean fix the model or prompt.
 """
 
 import time
@@ -62,6 +72,31 @@ def evaluate(predict: Callable[[dict], tuple[str | None, bool]], examples: list[
         unsure.append(flag)
         rows.append({**ex, "pred": ticker or NONE, "unsure": flag, "correct": ticker == gold})
     metrics = score(preds, golds, unsure)
+    metrics.update(failure_breakdown(examples, preds, golds))
     latencies.sort()
     metrics["latency_ms_p50"] = round(latencies[len(latencies) // 2], 2) if latencies else 0.0
     return metrics, rows
+
+
+def failure_breakdown(examples: list[dict], preds: list[str | None], golds: list[str | None]) -> dict:
+    """Retrieval vs selection, on rows with a ticker. Empty if the examples have no shortlist."""
+    if not examples or not all("candidates" in ex for ex in examples):
+        return {}
+    listed, unlisted = [], []
+    for ex, p, g in zip(examples, preds, golds):
+        if g is None:
+            continue
+        on_list = g in {c["ticker"] for c in ex["candidates"]}
+        (listed if on_list else unlisted).append(p == g)
+    total = len(listed) + len(unlisted)
+    if not total:
+        return {}
+    errors_retrieval, errors_selection = unlisted.count(False), listed.count(False)
+    errors = errors_retrieval + errors_selection
+    return {
+        "shortlist_recall": round(len(listed) / total, 4),
+        "pick_accuracy_listed": round(sum(listed) / len(listed), 4) if listed else None,
+        "pick_accuracy_unlisted": round(sum(unlisted) / len(unlisted), 4) if unlisted else None,
+        "errors_from_retrieval": round(errors_retrieval / errors, 4) if errors else 0.0,
+        "errors_from_selection": round(errors_selection / errors, 4) if errors else 0.0,
+    }

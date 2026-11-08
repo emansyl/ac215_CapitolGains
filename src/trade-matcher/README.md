@@ -24,7 +24,7 @@ Test split: 330 held-out examples from companies that appear in no other split. 
 
 "Shown as fact" means answers not flagged unsure. The web app shows those without a "(?)". Every name match from the baseline is flagged, so only exact name matches and `NONE` rows count as sure.
 
-At the same ~97.5% accuracy, the model states 2.5× as many matches as fact. Where it is worse is overall F1 and wrong tickers. Those come from the 14% of rows whose ticker isn't in the SEC list (OTC ADRs, renamed or delisted companies): the model guesses from memory, and those guesses are flagged unsure when they aren't SEC tickers. Next steps are on the [MS3 slide](../../docs/ms3/README.md#next-steps). The confidence threshold (0.6) was picked on the val split.
+At the same ~97.5% accuracy, the model states 2.5× as many matches as fact. Where it is worse is overall F1 and wrong tickers. Those come from the 14% of rows whose ticker isn't in the SEC list (OTC ADRs, renamed or delisted companies): the model guesses from memory, and those guesses are flagged unsure when they aren't SEC tickers. Scoring retrieval and selection separately confirms it: when the right ticker is on the shortlist, the model picks it 97.8% of the time (baseline 96.2%), and 89% of its errors are rows whose ticker was never on the list ([breakdown](../../docs/ms3/README.md#isolating-a-failure-retrieval-vs-selection)). Next steps are on the [MS3 slide](../../docs/ms3/README.md#next-steps). The confidence threshold (0.6) was picked on the val split.
 
 Training: 204 steps (2 epochs, batch 16) take 3.5 min on an Apple M-series GPU and about 30 min on an 8 vCPU Vertex AI worker. Every run logs to W&B project `capitolgains-trade-matcher`.
 
@@ -59,4 +59,4 @@ Every path can be local or `gs://`. `configs/smoke.yaml` runs 5 steps on a tiny 
 | `trade_matcher/predict.py` | Serving matcher: explicit ticker, then type rules, then model, then baseline fallback; batch prediction |
 | `trade_matcher/api.py`, `logging_setup.py` | FastAPI service and structured JSON logs for Cloud Logging |
 | `monitoring/` | Cloud Monitoring dashboard and 5xx alert definitions |
-| `tests/` | 66 hermetic tests: no network, no downloads. Uses a fixture company list and a tiny random Qwen2 model with a character tokenizer. |
+| `tests/` | 69 hermetic tests: no network, no downloads. Uses a fixture company list and a tiny random Qwen2 model with a character tokenizer. |

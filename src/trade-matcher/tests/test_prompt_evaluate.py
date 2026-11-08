@@ -53,3 +53,27 @@ def test_selective_metrics_count_only_sure_answers():
     m = score(["A", "X", None, "C"], ["A", "B", None, "D"], unsure=[False, True, False, False])
     assert m["sure_coverage"] == 0.75
     assert m["sure_accuracy"] == pytest.approx(2 / 3, abs=1e-3)  # A right, None right, C wrong
+
+
+def test_failure_breakdown_separates_retrieval_from_selection():
+    def ex(label, cands):
+        return {"input": label, "label": label, "candidates": [{"ticker": c} for c in cands]}
+
+    examples = [
+        ex("AAPL", ["AAPL", "APLE"]),  # listed, right
+        ex("MSFT", ["MSFT", "MSTR"]),  # listed, model picks wrong -> selection error
+        ex("NSRGY", ["NSRX"]),  # not listed, model misses -> retrieval error
+        ex("NONE", []),  # no ticker: not counted
+    ]
+    answers = {"AAPL": "AAPL", "MSFT": "MSTR", "NSRGY": None, "NONE": None}
+    metrics, _ = evaluate(lambda e: (answers[e["input"]], False), examples)
+    assert metrics["shortlist_recall"] == round(2 / 3, 4)
+    assert metrics["pick_accuracy_listed"] == 0.5
+    assert metrics["pick_accuracy_unlisted"] == 0.0
+    assert metrics["errors_from_retrieval"] == 0.5
+    assert metrics["errors_from_selection"] == 0.5
+
+
+def test_failure_breakdown_skipped_without_shortlist():
+    metrics, _ = evaluate(lambda e: (None, False), [{"input": "x", "label": "NONE"}])
+    assert "shortlist_recall" not in metrics

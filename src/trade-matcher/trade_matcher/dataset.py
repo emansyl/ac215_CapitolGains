@@ -109,7 +109,15 @@ def build(trades: list[dict], out_dir: Path, seed: int = 215, matcher=None) -> d
     for name, rows in splits.items():
         write_jsonl(out_dir / f"{name}.jsonl", rows)
     write_jsonl(out_dir / "unlabeled.jsonl", unlabeled)
-    summary = {**summarize(splits), "n_unlabeled": len(unlabeled), "seed": seed, "candidate_recall_at_5": recall}
+    snapshots = sorted({t["corpus_snapshot"] for t in trades if t.get("corpus_snapshot")})
+    summary = {
+        **summarize(splits),
+        "n_unlabeled": len(unlabeled),
+        "seed": seed,
+        "candidate_recall_at_5": recall,
+        # Which corpus snapshot the trades came from: logged to W&B with every run (config.dataset).
+        "corpus_snapshot": snapshots[0] if len(snapshots) == 1 else snapshots or None,
+    }
     # A short hash of the three split files: logged with every training run as the dataset version.
     digest = hashlib.sha256()
     for name in ("train", "val", "test"):

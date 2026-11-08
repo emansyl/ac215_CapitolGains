@@ -61,7 +61,7 @@ def test_extract_dataset_predict_end_to_end(tmp_path, monkeypatch, rules):
     cli.main(["extract", "--corpus", str(tmp_path / "corpus"), "--out", str(trades)])
     assert len(trades.read_text().splitlines()) == 10
     cli.main(["dataset", "--trades", str(trades), "--out-dir", str(tmp_path / "ds")])
-    assert (tmp_path / "ds" / "summary.json").exists()
+    assert json.loads((tmp_path / "ds" / "summary.json").read_text())["corpus_snapshot"] is None  # no manifest
 
     monkeypatch.setattr("trade_matcher.predict.RuleMatcher", lambda: rules)
     out = tmp_path / "pred.jsonl"
@@ -69,3 +69,20 @@ def test_extract_dataset_predict_end_to_end(tmp_path, monkeypatch, rules):
     rows = [json.loads(line) for line in out.read_text().splitlines()]
     assert {r["ticker"] for r in rows} == {"GOOGL", "AVGO", "FITB", "KR", "MPC", "MSFT"}
     assert (tmp_path / "latest.txt").read_text() == str(out)
+
+
+def test_extract_reads_only_the_manifest_files(tmp_path):
+    """With a manifest, extract reads exactly the PDFs it lists and tags rows with its snapshot ID."""
+    import shutil
+    from pathlib import Path
+
+    root = tmp_path / "corpus"
+    (root / "2026").mkdir(parents=True)
+    shutil.copy(Path(__file__).parent / "fixtures" / "20035146.pdf", root / "2026")
+    shutil.copy(Path(__file__).parent / "fixtures" / "20035146.pdf", root / "2026" / "stray.pdf")  # not listed
+    manifest = {"snapshot_id": "abc123", "files": [{"path": "2026/20035146.pdf", "doc_id": "20035146"}]}
+    (root / "corpus_manifest.json").write_text(json.dumps(manifest))
+    trades = tmp_path / "trades.jsonl"
+    cli.main(["extract", "--corpus", str(root), "--out", str(trades)])
+    rows = [json.loads(line) for line in trades.read_text().splitlines()]
+    assert len(rows) == 10 and {r["corpus_snapshot"] for r in rows} == {"abc123"}
