@@ -43,10 +43,16 @@ gcloud iam service-accounts add-iam-policy-binding "$RUNTIME_SA" \
 gcloud iam service-accounts add-iam-policy-binding "$RUNTIME_SA" --member="serviceAccount:$RUNTIME_SA" --role=roles/iam.serviceAccountUser >/dev/null
 
 # W&B key -> Secret Manager (the training container reads it with --wandb-secret).
+# The org policy only allows us-central1, so the secret uses user-managed replication there (not "automatic").
+# No key given and no terminal to ask in: skip (never store an empty secret) and print the command to run later.
 if ! gcloud secrets describe wandb-api-key >/dev/null 2>&1; then
   key="${WANDB_API_KEY:-}"
-  [ -n "$key" ] || read -rsp "W&B API key (https://wandb.ai/authorize): " key && echo
-  printf '%s' "$key" | gcloud secrets create wandb-api-key --data-file=- --replication-policy=automatic
+  if [ -z "$key" ] && [ -t 0 ]; then read -rsp "W&B API key (https://wandb.ai/authorize): " key; echo; fi
+  if [ -n "$key" ]; then
+    printf '%s' "$key" | gcloud secrets create wandb-api-key --data-file=- --replication-policy=user-managed --locations="$REGION"
+  else
+    echo "skipped the W&B secret. Later, in a terminal: gcloud secrets create wandb-api-key --replication-policy=user-managed --locations=$REGION && read -rsp 'W&B key: ' k && printf '%s' \"\$k\" | gcloud secrets versions add wandb-api-key --data-file=-"
+  fi
 fi
 
 # Monitoring (docs/MONITORING.md): log-based metrics over the API's structured request logs.
