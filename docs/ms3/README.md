@@ -19,7 +19,7 @@ Code: [`src/trade-matcher`](../../src/trade-matcher), [`src/ml-pipeline`](../../
 | 3. ML workflow on Vertex AI Pipelines | KFP v2 pipeline, 6 container steps: `pull-ptr-corpus → extract-trades → build-dataset → train → promote → batch-predict`. Steps pass data only through GCS. `promote` swaps the served model in only if test F1 doesn't drop and wrong tickers don't rise. | [`pipeline.py`](../../src/ml-pipeline/pipeline.py), [Pipeline](#run-the-pipeline) |
 | 4. Production monitoring | One JSON log line per request, read by Cloud Logging and Error Reporting. Log-based metrics for requests, unsure answers (the drift signal) and 5xx. A dashboard and an email alert. W&B for training, the Vertex console for pipelines. | [`MONITORING.md`](MONITORING.md) |
 | 5. Working API + tests | `GET /health`, `GET /model`, `POST /match`, `POST /match/batch`, `GET /trades/{ticker}`, with OpenAPI docs at `/docs`. TestClient tests cover every 422 case, the 503 while starting up, and the log format. A smoke test runs after each deploy. | [`API.md`](API.md), [`test_api.py`](../../src/trade-matcher/tests/test_api.py) |
-| Evidence: W&B run, deployed service responding | W&B project [capitolgains-trade-matcher](https://forge.coreweave.com/wandb/sreyach-harvard-university/capitolgains-trade-matcher): rag-v1, plain-v1, smoke and rules-baseline runs. Screenshots: [W&B rag-v1 run](evidence/wandb_rag-v1_run.jpg), [GitHub Actions deploy](evidence/github_actions_ml_deploy.jpg). Live curl: [`live_api_curl.txt`](evidence/live_api_curl.txt) | [`evidence/`](evidence) |
+| Evidence: W&B run, deployed service responding | W&B project [capitolgains-trade-matcher](https://forge.coreweave.com/wandb/sreyach-harvard-university/capitolgains-trade-matcher). Screenshots: [W&B run trained on Vertex AI](evidence/wandb_vertex_run.jpg), [W&B rag-v1 charts](evidence/wandb_rag-v1_run.jpg), [GitHub Actions deploy](evidence/github_actions_ml_deploy.jpg). Vertex pipeline run record: [`vertex_pipeline_run.json`](evidence/vertex_pipeline_run.json). Live API serving the Vertex-trained model: [`live_api_finetuned_curl.txt`](evidence/live_api_finetuned_curl.txt) | [`evidence/`](evidence) |
 
 ### Changes since Milestone 2
 
@@ -81,6 +81,23 @@ Bucket layout:
 - `…/predictions/latest.txt`
 
 Each run writes to its own `pipeline/<run>/` folder, so nothing from an earlier run is overwritten. Caching is off for `pull-ptr-corpus`, `extract-trades`, `train` and `batch-predict`, because those must see new filings or produce a new model. `build-dataset` and `promote` could be cached, but their inputs include the run folder, so in practice every step runs every time.
+
+## The production run (2026-11-08)
+
+The model the live API serves was trained by the Vertex AI pipeline, launched from GitHub Actions by pushing `run_request.yaml`. All six steps succeeded in 1 h 54 min ([`vertex_pipeline_run.json`](evidence/vertex_pipeline_run.json)):
+
+| Step | Minutes | Result |
+| --- | --- | --- |
+| pull-ptr-corpus | 15.0 | Corpus snapshot `2a4b26f5cfaf` written to the data bucket |
+| extract-trades | 7.6 | `pipeline/tm-20261108-202831/trades.jsonl` |
+| build-dataset | 4.6 | Dataset `90193f3f7f83`: 1,635 train / 216 val / 330 test |
+| train | 79.6 | LoRA on an 8-vCPU worker, W&B run [`p4hbmkuo`](https://forge.coreweave.com/wandb/sreyach-harvard-university/capitolgains-trade-matcher/runs/p4hbmkuo) |
+| promote | 3.2 | No production model existed yet, so it was promoted: `production.json` now points at `runs/tm-20261108-202831` |
+| batch-predict | 3.6 | Every trade labeled: 1,316 tickers for the web app's Congress tab |
+
+Test results: F1 **0.840**, sure coverage **90.6%** at **98.0%** sure accuracy, 9.7% wrong tickers. The rule baseline on the same rows scores F1 0.871, sure coverage 36%, accuracy 97.5% on those. This matches the laptop run (0.840 / 91% / 97.7%), so training reproduces across machines.
+
+After the pipeline, the workflow rolls the API, and `/health` reports `"backend": "finetuned", "model_version": "tm-20261108-202831"`. One fix was needed: by default Cloud Run throttles CPU between requests, which stalled the model loading in the background thread. The service now runs with `--no-cpu-throttling` ([`3_deploy.sh`](../../src/deployment/3_deploy.sh)). It still scales to zero when idle.
 
 ## Data versions: identified vs. preserved, reused vs. refreshed
 

@@ -1,0 +1,65 @@
+{
+  "pipeline_job": "projects/160249738646/locations/us-central1/pipelineJobs/trade-matcher-20261108202831",
+  "display_name": "trade-matcher-tm-20261108-202831",
+  "state": "PIPELINE_STATE_SUCCEEDED",
+  "created": "2026-11-08T20:28:32.293089Z",
+  "ended": "2026-11-08T22:22:16.256975Z",
+  "console_url": "https://console.cloud.google.com/vertex-ai/pipelines/locations/us-central1/runs/trade-matcher-20261108202831?project=capitolgains-512204",
+  "parameters": {
+    "latest_uri": "gs://capitolgains-512204-models/trade-matcher/predictions/latest.txt",
+    "pointer_uri": "gs://capitolgains-512204-models/trade-matcher/production.json",
+    "corpus_uri": "gs://capitolgains-512204-data/raw/house/ptr-corpus",
+    "run_name": "tm-20261108-202831",
+    "run_dir": "gs://capitolgains-512204-models/trade-matcher/pipeline/tm-20261108-202831",
+    "model_uri": "gs://capitolgains-512204-models/trade-matcher/runs/tm-20261108-202831",
+    "corpus_fuse_dir": "/gcs/capitolgains-512204-data/raw/house/ptr-corpus",
+    "years": "2025,2026",
+    "epochs": 2,
+    "wandb_secret": "projects/capitolgains-512204/secrets/wandb-api-key/versions/latest"
+  },
+  "service_account": "capitolgains-runtime@capitolgains-512204.iam.gserviceaccount.com",
+  "steps": [
+    {
+      "step": "pull-ptr-corpus",
+      "state": "SUCCEEDED",
+      "start": "2026-11-08T20:28:34.864575Z",
+      "end": "2026-11-08T20:43:32.999333Z",
+      "minutes": 15.0
+    },
+    {
+      "step": "extract-trades",
+      "state": "SUCCEEDED",
+      "start": "2026-11-08T20:43:33.592950Z",
+      "end": "2026-11-08T20:51:12.507938Z",
+      "minutes": 7.6
+    },
+    {
+      "step": "build-dataset",
+      "state": "SUCCEEDED",
+      "start": "2026-11-08T20:51:13.001727Z",
+      "end": "2026-11-08T20:55:48.575775Z",
+      "minutes": 4.6
+    },
+    {
+      "step": "train",
+      "state": "SUCCEEDED",
+      "start": "2026-11-08T20:55:49.085717Z",
+      "end": "2026-11-08T22:15:25.600631Z",
+      "minutes": 79.6
+    },
+    {
+      "step": "promote",
+      "state": "SUCCEEDED",
+      "start": "2026-11-08T22:15:26.161967Z",
+      "end": "2026-11-08T22:18:40.444060Z",
+      "minutes": 3.2
+    },
+    {
+      "step": "batch-predict",
+      "state": "SUCCEEDED",
+      "start": "2026-11-08T22:18:41.153921Z",
+      "end": "2026-11-08T22:22:15.890628Z",
+      "minutes": 3.6
+    }
+  ]
+}
