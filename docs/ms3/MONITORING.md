@@ -36,7 +36,7 @@ In the console:
 - Dashboard: **Monitoring → Dashboards → CapitolGains trade-matcher**
 - Pipelines: **Vertex AI → Pipelines → Runs**
 - Training jobs: **Vertex AI → Training → Custom jobs**
-- W&B: `https://wandb.ai/<entity>/capitolgains-trade-matcher`
+- W&B: [forge.coreweave.com/wandb/sreyach-harvard-university/capitolgains-trade-matcher](https://forge.coreweave.com/wandb/sreyach-harvard-university/capitolgains-trade-matcher)
 
 ## What the unsure rate means
 

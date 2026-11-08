@@ -19,7 +19,7 @@ Code: [`src/trade-matcher`](../../src/trade-matcher), [`src/ml-pipeline`](../../
 | 3. ML workflow on Vertex AI Pipelines | KFP v2 pipeline, 6 container steps: `pull-ptr-corpus → extract-trades → build-dataset → train → promote → batch-predict`. Steps pass data only through GCS. `promote` swaps the served model in only if test F1 doesn't drop and wrong tickers don't rise. | [`pipeline.py`](../../src/ml-pipeline/pipeline.py), [Pipeline](#run-the-pipeline) |
 | 4. Production monitoring | One JSON log line per request, read by Cloud Logging and Error Reporting. Log-based metrics for requests, unsure answers (the drift signal) and 5xx. A dashboard and an email alert. W&B for training, the Vertex console for pipelines. | [`MONITORING.md`](MONITORING.md) |
 | 5. Working API + tests | `GET /health`, `GET /model`, `POST /match`, `POST /match/batch`, `GET /trades/{ticker}`, with OpenAPI docs at `/docs`. TestClient tests cover every 422 case, the 503 while starting up, and the log format. A smoke test runs after each deploy. | [`API.md`](API.md), [`test_api.py`](../../src/trade-matcher/tests/test_api.py) |
-| Evidence: W&B run, deployed service responding | Screenshots | [`evidence/`](evidence) |
+| Evidence: W&B run, deployed service responding | W&B project [capitolgains-trade-matcher](https://forge.coreweave.com/wandb/sreyach-harvard-university/capitolgains-trade-matcher): rag-v1, plain-v1, smoke and rules-baseline runs. Screenshots: [W&B rag-v1 run](evidence/wandb_rag-v1_run.jpg), [GitHub Actions deploy](evidence/github_actions_ml_deploy.jpg). Live curl: [`live_api_curl.txt`](evidence/live_api_curl.txt) | [`evidence/`](evidence) |
 
 ### Changes since Milestone 2
 
@@ -98,7 +98,7 @@ Only `staging/` and `pipeline-root/` (Vertex scratch files) are deleted after 30
 
 ## Isolating a failure: retrieval vs. selection
 
-The trade-matcher has two parts. **Retrieval** is the SEC fuzzy match that builds the top-5 shortlist; it involves no model. **Selection** is the model, or the baseline, picking an answer. `evaluate.py` scores them separately on every run (logged to W&B as `test/shortlist_recall`, `test/pick_accuracy_listed` and so on), so we know which part to fix before deciding to replace the model. On the 330-row test set ([`evidence/rag-v1_failure_breakdown.json`](evidence/rag-v1_failure_breakdown.json)):
+The trade-matcher has two parts. **Retrieval** is the SEC fuzzy match that builds the top-5 shortlist; it involves no model. **Selection** is the model, or the baseline, picking an answer. `evaluate.py` scores them separately on every run (logged to W&B as `test/shortlist_recall`, `test/pick_accuracy_listed` and so on; the `rules-baseline` run has them, and training runs from now on do too), so we know which part to fix before deciding to replace the model. On the 330-row test set ([`evidence/rag-v1_failure_breakdown.json`](evidence/rag-v1_failure_breakdown.json)):
 
 | | Fine-tuned (rag-v1) | Rule baseline |
 | --- | --- | --- |
