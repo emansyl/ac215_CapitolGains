@@ -41,6 +41,11 @@ gcloud beta services identity create --service=aiplatform.googleapis.com >/dev/n
 gcloud iam service-accounts add-iam-policy-binding "$RUNTIME_SA" \
   --member="serviceAccount:service-${PROJECT_NUMBER}@gcp-sa-aiplatform.iam.gserviceaccount.com" --role=roles/iam.serviceAccountTokenCreator >/dev/null
 gcloud iam service-accounts add-iam-policy-binding "$RUNTIME_SA" --member="serviceAccount:$RUNTIME_SA" --role=roles/iam.serviceAccountUser >/dev/null
+# Vertex AI's service agents pull the pipeline's container images from our Artifact Registry repo.
+for agent in "service-${PROJECT_NUMBER}@gcp-sa-aiplatform.iam.gserviceaccount.com" "service-${PROJECT_NUMBER}@gcp-sa-aiplatform-cc.iam.gserviceaccount.com"; do
+  gcloud artifacts repositories add-iam-policy-binding "$REPO" --location="$REGION" \
+    --member="serviceAccount:$agent" --role=roles/artifactregistry.reader >/dev/null
+done
 
 # W&B key -> Secret Manager (the training container reads it with --wandb-secret).
 # The org policy only allows us-central1, so the secret uses user-managed replication there (not "automatic").
