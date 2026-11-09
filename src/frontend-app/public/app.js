@@ -21,21 +21,22 @@ function scale(values, height, pad = 4) {
 function sparkline(values, width = 90, height = 30) {
   const ys = scale(values, height);
   const points = ys.map((y, i) => `${(i / (ys.length - 1)) * width},${y}`).join(" ");
-  return `<svg viewBox="0 0 ${width} ${height}" style="width:${width}px"><polyline points="${points}" fill="none" stroke="currentColor" stroke-width="2"/></svg>`;
+  return `<svg viewBox="0 0 ${width} ${height}" style="width:${width}px"><polyline points="${points}" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 }
 
 function trendChart({ years, revenue, margin }, width = 320, height = 180) {
   if (!revenue.length) return `<p class="muted">No revenue data.</p>`;
   const max = Math.max(...revenue), slot = width / years.length, bottom = height - 20;
+  const colors = ["#a78bfa", "#f472b6", "#fb923c", "#facc15", "#2dd4bf", "#60a5fa"];
   const bars = revenue.map((v, i) => {
     const h = (v / max) * (bottom - 10);
-    return `<rect x="${i * slot + slot * 0.2}" y="${bottom - h}" width="${slot * 0.6}" height="${h}" fill="#e5e7eb" stroke="#9ca3af"/>
-            <text x="${i * slot + slot / 2}" y="${height - 4}" font-size="11" text-anchor="middle" fill="#6b7280">${years[i]}</text>`;
+    return `<rect x="${i * slot + slot * 0.2}" y="${bottom - h}" width="${slot * 0.6}" height="${h}" rx="6" fill="${colors[i % colors.length]}"/>
+            <text x="${i * slot + slot / 2}" y="${height - 4}" font-size="11" text-anchor="middle" fill="#6b6a8a" font-weight="700">${years[i]}</text>`;
   });
   const ys = scale(margin, bottom - 10, 10);
   const pts = ys.map((y, i) => [i * slot + slot / 2, y]);
-  const line = `<polyline points="${pts.map((p) => p.join(",")).join(" ")}" fill="none" stroke="#1f2328" stroke-width="2"/>`;
-  const dots = pts.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3.5" fill="#1f2328"/>`).join("");
+  const line = `<polyline points="${pts.map((p) => p.join(",")).join(" ")}" fill="none" stroke="#7c3aed" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`;
+  const dots = pts.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="5" fill="#fff" stroke="#7c3aed" stroke-width="3"/>`).join("");
   return `<svg viewBox="0 0 ${width} ${height}">${bars.join("")}${line}${dots}</svg>
           <p class="muted">Bars: revenue. Line: net margin. Source: SEC XBRL.</p>`;
 }
@@ -77,6 +78,8 @@ function renderReport(r) {
   const rows = (trades) => trades.map((t) => {
     const tr = document.createElement("tr");
     [t.trade_date, t.member, t.type, t.amount, t.days_to_disclose].forEach((v) => tr.appendChild(text("td", v)));
+    const kind = /^(P\b|Buy|Purchase)/i.test(t.type) ? "buy" : /^(S\b|Sell|Sale)/i.test(t.type) ? "sell" : "";
+    tr.children[2].replaceChildren(text("span", t.type, `pill ${kind}`.trim()));
     const late = tr.children[4];
     if (t.days_to_disclose > 45) late.classList.add("late"); // the STOCK Act allows 45 days
     tr.appendChild(document.createElement("td")).appendChild(link("PTR", t.source_url));
