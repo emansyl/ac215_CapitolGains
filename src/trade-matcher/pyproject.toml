@@ -12,8 +12,10 @@ dependencies = [
 
 [project.optional-dependencies]
 # Training + inference. CPU torch by default (see [tool.uv.sources]); the GPU image overrides the index.
-ml = ["torch>=2.5", "transformers>=4.48", "peft>=0.14", "accelerate>=1.2", "wandb>=0.19", "google-cloud-storage>=2.18", "google-cloud-secret-manager>=2.21"]
+ml = ["torch>=2.5", "transformers>=4.48", "peft>=0.14", "accelerate>=1.2", "wandb>=0.19", "google-cloud-storage>=2.18", "google-cloud-secret-manager>=2.21", "torchao>=0.13"]
 api = ["fastapi>=0.115", "uvicorn[standard]>=0.32"]
+# OCR for scanned PTRs (also needs the tesseract binary: apt-get install tesseract-ocr, see Dockerfile).
+ocr = ["pymupdf>=1.24", "pytesseract>=0.3.13", "opencv-python-headless>=4.10", "numpy>=1.26"]
 
 [dependency-groups]
 dev = ["pytest>=9.1.1", "pytest-cov>=7.0.0", "httpx>=0.28"]

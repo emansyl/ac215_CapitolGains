@@ -138,3 +138,18 @@ def test_finetuned_matcher_loads_the_saved_model(data_dir, tmp_path, monkeypatch
     assert tbill.ticker is None and tbill.method == "rules"
     assert hard.method == "model" and "confidence" in hard.extra
     assert hard.unsure  # a random model is never confident enough, so its answer is flagged
+
+
+def test_int8_quantization_compresses_the_blocks_and_still_generates():
+    import torch
+
+    from trade_matcher.model import generate, quantize_int8, tiny_model, tiny_tokenizer
+
+    tok = tiny_tokenizer()
+    model = tiny_model(len(tok))
+    q = quantize_int8(model)
+    block_weight = q.model.layers[0].self_attn.q_proj.weight
+    assert type(block_weight) is not torch.nn.Parameter or block_weight.dtype != torch.float32  # int8-backed
+    assert q.lm_head.weight.dtype == torch.float32  # tied output layer left alone
+    out = generate(q, tok, [{"input": "Apple Inc", "asset_type_code": "ST"}], "cpu", max_new_tokens=3)
+    assert len(out) == 1 and 0.0 <= out[0][1] <= 1.0

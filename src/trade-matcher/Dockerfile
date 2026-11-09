@@ -6,6 +6,8 @@
 # which keeps the image ~1.5 GB instead of ~6 GB with CUDA. Training a 0.5B LoRA on 8 vCPUs takes ~30 min.
 FROM python:3.12-slim
 COPY --from=ghcr.io/astral-sh/uv:0.11.29 /uv /usr/local/bin/uv
+# Tesseract (with its orientation data) for OCR of scanned paper PTRs in the extract step (~30 MB).
+RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr && rm -rf /var/lib/apt/lists/*
 # Non-root from the start (a `chown -R` at the end would copy every file into a new layer and double the image).
 RUN useradd --create-home --uid 1000 app && mkdir /app && chown app /app
 USER app
@@ -13,7 +15,7 @@ WORKDIR /app
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy HF_HOME=/app/.cache/huggingface PYTHONUNBUFFERED=1
 
 COPY --chown=app pyproject.toml uv.lock ./
-RUN uv sync --frozen --no-dev --extra ml --extra api
+RUN uv sync --frozen --no-dev --extra ml --extra api --extra ocr
 ENV PATH="/app/.venv/bin:$PATH" APP_ROOT=/app
 
 # Bake the pinned base model into the image: no Hugging Face download at API cold start or in each training job.

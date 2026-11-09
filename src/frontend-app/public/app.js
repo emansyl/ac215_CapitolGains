@@ -204,14 +204,21 @@ async function loadMatchedTrades(ticker, rows) {
     const body = await resp.json();
     if (!body.count) return;
     const trades = body.trades.map((t) => ({ trade_date: t.trade_date, member: t.member, type: TXN[t.txn_type] || t.txn_type,
-      amount: t.amount_range, days_to_disclose: t.days_to_disclose, source_url: t.filing_url, unsure: t.unsure, method: t.method }));
+      amount: t.amount_range, days_to_disclose: t.days_to_disclose, source_url: t.filing_url, unsure: t.unsure, method: t.method,
+      ocr: t.ocr }));
     const trs = rows(trades);
     trs.forEach((tr, i) => {
       if (trades[i].unsure) { tr.classList.add("unsure"); tr.title = "Matched by name, not by a printed ticker: check the PTR"; tr.children[1].textContent += " (?)"; }
+      if (trades[i].ocr) { // scanned paper PTR: type and amount are tick boxes OCR doesn't read
+        tr.children[2].replaceChildren(text("span", "scanned", "pill"));
+        tr.children[3].textContent = "see PTR";
+        tr.title = (tr.title ? tr.title + ". " : "") + "Read by OCR from a scanned paper PTR";
+      }
     });
     $("all-trades").replaceChildren(...trs);
-    const unsure = trades.filter((t) => t.unsure).length;
+    const unsure = trades.filter((t) => t.unsure).length, scanned = trades.filter((t) => t.ocr).length;
     $("congress-note").textContent = `${body.count} trades matched by the trade-matcher model across all House reports since 2025` +
-      (unsure ? `, ${unsure} marked (?) are uncertain matches.` : ".");
+      (unsure ? `, ${unsure} marked (?) are uncertain matches` : "") +
+      (scanned ? `; ${scanned} were read by OCR from scanned paper PTRs (type and amount: see the PTR).` : ".");
   } catch { /* keep the MS2 table */ }
 }

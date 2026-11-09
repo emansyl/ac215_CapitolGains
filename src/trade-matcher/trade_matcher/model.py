@@ -78,14 +78,38 @@ def add_lora(model, r: int, alpha: int, dropout: float, target_modules: list[str
     return get_peft_model(model, config)
 
 
-def load_finetuned(adapter_dir: str, base_model: str, device: str = "cpu", revision: str | None = None):
-    """Base model + saved LoRA adapter, merged for faster CPU inference."""
+def load_finetuned(
+    adapter_dir: str, base_model: str, device: str = "cpu", revision: str | None = None, quantize: str | None = None
+):
+    """Base model + saved LoRA adapter, merged for faster CPU inference; quantize="int8" compresses it for serving."""
     from peft import PeftModel
 
     model, tok = load_base(base_model, device, revision)
     model = PeftModel.from_pretrained(model, adapter_dir).merge_and_unload()
+    if quantize == "int8":
+        model = quantize_int8(model)
+    elif quantize:
+        raise ValueError(f"unknown quantize option {quantize!r} (use 'int8' or none)")
     model.eval()
     return model, tok
+
+
+def quantize_int8(model):
+    """Weight-only int8 for the Linear layers inside the transformer blocks: weights are stored as int8 with one
+    scale per output channel, and the math still runs in float. The tied embedding / output layer stays float.
+
+    Measured on the rag-v1 test split (330 rows, CPU): 1,976 MB -> 904 MB, test F1 0.840 -> 0.842, wrong-ticker rate
+    10.0% -> 9.7%, ~13% slower. Full int8 (activations too, torch dynamic quantization) was rejected: F1 fell to
+    ~0.25, because small Qwen models have large activation outliers that 8-bit activations can't represent.
+    """
+    import torch
+    from torchao.quantization import Int8WeightOnlyConfig, quantize_
+
+    def in_blocks(module, name):
+        return isinstance(module, torch.nn.Linear) and ".layers." in f".{name}"
+
+    quantize_(model, Int8WeightOnlyConfig(), filter_fn=in_blocks)
+    return model
 
 
 def encode_example(tok, ex: dict, max_len: int) -> dict:

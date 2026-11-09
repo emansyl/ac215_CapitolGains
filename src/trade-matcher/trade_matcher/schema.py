@@ -67,13 +67,14 @@ class Trade:
     member: str
     asset_text: str  # e.g. "Apple Inc. - Common Stock (AAPL)", without the [ST] code
     asset_type_code: str | None  # e.g. "ST"
-    txn_type: str  # P | S | S (partial) | E
+    txn_type: str | None  # P | S | S (partial) | E; None on OCR rows (a tick box on the paper form)
     trade_date: str | None  # ISO date
     notification_date: str | None
     amount_range: str | None
     owner: str | None = None  # SP (spouse), DC (dependent child), JT (joint) or None (the member)
     filing_url: str | None = None
     state_district: str | None = None
+    ocr: bool = False  # read from a scanned paper form by OCR (predicted, never used as a training label)
 
     def to_dict(self):
         return asdict(self)

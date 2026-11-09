@@ -1,7 +1,7 @@
 """Vertex AI pipeline (KFP v2): House PTR PDFs -> trades -> dataset -> LoRA training -> promote -> batch predictions.
 
     pull-ptr-corpus   data-collector image   new PTR PDFs since the last run -> gs://<data bucket>/raw/house/ptr-corpus
-    extract-trades    trade-matcher image    PDFs -> trades.jsonl (every row of every electronic PTR)
+    extract-trades    trade-matcher image    PDFs -> trades.jsonl (every row of every PTR; scanned ones by OCR)
     build-dataset     trade-matcher image    trades -> labeled, company-split train/val/test (+ dataset version)
     train             trade-matcher image    LoRA fine-tune on an 8 vCPU / 32 GB worker, tracked in W&B
     promote           trade-matcher image    moves production.json only if test F1 >= the served model's
@@ -107,7 +107,7 @@ def build_pipeline(trade_matcher_image: str, collector_image: str):
         extract = extract_trades(corpus_uri=corpus_uri, run_dir=run_dir).set_display_name("extract-trades")
         extract.after(pull)
         extract.set_caching_options(False)
-        extract.set_cpu_limit("4").set_memory_limit("8G")
+        extract.set_cpu_limit("8").set_memory_limit("16G")  # OCR runs one process per CPU
 
         dataset = build_dataset(run_dir=run_dir).set_display_name("build-dataset").after(extract)
 

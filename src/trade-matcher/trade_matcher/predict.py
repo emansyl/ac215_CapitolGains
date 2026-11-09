@@ -34,17 +34,25 @@ class TradeMatcher:
     def backend(self) -> str:
         return "finetuned" if self.model is not None else "rules"
 
-    def load_model(self, model_uri: str, device: str = "cpu"):
-        """model_uri: folder (local or gs://) holding adapter/ and serving.json, as written by train.py."""
+    def load_model(self, model_uri: str, device: str = "cpu", quantize: str | None = None):
+        """model_uri: folder (local or gs://) holding adapter/ and serving.json, as written by train.py.
+        quantize: "int8" to serve the compressed model (default from MODEL_QUANTIZE; "none" turns it off)."""
+        import os
+
         from trade_matcher.model import load_finetuned
+
+        if quantize is None:
+            quantize = os.environ.get("MODEL_QUANTIZE", "int8")
+        quantize = None if quantize in ("", "none") else quantize
 
         local = storage.download_dir(model_uri, Path(tempfile.mkdtemp(prefix="model-")))
         info = json.loads((local / "serving.json").read_text())
         metrics_file = local / "metrics.json"
         self.model_info = {**info, "metrics": json.loads(metrics_file.read_text()) if metrics_file.exists() else {}}
         self.model, self.tok = load_finetuned(
-            str(local / "adapter"), info["base_model"], device, info.get("base_revision")
+            str(local / "adapter"), info["base_model"], device, info.get("base_revision"), quantize
         )
+        self.model_info["quantization"] = quantize or "none"
         self.device = device
         self.threshold = info.get("confidence_threshold", 0.6)
         self.use_candidates = info.get("candidates", True)

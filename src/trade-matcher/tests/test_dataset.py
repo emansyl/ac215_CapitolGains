@@ -24,6 +24,12 @@ def test_labels_hide_the_ticker_and_dedupe():
     assert {u["asset_text"] for u in unlabeled} == {"QQQ ETF", "Some Private Company"}
 
 
+def test_ocr_rows_are_never_training_labels():
+    # Even with a printed ticker, OCR text is noisy: it is predicted, not learned from.
+    labeled, unlabeled = label_rows([{"asset_text": "GE Vernova LLC (GEV)", "asset_type_code": None, "ocr": True}])
+    assert labeled == [] and unlabeled == [{"asset_text": "GE Vernova LLC (GEV)", "asset_type_code": None}]
+
+
 def test_split_has_no_company_in_two_splits():
     splits = split(make_examples(n_companies=80))
     groups = {name: {e["group"] for e in rows} for name, rows in splits.items()}

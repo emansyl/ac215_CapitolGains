@@ -28,6 +28,9 @@ def label_rows(trades: list[dict]) -> tuple[list[dict], list[dict]]:
     labeled, unlabeled, seen = [], [], set()
     for t in trades:
         text, code = t["asset_text"], t.get("asset_type_code")
+        if t.get("ocr"):  # OCR text is noisy: predict it, never learn from it
+            unlabeled.append({"asset_text": text, "asset_type_code": code})
+            continue
         ticker = explicit_ticker(text)
         if ticker:
             label = ticker

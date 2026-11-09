@@ -27,6 +27,7 @@ Code: [`src/trade-matcher`](../../src/trade-matcher), [`src/ml-pipeline`](../../
   - `trade-matcher`: the model, training, eval and API
   - `ml-pipeline`: compiles and submits Vertex pipelines and jobs
 - `data-collector` gained `pull_ptr_corpus.py`. It pulls every PTR for the years given (972 for 2025-26, 122 of them scanned) instead of the 100 newest that mention our 5 tickers, and writes a corpus snapshot ID like `manifest.json`.
+- Scanned PTRs are now read by OCR (`extract.py`): Tesseract, after turning each page upright and erasing the form's table grid. 94 of the 122 scanned PTRs give 9,304 rows (20,509 in total, up from 11,205). On paper forms the transaction type and amount are tick boxes, which OCR can't read reliably, so OCR rows carry the asset name, owner and dates, leave type/amount empty, and are marked `ocr: true`. They get predictions (and show as "scanned" in the Congress tab) but are never used as training labels, so OCR noise can't leak into the model.
 - The web app's Congress tab now lists every trade the model matched to the ticker, across all 972 PTRs, through `GET /api/trades/:ticker`. Uncertain matches are marked "(?)". The MS2 table is the fallback if the API is down.
 - CI runs pytest for the two new services (98 Python tests in total) and builds the trade-matcher image. `ml.yml` deploys the API from `milestone3` and starts Vertex runs on request.
 - `6_setup_ml.sh`, a one-time Owner step, sets up Vertex AI, the models bucket, IAM, the W&B secret, metrics, the dashboard and the alert.
@@ -127,9 +128,26 @@ The trade-matcher has two parts. **Retrieval** is the SEC fuzzy match that build
 
 So the model's lower F1 is not a selection problem. It picks better than the baseline when the answer is on the list. Almost all of its errors come from rows whose ticker is missing from the SEC list (OTC ADRs, renamed companies). There the model guesses a wrong ticker, while the baseline says nothing. The fix is retrieval: add OTC and historical symbols to the shortlist. A bigger model would not help. Every run reports this split, so it's a repeatable check, not a one-off analysis.
 
+## Scanned PTRs: OCR
+
+A scanned PTR is a paper form, usually printed sideways. Each page is turned upright by OCR'ing all four orientations at low resolution and keeping the one with the most confident words (Tesseract's own orientation guess had ~0.05 confidence on these forms). The table borders are then erased with a morphological opening, because they cut through every row and garbled dates (`04/16/25` read as `fowroas`). Rows are anchored on their dates: the asset name is the text on the same line, left of the first date, plus the line above when the date line only holds a name's ending (`INC, CMN CLASS A`). OCR misreads of owner codes (`oc`, `pc`, `bc` for DC) are mapped back; impossible dates (`2028`) become empty rather than wrong. The extract step runs one process per CPU, since OCR is ~10 s a page. Tests use synthetic word boxes, so they don't need Tesseract. On the 9,304 OCR rows, the rule matcher alone finds a ticker for 72%; the rest are mostly municipal bonds and funds without one, plus OCR noise, which the model flags as unsure.
+
+## Serving a compressed model
+
+The API serves the merged model with its weights stored as int8 (`model.py: quantize_int8`, torchao weight-only int8 on the Linear layers inside the transformer blocks; the tied embedding/output layer stays float). It's on by default (`MODEL_QUANTIZE=int8`; `none` turns it off) and `GET /model` reports `"quantization"`. Before switching, every option was scored on the same 330 test rows, CPU only ([`evidence/compression.json`](evidence/compression.json)):
+
+| | Size | Test F1 | Wrong-ticker rate | Shown as fact / accuracy | 330 rows |
+| --- | --- | --- | --- | --- | --- |
+| Full precision (before) | 1,976 MB | 0.840 | 10.0% | 90.9% / 97.7% | 21 s |
+| **int8 weights (shipped)** | **904 MB** | **0.842** | **9.7%** | **91.5% / 97.4%** | **24 s** |
+| bf16 | 988 MB | 0.836 | 10.3% | 90.9% / 97.3% | 138 s |
+| int8 weights + activations | 904–1,041 MB | 0.18–0.25 | 29–44% | 15–18% / 77–80% | 39 s |
+
+Rejected: full int8 (activations too) collapses accuracy, because small Qwen models have large activation outliers that 8-bit activations can't hold; bf16 keeps accuracy but is 6.5× slower on CPUs without bf16 math. Weight-only int8 halves the model with no measurable accuracy change. The promote gate still scores the full-precision model; this table is why that's a fair stand-in for what's served.
+
 ## Next steps
 
-- Hand-check 300 rows as an answer key, so we measure against verified labels and not only the tickers PTRs print. Scanned PTRs need OCR first: 122 of the 972 PTRs.
+- Hand-check 300 rows as an answer key, so we measure against verified labels and not only the tickers PTRs print.
 - Close the gap on tickers outside the SEC list (OTC ADRs, renamed companies): add OTC symbols and past tickers to the shortlist, or rank candidates by a logprob instead of generating free text.
-- Try Qwen2.5-1.5B and Gemma 3 1B through the same pipeline (one config change), and quantize the winner for faster CPU serving.
+- Try Qwen2.5-1.5B and Gemma 3 1B through the same pipeline (one config change); int8 serving (above) keeps a 1.5B model near today's memory.
 - Scale beyond 5 tickers. The Congress tab already uses all 972 PTRs; the 10-K side is next.

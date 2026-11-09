@@ -16,6 +16,7 @@ import logging
 import os
 import sys
 import tempfile
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 from trade_matcher import storage
@@ -23,9 +24,13 @@ from trade_matcher import storage
 log = logging.getLogger("trade-matcher")
 
 
-def cmd_extract(args):
+def _extract_one(job):
     from trade_matcher.extract import extract_trades
 
+    return extract_trades(*job)
+
+
+def cmd_extract(args):
     corpus = storage.download_dir(args.corpus, Path(tempfile.mkdtemp(prefix="corpus-")))
     manifest_file = corpus / "corpus_manifest.json"
     metas, snapshot = {}, None
@@ -38,15 +43,22 @@ def cmd_extract(args):
         pdfs = sorted(corpus / f["path"] for f in manifest["files"] if (corpus / f["path"]).exists())
     else:
         pdfs = sorted(corpus.rglob("*.pdf"))
-    rows, scanned = [], 0
-    for pdf in pdfs:
-        trades = extract_trades(pdf, metas.get(pdf.name, {"doc_id": pdf.stem}))
-        scanned += not trades
+    rows, empty, ocr_pdfs = [], 0, 0
+    # OCR of scanned PTRs is the slow part (~10 s a page), so PDFs are read in parallel, one process per CPU, with
+    # Tesseract held to one thread each.
+    os.environ.setdefault("OMP_THREAD_LIMIT", "1")
+    jobs = [(pdf, metas.get(pdf.name, {"doc_id": pdf.stem})) for pdf in pdfs]
+    with ProcessPoolExecutor(max_workers=os.cpu_count()) as pool:
+        results = list(pool.map(_extract_one, jobs, chunksize=4))
+    for trades in results:
+        empty += not trades
+        ocr_pdfs += any(t.ocr for t in trades)
         rows += [{**t.to_dict(), "corpus_snapshot": snapshot} for t in trades]
     text = "".join(json.dumps(r) + "\n" for r in rows)
     storage.write_text(args.out, text)
     log.info(
-        f"extracted {len(rows)} trades from {len(pdfs)} PTRs ({scanned} with no rows, mostly scanned), "
+        f"extracted {len(rows)} trades from {len(pdfs)} PTRs ({sum(r['ocr'] for r in rows)} rows by OCR from "
+        f"{ocr_pdfs} scanned PTRs, {empty} PTRs with no rows), "
         f"corpus snapshot {snapshot} -> {args.out}"
     )
 

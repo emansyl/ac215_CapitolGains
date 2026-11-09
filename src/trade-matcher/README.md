@@ -34,7 +34,7 @@ Training: 204 steps (2 epochs, batch 16) take 3.5 min on an Apple M-series GPU a
 cd src/trade-matcher && uv sync --all-extras
 D=../../data/processed/trade-matcher
 uv run python ../data-collector/pull_ptr_corpus.py                       # (run from src/data-collector) every PTR for 2025-26 -> data/raw/house/ptr-corpus
-uv run python cli.py extract  --corpus ../../data/raw/house/ptr-corpus --out $D/trades.jsonl   # 11,205 rows from 972 PTRs
+uv run python cli.py extract  --corpus ../../data/raw/house/ptr-corpus --out $D/trades.jsonl   # 20,509 rows from 972 PTRs (9,304 by OCR; needs tesseract, else scanned PTRs are skipped)
 uv run python cli.py dataset  --trades $D/trades.jsonl --out-dir $D      # labels, company split, SEC shortlist, dataset version
 uv run python cli.py baseline --data-dir $D                              # rule baseline -> W&B (job_type=baseline)
 uv run python cli.py train    --config configs/qwen05b_lora.yaml         # LoRA fine-tune -> W&B, adapter in outputs/
@@ -49,14 +49,14 @@ Every path can be local or `gs://`. `configs/smoke.yaml` runs 5 steps on a tiny 
 
 | File | What |
 | --- | --- |
-| `trade_matcher/extract.py` | PTR PDF to trade rows (handles wrapped lines, owner codes, and description text that runs into the next row) |
+| `trade_matcher/extract.py` | PTR PDF to trade rows (handles wrapped lines, owner codes, and description text that runs into the next row); scanned PTRs by Tesseract OCR after deskewing orientation and erasing the table grid |
 | `trade_matcher/rules.py` | Rule baseline and the SEC shortlist (`candidates`) |
 | `trade_matcher/dataset.py` | Free labels, dedup, company-level split, dataset version hash |
 | `trade_matcher/prompt.py` | The one prompt format used for training, eval and serving |
-| `trade_matcher/model.py` | Model loading, LoRA, masked-loss batches, batched greedy decoding with a confidence score, tiny test model |
+| `trade_matcher/model.py` | Model loading, LoRA, masked-loss batches, batched greedy decoding with a confidence score, int8 weight-only compression for serving (`MODEL_QUANTIZE`), tiny test model |
 | `trade_matcher/train.py` | Training loop with W&B tracking: config, versions, git SHA, dataset version, loss/LR/throughput, val/test metrics vs. baseline, predictions table, adapter artifact, per-epoch checkpoints and `resume_from` |
 | `trade_matcher/evaluate.py` | Metrics shared by the baseline, training and the pipeline's promote step |
 | `trade_matcher/predict.py` | Serving matcher: explicit ticker, then type rules, then model, then baseline fallback; batch prediction |
 | `trade_matcher/api.py`, `logging_setup.py` | FastAPI service and structured JSON logs for Cloud Logging |
 | `monitoring/` | Cloud Monitoring dashboard and 5xx alert definitions |
-| `tests/` | 69 hermetic tests: no network, no downloads. Uses a fixture company list and a tiny random Qwen2 model with a character tokenizer. |
+| `tests/` | 77 hermetic tests: no network, no downloads, no Tesseract (OCR tests use synthetic word boxes). Uses a fixture company list and a tiny random Qwen2 model with a character tokenizer. |
