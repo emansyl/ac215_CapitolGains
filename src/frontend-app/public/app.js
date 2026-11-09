@@ -29,13 +29,13 @@ function trendChart({ years, revenue, margin }, width = 320, height = 180) {
   const max = Math.max(...revenue), slot = width / years.length, bottom = height - 20;
   const bars = revenue.map((v, i) => {
     const h = (v / max) * (bottom - 10);
-    return `<rect x="${i * slot + slot * 0.2}" y="${bottom - h}" width="${slot * 0.6}" height="${h}" rx="3" fill="${i === revenue.length - 1 ? "#2563eb" : "#bfdbfe"}"/>
-            <text x="${i * slot + slot / 2}" y="${height - 4}" font-size="11" text-anchor="middle" fill="#64748b">${years[i]}</text>`;
+    return `<rect x="${i * slot + slot * 0.2}" y="${bottom - h}" width="${slot * 0.6}" height="${h}" rx="3" fill="${i === revenue.length - 1 ? "#3b46f1" : "#dfe2ff"}"/>
+            <text x="${i * slot + slot / 2}" y="${height - 4}" font-size="11" text-anchor="middle" fill="#6b7084">${years[i]}</text>`;
   });
   const ys = scale(margin, bottom - 10, 10);
   const pts = ys.map((y, i) => [i * slot + slot / 2, y]);
-  const line = `<polyline points="${pts.map((p) => p.join(",")).join(" ")}" fill="none" stroke="#0b1f3a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
-  const dots = pts.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3.5" fill="#fff" stroke="#0b1f3a" stroke-width="2"/>`).join("");
+  const line = `<polyline points="${pts.map((p) => p.join(",")).join(" ")}" fill="none" stroke="#7b5cff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
+  const dots = pts.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3.5" fill="#fff" stroke="#7b5cff" stroke-width="2"/>`).join("");
   return `<svg viewBox="0 0 ${width} ${height}">${bars.join("")}${line}${dots}</svg>
           <p class="muted">Bars: revenue. Line: net margin. Source: SEC XBRL.</p>`;
 }
