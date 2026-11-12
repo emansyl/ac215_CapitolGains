@@ -1,0 +1,22 @@
+# Live trade-matcher API (Cloud Run), 2026-11-12T00:39Z
+
+$ curl -s https://trade-matcher-api-64dmk7w5la-uc.a.run.app/health
+{"status":"ok","backend":"finetuned","model_version":"tm-20261109-161156","predictions_tickers":3017,"error":null}
+
+$ curl -s -X POST https://trade-matcher-api-64dmk7w5la-uc.a.run.app/match -H 'content-type: application/json' -d '{"asset_text":"Alphabet Inc. - Class A Common Stock","asset_type_code":"ST"}'
+{"ticker":"GOOGL","asset_type":"ST","unsure":false,"method":"model","model_version":"tm-20261109-161156","confidence":0.78}
+
+$ curl -s -X POST https://trade-matcher-api-64dmk7w5la-uc.a.run.app/match -H 'content-type: application/json' -d '{"asset_text":"Zions Bancorporation N.A. - Common Stock","asset_type_code":"ST"}'
+{"ticker":"ZION","asset_type":"ST","unsure":false,"method":"model","model_version":"tm-20261109-161156","confidence":0.626}
+
+$ curl -s -X POST https://trade-matcher-api-64dmk7w5la-uc.a.run.app/match -H 'content-type: application/json' -d '{"asset_text":"US Treasury Bill 4.2% due 03/2026","asset_type_code":"GS"}'
+{"ticker":null,"asset_type":"GS","unsure":false,"method":"rules","model_version":null}
+
+$ curl -s https://trade-matcher-api-64dmk7w5la-uc.a.run.app/model    (selected fields)
+{
+ "backend": "finetuned",
+ "model_version": "tm-20261109-161156",
+ "quantization": "int8",
+ "wandb_run": "sreyach-harvard-university/capitolgains-trade-matcher/jni13x0a",
+ "f1": 0.8396
+}

@@ -25,7 +25,7 @@ The trade-matcher is a fine-tuned small LLM, plus a retrieval shortlist, that ma
 | Cloud Run API: endpoints, schemas, curl examples | [`docs/ms3/API.md`](docs/ms3/API.md) |
 | Monitoring: logs, metrics, dashboard, alert | [`docs/ms3/MONITORING.md`](docs/ms3/MONITORING.md) |
 | Deploy/redeploy (GitHub Actions, scripts) | [`.github/workflows/ml.yml`](.github/workflows/ml.yml), [`src/deployment`](src/deployment) |
-| Evidence (W&B run, deployed API responding) | [`docs/ms3/evidence/`](docs/ms3/evidence) |
+| Evidence (W&B run, deployed API responding) | [`docs/ms3/evidence/`](docs/ms3/evidence): [W&B run](docs/ms3/evidence/wandb_vertex_run.jpg), [live API curl screenshot](docs/ms3/evidence/live_api_curl_screenshot.jpg) |
 | Changes since MS2 | [`docs/ms3/README.md#changes-since-milestone-2`](docs/ms3/README.md#changes-since-milestone-2) |
 
 ## Milestone 2 deliverables
@@ -95,7 +95,7 @@ Every container appends one line per step to `logs/<container>.log` (gitignored)
 - frontend-app returns `data_version` with every search and answer, and logs it.
 - [`docs/DATA.md`](docs/DATA.md) lists every SEC filing and House report behind the current snapshot, with links. Regenerate it with `cd src/data-collector && uv run make_data_doc.py`.
 
-The House PTR list is "the newest 100 filings of the year", so a pull on a later day gives a new snapshot. That's expected, and the ID makes the change visible. In the cloud the same manifest lives in the `capitolgains-512204-data` bucket, so the deployed app reports the same snapshot ID. DVC with that bucket as its remote is planned for MS3.
+The House PTR list is "the newest 100 filings of the year", so a pull on a later day gives a new snapshot. That's expected, and the ID makes the change visible. In the cloud the same manifest lives in the `capitolgains-512204-data` bucket, so the deployed app reports the same snapshot ID. For MS3 we versioned data with snapshot manifests and a dataset hash stored in that bucket instead of DVC (see [`docs/ms3/README.md`](docs/ms3/README.md)).
 
 ## What's computed and what's the model
 
