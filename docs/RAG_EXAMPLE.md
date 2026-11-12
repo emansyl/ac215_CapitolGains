@@ -65,6 +65,8 @@ Full response: [`evidence/ask_example.json`](evidence/ask_example.json)
 
 **Is it right?** Partly. Rep. Kevin Hern did sell Microsoft stock in the $15,001 - $50,000 range (`[F]`: "Kevin Hern: sell (partial) of MSFT on 2026-08-21"), but the model gave the wrong date: 2026-08-26 belongs to Rep. David J. Taylor's sale on the next line. It's also **incomplete**: `[F]` lists 5 sales and the page's Congress tab shows 21 MSFT trades, and the model named one, without a citation. For "who traded X", the trades table on the page is the right answer; the model is the weak link (TODO.md).
 
+**Fixed in MS3.** Trade questions no longer ask the model to count or match dates. `server.js` computes the stats over every trade the trade-matcher matched to the ticker (all 972 PTRs, not the 100 above): count, buys and sells, date range, total amount range, the largest bracket and who traded in it. Those go into `[F]`, and the model only writes the summary from them. See [`docs/ms3/README.md`](ms3/README.md#changes-since-milestone-2).
+
 ## Example 2: 10-K risk factors
 
 ```bash

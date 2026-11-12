@@ -42,7 +42,7 @@ The trade-matcher is a fine-tuned small LLM, plus a retrieval shortlist, that ma
 | Logs from a full run | [`docs/evidence/logs/`](docs/evidence/logs) |
 | Mock-up + working app | MS1 sketch [`docs/mockup.png`](docs/mockup.png); app [`docs/evidence/app_report_page.png`](docs/evidence/app_report_page.png), [`app_financials.png`](docs/evidence/app_financials.png), [`app_ask_answer.png`](docs/evidence/app_ask_answer.png) |
 | Slides | [`docs/slides/CapitolGains_MS2.pptx`](docs/slides/CapitolGains_MS2.pptx) (speaker notes included) |
-| Tests | `scripts/run_tests.sh` (108 tests across 5 services); CI runs them on every pull request ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) |
+| Tests | `scripts/run_tests.sh` (116 tests across 5 services); CI runs them on every pull request ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) |
 | Cloud deployment | Live at **https://frontend-app-64dmk7w5la-uc.a.run.app** (Cloud Run + Cloud SQL, deployed 2026-10-20 with data snapshot `139f9cc7e3db`). Scripts and architecture: [`src/deployment/`](src/deployment); automatic deploy on merge to `main`: [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) |
 
 ## Pipeline
@@ -139,7 +139,7 @@ Still being decided: how much of the 10-K summary to make deterministic (e.g. pa
 scripts/run_tests.sh
 ```
 
-This runs pytest with coverage for data-collector (9 tests), data-processor (15), trade-matcher (77) and ml-pipeline (5), plus `node --test` for frontend-app (10). Node runs in a throwaway container if it isn't installed. Each service README says what its tests cover. CI (`.github/workflows/ci.yml`) runs the same tests on every pull request, uploads the coverage reports, and boots the frontend image for an HTTP smoke test.
+This runs pytest with coverage for data-collector (9 tests), data-processor (15), trade-matcher (77) and ml-pipeline (5), plus `node --test` for frontend-app (18). Node runs in a throwaway container if it isn't installed. Each service README says what its tests cover. CI (`.github/workflows/ci.yml`) runs the same tests on every pull request, uploads the coverage reports, and boots the frontend image for an HTTP smoke test.
 
 Formatting and linting use [Ruff](https://docs.astral.sh/ruff/) through pre-commit. Install the hooks once after cloning, and they run on every commit:
 
