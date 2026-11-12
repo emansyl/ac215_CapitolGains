@@ -163,11 +163,14 @@ $("ask-form").addEventListener("submit", async (e) => {
     const data = await resp.json();
     results.replaceChildren();
     // Answers and passages come from the model and the database, so they are set with textContent, never innerHTML.
-    if (data.answer) {
-      const div = html(`<div class="answer"><div class="meta"></div><div></div></div>`);
+    if (data.answer || data.trade_summary) {
+      const div = html(`<div class="answer"><div class="meta"></div><p class="trade-summary"></p><div></div></div>`);
       const scope = data.tickers?.length ? `${data.tickers.join(" + ")} sources only` : "all companies";
-      div.children[0].textContent = `Answer (${data.model}, ${scope}, data snapshot ${data.data_version})`;
-      div.children[1].textContent = data.answer;
+      const who = data.trade_summary ? `trade stats computed from the trade-matcher; text by ${data.model}` : data.model;
+      div.children[0].textContent = `Answer (${who}, ${scope}, data snapshot ${data.data_version})`;
+      div.children[1].textContent = data.trade_summary || "";
+      div.children[1].hidden = !data.trade_summary;
+      div.children[2].textContent = data.answer || "";
       results.appendChild(div);
     }
     if (data.error) results.appendChild(Object.assign(document.createElement("p"), { className: "muted", textContent: data.error }));

@@ -89,3 +89,112 @@ test("answerKey changes with the prompt, so new data or a new question never reu
   assert.notStrictEqual(answerKey("Revenue: FY2025 $1.0B."), answerKey("Revenue: FY2025 $1.1B."));
   assert.match(answerKey("x"), /^[0-9a-f]{64}$/);
 });
+
+// --- Trade questions: stats from the trade-matcher (MS3) ---------------------------------------------------------
+const {
+  parseAmount, money, tradeKind, tradeStats, tradeSummary, fetchMatchedTrades, factsWithTrades,
+} = require("../server");
+
+const TRADES = [
+  { member: "Kevin Hern", txn_type: "S (partial)", trade_date: "2026-08-21", amount_range: "$15,001 - $50,000" },
+  { member: "David Taylor", txn_type: "S", trade_date: "2026-08-26", amount_range: "$15,001 - $50,000" },
+  { member: "Kevin Hern", txn_type: "S", trade_date: "2026-08-22", amount_range: "$15,001 - $50,000" },
+  { member: "Kevin Hern", txn_type: "P", trade_date: "2026-01-14", amount_range: "$1,001 - $15,000", unsure: true },
+  { member: "Jane Doe", txn_type: null, trade_date: "2026-03-02", amount_range: null, ocr: true }, // scanned: no type/amount
+];
+
+test("parseAmount reads PTR brackets, open-ended amounts, and skips missing ones", () => {
+  assert.deepStrictEqual(parseAmount("$15,001 - $50,000"), { low: 15001, high: 50000 });
+  assert.deepStrictEqual(parseAmount("Over $50,000,000"), { low: 50000001, high: null });
+  assert.strictEqual(parseAmount(null), null); // OCR rows: not $0
+  assert.strictEqual(parseAmount("see attached"), null);
+});
+
+test("money abbreviates dollar amounts", () => {
+  assert.strictEqual(money(1001), "$1K");
+  assert.strictEqual(money(250021), "$250K");
+  assert.strictEqual(money(1215000), "$1.2M");
+  assert.strictEqual(money(5000000), "$5M");
+});
+
+test("tradeKind reads sell/buy from the question", () => {
+  assert.strictEqual(tradeKind("Who in congress sold Microsoft stock?"), "sell");
+  assert.strictEqual(tradeKind("Which members bought NVDA?"), "buy");
+  assert.strictEqual(tradeKind("Did anyone purchase Apple?"), "buy");
+  assert.strictEqual(tradeKind("Who traded MSFT?"), null);
+  assert.strictEqual(tradeKind("Who bought or sold MSFT?"), null);
+});
+
+test("tradeStats counts types, adds up ranges, and groups the largest bracket by member", () => {
+  const s = tradeStats(TRADES);
+  assert.strictEqual(s.n, 5);
+  assert.deepStrictEqual([s.buy, s.sell, s.exchange, s.unknown], [1, 3, 0, 1]); // "S (partial)" is a sell
+  assert.deepStrictEqual([s.first, s.last], ["2026-01-14", "2026-08-26"]);
+  assert.deepStrictEqual(s.total, { low: 46004, high: 165000 }); // the OCR row has no amount and adds nothing
+  assert.strictEqual(s.withAmount, 4);
+  assert.strictEqual(s.largest.amount, "$15,001 - $50,000");
+  assert.strictEqual(s.largest.n, 3);
+  assert.deepStrictEqual(s.largest.members, [{ name: "Kevin Hern", n: 2 }, { name: "David Taylor", n: 1 }]); // no repeats
+  assert.deepStrictEqual(s.topMembers[0], { name: "Kevin Hern", n: 3 });
+  assert.deepStrictEqual([s.unsure, s.ocr], [1, 1]);
+});
+
+test("tradeStats: an open-ended trade makes the total open-ended and is the largest", () => {
+  const s = tradeStats([...TRADES, { member: "Big Spender", txn_type: "P", trade_date: "2026-05-01", amount_range: "Over $50,000,000" }]);
+  assert.strictEqual(s.total.high, null);
+  assert.deepStrictEqual(s.largest.members, [{ name: "Big Spender", n: 1 }]);
+  assert.match(tradeSummary("MSFT", s), /totaling over \$50M\. The largest was Over \$50,000,000, by Big Spender\./);
+});
+
+test("tradeSummary writes the answer's first lines from the stats", () => {
+  const all = tradeSummary("MSFT", tradeStats(TRADES));
+  assert.match(all, /^House members reported 5 trades of MSFT between Jan 2026 and Aug 2026 \(1 buy, 3 sells, 1 unknown\), totaling \$46K to \$165K\./);
+  assert.match(all, /The largest were 3 trades of \$15,001 - \$50,000, by Kevin Hern \(2\), David Taylor \(1\)\./);
+  assert.match(all, /Most active traders: Kevin Hern \(3\), David Taylor \(1\), Jane Doe \(1\)\./);
+  assert.match(all, /Not counted: 1 trade without an amount\./);
+  assert.strictEqual(tradeSummary("ACME", tradeStats([]), "sell"), "No House sales of ACME found in the trade reports we have.");
+});
+
+test("factsWithTrades: a 'sold' question counts only sales, and notes scanned forms left out", () => {
+  const row = { facts: "Revenue: FY2025 $1.0B.", trades: "Rep. A: sell of MSFT on 2026-09-01." };
+  const { facts, summary } = factsWithTrades("Who in congress sold Microsoft?", row, "MSFT", { trades: TRADES });
+  assert.match(summary, /^House members reported 3 sales of MSFT in Aug 2026, totaling \$45K to \$150K\./);
+  assert.match(summary, /Most active sellers: Kevin Hern \(2\), David Taylor \(1\)\./);
+  assert.match(summary, /Not counted: 1 trade from scanned forms that don't show buy or sell\./);
+  assert.match(facts, /^Revenue: FY2025 \$1\.0B\.\nHouse trades in MSFT \(all matched trade reports\):\nHouse members reported 3 sales/);
+  assert.doesNotMatch(facts, /Rep\. A/); // the old MS2 list is replaced, not appended
+});
+
+test("factsWithTrades: non-trade questions and a down trade-matcher keep the MS2 behavior", () => {
+  const row = { facts: "Revenue: FY2025 $1.0B.", trades: "Rep. A: sell of MSFT on 2026-09-01." };
+  assert.deepStrictEqual(factsWithTrades("How did revenue change?", row, "MSFT", { trades: TRADES }), { facts: "Revenue: FY2025 $1.0B.", summary: null });
+  const down = factsWithTrades("Who sold MSFT?", row, "MSFT", null);
+  assert.match(down.facts, /House trades:\nRep\. A: sell/);
+  assert.strictEqual(down.summary, null);
+  assert.match(factsWithTrades("Who sold MSFT?", null, "MSFT", { trades: TRADES }).facts, /^House trades in MSFT/); // no report row
+});
+
+test("buildPrompt tells the model the trade numbers are already shown", () => {
+  const { facts } = factsWithTrades("Who sold MSFT?", null, "MSFT", { trades: TRADES });
+  assert.match(buildPrompt("Who sold MSFT?", [], facts), /already shown to the user above your answer/);
+  assert.doesNotMatch(buildPrompt("Revenue?", [], "Revenue: FY2025 $1.0B."), /already shown/);
+});
+
+test("fetchMatchedTrades calls the trade-matcher, and returns null when it fails or has no predictions", async () => {
+  const fake = require("http").createServer((req, res) => {
+    const json = (body) => { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify(body)); };
+    if (req.url.startsWith("/trades/MSFT")) json({ ticker: "MSFT", count: 5, predictions_version: "v1", trades: TRADES });
+    else if (req.url.startsWith("/trades/NVDA")) json({ ticker: "NVDA", count: 0, predictions_version: null, trades: [] });
+    else res.writeHead(500).end();
+  }).listen(0);
+  try {
+    const base = `http://localhost:${fake.address().port}`;
+    assert.strictEqual((await fetchMatchedTrades("MSFT", base)).count, 5);
+    assert.strictEqual(await fetchMatchedTrades("NVDA", base), null); // cold start / no predictions -> not "0 trades"
+    assert.strictEqual(await fetchMatchedTrades("AAPL", base), null); // 500 -> fall back
+    assert.strictEqual(await fetchMatchedTrades("MSFT", ""), null); // not configured
+    assert.strictEqual(await fetchMatchedTrades("MSFT", "http://localhost:1"), null); // unreachable
+  } finally {
+    fake.close();
+  }
+});
