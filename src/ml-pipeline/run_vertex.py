@@ -113,7 +113,7 @@ def submit_training(tag: str, config: str, data_dir: str | None, gpu: bool, wait
                     ],
                 },
             }
-        ],  # fmt: skip
+        ],
         labels={"app": "capitolgains", "image_tag": tag},
     )
     job.submit(service_account=RUNTIME_SA)

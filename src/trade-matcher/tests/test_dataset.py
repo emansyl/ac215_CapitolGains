@@ -54,11 +54,15 @@ def test_build_writes_files_and_version(tmp_path):
 
 
 def test_build_with_candidates_reports_recall(tmp_path, rules):
-    rows = [{"asset_text": "Apple Inc. - Common Stock (AAPL)", "asset_type_code": "ST"},
-            {"asset_text": "US Treasury Bill", "asset_type_code": "GS"}]
+    rows = [
+        {"asset_text": "Apple Inc. - Common Stock (AAPL)", "asset_type_code": "ST"},
+        {"asset_text": "US Treasury Bill", "asset_type_code": "GS"},
+    ]
     summary = build(rows, tmp_path, matcher=rules)
     assert summary["candidate_recall_at_5"] == 1.0
-    examples = read_jsonl(tmp_path / "train.jsonl") + read_jsonl(tmp_path / "val.jsonl") + read_jsonl(tmp_path / "test.jsonl")
+    examples = (
+        read_jsonl(tmp_path / "train.jsonl") + read_jsonl(tmp_path / "val.jsonl") + read_jsonl(tmp_path / "test.jsonl")
+    )
     by_label = {e["label"]: e for e in examples}
     assert by_label["AAPL"]["candidates"][0]["ticker"] == "AAPL"
     assert by_label["NONE"]["candidates"] == []

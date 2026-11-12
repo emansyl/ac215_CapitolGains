@@ -1,5 +1,7 @@
 """The pipeline compiles, has the six steps in order, uses the images it was given, and sizes the train step."""
 
+import itertools
+
 import yaml
 
 from pipeline import STEPS, compile_pipeline
@@ -22,7 +24,7 @@ def test_steps_run_in_order(tmp_path):
     tasks = compiled(tmp_path)["root"]["dag"]["tasks"]
     by_name = {t["taskInfo"]["name"]: t for t in tasks.values()}
     key_to_name = {k: t["taskInfo"]["name"] for k, t in tasks.items()}
-    for before, after in zip(STEPS, STEPS[1:]):
+    for before, after in itertools.pairwise(STEPS):
         deps = [key_to_name[d] for d in by_name[after].get("dependentTasks", [])]
         assert before in deps, f"{after} should run after {before}"
 

@@ -57,7 +57,7 @@ def has_text(pdf_bytes):
     """Electronic PTRs have a text layer; scanned ones return (almost) nothing."""
     try:
         text = "".join(page.extract_text() or "" for page in PdfReader(io.BytesIO(pdf_bytes)).pages)
-    except Exception:  # a corrupt PDF counts as scanned; the extractor will skip it
+    except Exception:  # noqa: BLE001 - a corrupt PDF counts as scanned; the extractor will skip it
         return False
     return len(text.replace("\x00", "").strip()) > 200
 

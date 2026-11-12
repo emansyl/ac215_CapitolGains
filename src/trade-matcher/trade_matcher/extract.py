@@ -53,7 +53,7 @@ CAP_GAINS_BOX = re.compile(r"^\s*(?:gfedc|gfedcb)?\s*")  # checkbox glyphs some 
 def pdf_text(path: Path) -> str:
     try:
         return "\n".join(page.extract_text() or "" for page in PdfReader(path).pages)
-    except Exception as exc:  # corrupt PDFs are logged and skipped, never crash the batch
+    except Exception as exc:  # noqa: BLE001 - corrupt PDFs are logged and skipped, never crash the batch
         log.warning(f"could not read {path}: {exc}")
         return ""
 

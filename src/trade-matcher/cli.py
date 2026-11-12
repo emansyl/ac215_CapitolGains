@@ -152,7 +152,7 @@ def cmd_promote(args):
     try:
         pointer = json.loads(storage.read_text(args.pointer))
         current = read_metrics(pointer["model_uri"])
-    except Exception:
+    except Exception:  # noqa: BLE001 - any unreadable pointer means no current model
         log.info(f"no readable production pointer at {args.pointer}")
     ok, reason = should_promote(candidate, current, args.min_f1)
     if ok:
@@ -244,7 +244,7 @@ def main(argv=None):
     s.set_defaults(fn=cmd_predict)
 
     s = sub.add_parser("serve", help="run the FastAPI service")
-    s.add_argument("--port", type=int, default=int(os.environ.get("PORT", 8080)))
+    s.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8080")))
     s.set_defaults(fn=cmd_serve)
 
     args = p.parse_args(argv)
