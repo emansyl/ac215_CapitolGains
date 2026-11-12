@@ -110,11 +110,19 @@ function factsFor(query, row) {
 }
 
 // --- Trade questions: stats from the MS3 trade-matcher ---------------------------------------------------------
-// The 1B model drops trades and mixes up dates when it reads a list of them (docs/RAG_EXAMPLE.md, Example 1). So
-// for a trade question, code computes the stats over every matched trade (count, buys/sells, total, largest) and
-// the model only writes the summary sentence from them, the same way it copies revenue numbers from [F].
+// The 1B model drops trades and mixes up dates when it reads a list of them, and it ignores numbers in [F] for trade
+// questions (docs/RAG_EXAMPLE.md, Example 1). So for a trade question, code computes the stats over every trade the
+// trade-matcher matched to the ticker and writes the summary sentence itself; the model's answer goes under it.
 
 const TXN_KIND = { P: "buy", S: "sell", "S (partial)": "sell", E: "exchange" };
+const SELL_WORDS = /\b(sold|sell|sells|selling|sale|sales)\b/i;
+const BUY_WORDS = /\b(bought|buy|buys|buying|purchas\w*)\b/i;
+
+// "Who sold X?" -> "sell", "Who bought X?" -> "buy", anything else (or both) -> null = all trades.
+function tradeKind(query) {
+  const sell = SELL_WORDS.test(query), buy = BUY_WORDS.test(query);
+  return sell === buy ? null : sell ? "sell" : "buy";
+}
 
 // "$15,001 - $50,000" -> { low: 15001, high: 50000 }; "Over $50,000,000" -> { low: 50000001, high: null }.
 // PTRs report brackets, not exact amounts. Missing (OCR rows: tick boxes not read) or unreadable -> null.
@@ -133,18 +141,29 @@ function money(n) {
   return `$${n}`;
 }
 
+// "2023-03-15" -> "Mar 2023"
+function monthYear(iso) {
+  const [y, m] = String(iso).split("-").map(Number);
+  return m ? `${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][m - 1]} ${y}` : String(iso);
+}
+
+// [{member}] -> [{ name, n }], most trades first, ties by name.
+function byMember(trades) {
+  const counts = {};
+  for (const t of trades) if (t.member) counts[t.member] = (counts[t.member] || 0) + 1;
+  return Object.entries(counts).map(([name, n]) => ({ name, n })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
+}
+
 // Everything the summary needs, computed in plain code from the trade-matcher's rows.
 function tradeStats(trades) {
   const count = { buy: 0, sell: 0, exchange: 0, unknown: 0 };
   let low = 0, high = 0, openEnded = false, withAmount = 0;
-  let largest = null; // { amount, high, trades: [...] }: the biggest bracket, with every trade in it
-  const perMember = {};
+  let largest = null; // { size, amount, trades }: the biggest bracket, with every trade in it
   const dates = [];
 
   for (const t of trades) {
     count[TXN_KIND[t.txn_type] || "unknown"] += 1;
     if (t.trade_date) dates.push(t.trade_date);
-    if (t.member) perMember[t.member] = (perMember[t.member] || 0) + 1;
     const amt = parseAmount(t.amount_range);
     if (!amt) continue;
     withAmount += 1;
@@ -155,7 +174,6 @@ function tradeStats(trades) {
     else if (size === largest.size) largest.trades.push(t);
   }
   dates.sort();
-  const [topMember, topCount] = Object.entries(perMember).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0] || [];
   return {
     n: trades.length,
     ...count,
@@ -163,38 +181,44 @@ function tradeStats(trades) {
     last: dates[dates.length - 1] || null,
     withAmount,
     total: withAmount ? { low, high: openEnded ? null : high } : null,
-    largest: largest && { amount: largest.amount, n: largest.trades.length, trades: largest.trades.slice(0, 3) },
-    topMember: topMember && topCount > 1 ? { name: topMember, n: topCount } : null,
+    largest: largest && { amount: largest.amount, n: largest.trades.length, members: byMember(largest.trades) },
+    topMembers: byMember(trades),
     unsure: trades.filter((t) => t.unsure).length,
     ocr: trades.filter((t) => t.ocr).length,
   };
 }
 
-// "1 trade", "2 trades"
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const NOUN = { sell: "sale", buy: "purchase" };
+const ROLE = { sell: "sellers", buy: "buyers" };
+const totalText = (t) => (t.high === null ? `over ${money(t.low)}` : `${money(t.low)} to ${money(t.high)}`);
+const members = (list, max = 3) =>
+  list.slice(0, max).map((m) => `${m.name} (${m.n})`).join(", ") + (list.length > max ? `, and ${list.length - max} more` : "");
 
-// The stats as plain sentences for [F]. Every number the model may use is written out here.
-function tradeFacts(ticker, s, totalCount = s.n) {
-  if (!s.n) return `House trades in ${ticker}: none found in the PTRs we have.`;
-  const parts = [plural(s.buy, "buy"), plural(s.sell, "sell")];
-  if (s.exchange) parts.push(plural(s.exchange, "exchange"));
-  if (s.unknown) parts.push(`${s.unknown} of unknown type`);
+// The answer's first lines, written by code from the stats. kind: "sell" | "buy" | null (all trades).
+// unknown: trades with no buy/sell on the form (scanned PTRs), left out when kind is set.
+function tradeSummary(ticker, s, kind = null, unknown = 0) {
+  const noun = NOUN[kind] || "trade";
+  if (!s.n) return `No House ${noun}s of ${ticker} found in the trade reports we have.`;
+  const split = kind ? "" : ` (${[plural(s.buy, "buy"), plural(s.sell, "sell"), ...(s.unknown ? [`${s.unknown} unknown`] : [])].join(", ")})`;
+  const [from, to] = [monthYear(s.first), monthYear(s.last)];
+  const range = s.first === s.last ? `on ${s.first}` : from === to ? `in ${from}` : `between ${from} and ${to}`;
   const lines = [
-    `House trades in ${ticker} (every matched trade${totalCount > s.n ? `, newest ${s.n} of ${totalCount}` : ""}):`,
-    `- ${plural(s.n, "trade")} between ${s.first} and ${s.last}: ${parts.join(", ")}.`,
+    `House members reported ${plural(s.n, noun)} of ${ticker} ${range}${split}` +
+      `${s.total ? `, totaling ${totalText(s.total)}` : ""}.`,
   ];
-  if (s.total) {
-    const total = s.total.high === null ? `over ${money(s.total.low)}` : `${money(s.total.low)} to ${money(s.total.high)}`;
-    lines.push(`- Total amount: ${total} (PTRs report ranges, not exact amounts${s.withAmount < s.n ? `; ${plural(s.n - s.withAmount, "trade")} without an amount` : ""}).`);
-  }
   if (s.largest) {
-    const who = s.largest.trades.map((t) => `${t.member} (${TXN_KIND[t.txn_type] || "trade"}, ${t.trade_date})`).join("; ");
-    const more = s.largest.n > s.largest.trades.length ? ` and ${s.largest.n - s.largest.trades.length} more` : "";
-    lines.push(`- Largest: ${s.largest.amount}, ${s.largest.n === 1 ? "by" : `${plural(s.largest.n, "trade")}, by`} ${who}${more}.`);
+    lines.push(s.largest.n === 1
+      ? `The largest was ${s.largest.amount}, by ${s.largest.members[0].name}.`
+      : `The largest were ${plural(s.largest.n, noun)} of ${s.largest.amount}, by ${members(s.largest.members)}.`);
   }
-  if (s.topMember) lines.push(`- Most active: ${s.topMember.name}, ${plural(s.topMember.n, "trade")}.`);
-  if (s.unsure) lines.push(`- Uncertain matches (company named without a ticker): ${s.unsure}.`);
-  return lines.join("\n");
+  if (s.topMembers.length) lines.push(`Most active ${ROLE[kind] || "traders"}: ${members(s.topMembers)}.`);
+  const notes = [];
+  if (s.total && s.withAmount < s.n) notes.push(`${plural(s.n - s.withAmount, noun)} without an amount`);
+  if (unknown) notes.push(`${plural(unknown, "trade")} from scanned forms that don't show buy or sell`);
+  if (notes.length) lines.push(`Amounts are reported as ranges. Not counted: ${notes.join("; ")}.`);
+  else if (s.total) lines.push("Amounts are reported as ranges.");
+  return lines.join(" ");
 }
 
 // Matched trades for one ticker from the trade-matcher API, or null if it isn't configured or doesn't answer
@@ -207,8 +231,8 @@ async function fetchMatchedTrades(ticker, baseUrl = TRADE_API_URL) {
     });
     if (!resp.ok) throw new Error(`trade-matcher ${resp.status}`);
     const body = await resp.json();
-    // No predictions loaded (e.g. local compose without TRADE_PREDICTIONS_URI): every ticker would read as
-    // "0 trades", which is wrong, so treat it as unavailable.
+    // No predictions loaded (local compose without TRADE_PREDICTIONS_URI, or a cold start still loading): every
+    // ticker would read as "0 trades", which is wrong, so treat it as unavailable.
     if (!body.predictions_version) throw new Error("trade-matcher has no predictions loaded");
     return body;
   } catch (err) {
@@ -217,22 +241,28 @@ async function fetchMatchedTrades(ticker, baseUrl = TRADE_API_URL) {
   }
 }
 
-// Facts for one company. Trade questions get the trade-matcher stats when the API answers, else the MS2 list.
+// One company: { facts, summary }. Trade questions get the trade-matcher stats (summary written by code, and the
+// same sentence in [F] so the model doesn't contradict it); otherwise, or if the API is down, the MS2 facts.
 function factsWithTrades(query, row, ticker, matched) {
-  if (!TRADE_WORDS.test(query) || !matched) return factsFor(query, row);
-  const stats = tradeFacts(ticker, tradeStats(matched.trades || []), matched.count);
-  return row ? `${row.facts}\n${stats}` : stats;
+  if (!TRADE_WORDS.test(query) || !matched) return { facts: factsFor(query, row), summary: null };
+  const kind = tradeKind(query);
+  const all = matched.trades || [];
+  const picked = kind ? all.filter((t) => TXN_KIND[t.txn_type] === kind) : all;
+  const unknown = kind ? all.filter((t) => !TXN_KIND[t.txn_type]).length : 0;
+  const summary = tradeSummary(ticker, tradeStats(picked), kind, unknown);
+  const block = `House trades in ${ticker} (all matched trade reports):\n${summary}`;
+  return { facts: row ? `${row.facts}\n${block}` : block, summary };
 }
 
 // One facts block per company in the question, so "compare Apple and Microsoft revenue" gets both sets of numbers.
 async function factsForTickers(query, tickers) {
   const wantsTrades = TRADE_WORDS.test(query);
-  const blocks = await Promise.all(tickers.map(async (t) => {
+  const parts = await Promise.all(tickers.map(async (t) => {
     const [row, matched] = await Promise.all([report(t), wantsTrades ? fetchMatchedTrades(t) : null]);
     return factsWithTrades(query, row, t, matched);
   }));
-  const kept = blocks.filter(Boolean);
-  return kept.length ? kept.join("\n\n") : null;
+  const join = (key) => parts.map((p) => p[key]).filter(Boolean).join(key === "facts" ? "\n\n" : "\n") || null;
+  return { facts: join("facts"), summary: join("summary") };
 }
 
 // The prompt numbers each chunk so the answer can cite it as [1]..[5], the same numbers the page shows.
@@ -247,7 +277,7 @@ function buildPrompt(query, chunks, facts) {
     "Write 2-3 sentences. After each sentence, cite where it came from, like [F] or [2].",
     ...(facts ? ["Use numbers only as written in [F]; do not calculate new ones."] : []),
     ...(facts && /House trades in /.test(facts)
-      ? ["For a question about trades, say how many trades there were and between which dates, the total amount, and the largest trade."]
+      ? ["The trade numbers are already shown to the user above your answer. Don't repeat them; add what the passages say."]
       : []),
     'If they do not answer the question, say "The sources don\'t answer this."',
     "",
@@ -353,10 +383,10 @@ app.post("/api/ask", async (req, res) => {
   if (!query) return res.status(400).json({ error: "Type a question first." });
 
   const tickers = detectTickers(query, req.body.ticker);
-  let rows, facts;
+  let rows, facts, tradeSum;
   try {
     rows = await retrieve(query, tickers);
-    facts = await factsForTickers(query, tickers);
+    ({ facts, summary: tradeSum } = await factsForTickers(query, tickers));
   } catch (err) {
     log(`ask "${query}" search failed: ${err.message}`);
     return res.status(500).json({ error: "Search failed, see logs/frontend-app.log." });
@@ -369,10 +399,16 @@ app.post("/api/ask", async (req, res) => {
     const { answer, cached } = await cachedGenerate(buildPrompt(query, rows, facts));
     log(`ask "${query}" [tickers ${tickers.join(",") || "all"}, data ${dataVersion}] -> ${summarize(rows)} -> ` +
         `${cached ? "stored answer" : "new answer"} in ${Date.now() - started} ms: ${answer}`);
-    res.json({ query, tickers, data_version: dataVersion, model: LLM_MODEL, answer, cached, facts: facts || null, results: rows });
+    res.json({
+      query, tickers, data_version: dataVersion, model: LLM_MODEL, trade_summary: tradeSum, answer, cached,
+      facts: facts || null, results: rows,
+    });
   } catch (err) {
     log(`ask "${query}" llm failed: ${err.message}`);
-    res.json({ query, tickers, data_version: dataVersion, answer: null, facts: facts || null, error: "The answer model is unavailable; showing passages only.", results: rows });
+    res.json({
+      query, tickers, data_version: dataVersion, trade_summary: tradeSum, answer: null, facts: facts || null,
+      error: "The answer model is unavailable; showing passages only.", results: rows,
+    });
   }
 });
 
@@ -383,5 +419,5 @@ if (require.main === module) {
 
 module.exports = {
   app, cleanQuery, buildPrompt, detectTickers, factsFor, mergeResults, answerKey, MAX_QUERY_CHARS,
-  parseAmount, money, tradeStats, tradeFacts, fetchMatchedTrades, factsWithTrades,
+  parseAmount, money, tradeKind, tradeStats, tradeSummary, fetchMatchedTrades, factsWithTrades, factsForTickers,
 };
