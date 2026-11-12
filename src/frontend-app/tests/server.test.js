@@ -165,7 +165,10 @@ test("fetchMatchedTrades calls the trade-matcher, and returns null when it fails
   const fake = require("http").createServer((req, res) => {
     if (req.url.startsWith("/trades/MSFT")) {
       res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ ticker: "MSFT", count: 4, trades: TRADES }));
+      res.end(JSON.stringify({ ticker: "MSFT", count: 4, predictions_version: "v1", trades: TRADES }));
+    } else if (req.url.startsWith("/trades/NVDA")) { // trade-matcher up, but no predictions loaded
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ ticker: "NVDA", count: 0, predictions_version: null, trades: [] }));
     } else {
       res.writeHead(500).end();
     }
@@ -175,6 +178,7 @@ test("fetchMatchedTrades calls the trade-matcher, and returns null when it fails
     const body = await fetchMatchedTrades("MSFT", base);
     assert.strictEqual(body.count, 4);
     assert.strictEqual(await fetchMatchedTrades("AAPL", base), null); // 500 -> fall back
+    assert.strictEqual(await fetchMatchedTrades("NVDA", base), null); // no predictions -> fall back, not "0 trades"
     assert.strictEqual(await fetchMatchedTrades("MSFT", ""), null); // not configured
     assert.strictEqual(await fetchMatchedTrades("MSFT", "http://localhost:1"), null); // unreachable
   } finally {

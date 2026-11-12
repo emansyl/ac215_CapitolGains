@@ -206,7 +206,11 @@ async function fetchMatchedTrades(ticker, baseUrl = TRADE_API_URL) {
       headers: await authHeaders(baseUrl), signal: AbortSignal.timeout(20000),
     });
     if (!resp.ok) throw new Error(`trade-matcher ${resp.status}`);
-    return await resp.json();
+    const body = await resp.json();
+    // No predictions loaded (e.g. local compose without TRADE_PREDICTIONS_URI): every ticker would read as
+    // "0 trades", which is wrong, so treat it as unavailable.
+    if (!body.predictions_version) throw new Error("trade-matcher has no predictions loaded");
+    return body;
   } catch (err) {
     log(`ask trades ${ticker} failed, using MS2 trades: ${err.message}`);
     return null;
