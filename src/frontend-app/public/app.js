@@ -21,7 +21,7 @@ function scale(values, height, pad = 4) {
 function sparkline(values, width = 90, height = 30) {
   const ys = scale(values, height);
   const points = ys.map((y, i) => `${(i / (ys.length - 1)) * width},${y}`).join(" ");
-  return `<svg viewBox="0 0 ${width} ${height}" style="width:${width}px"><polyline points="${points}" fill="none" stroke="currentColor" stroke-width="2"/></svg>`;
+  return `<svg viewBox="0 0 ${width} ${height}" style="width:${width}px"><polyline points="${points}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 }
 
 function trendChart({ years, revenue, margin }, width = 320, height = 180) {
@@ -29,13 +29,13 @@ function trendChart({ years, revenue, margin }, width = 320, height = 180) {
   const max = Math.max(...revenue), slot = width / years.length, bottom = height - 20;
   const bars = revenue.map((v, i) => {
     const h = (v / max) * (bottom - 10);
-    return `<rect x="${i * slot + slot * 0.2}" y="${bottom - h}" width="${slot * 0.6}" height="${h}" fill="#e5e7eb" stroke="#9ca3af"/>
-            <text x="${i * slot + slot / 2}" y="${height - 4}" font-size="11" text-anchor="middle" fill="#6b7280">${years[i]}</text>`;
+    return `<rect x="${i * slot + slot * 0.2}" y="${bottom - h}" width="${slot * 0.6}" height="${h}" rx="3" fill="${i === revenue.length - 1 ? "#3b46f1" : "#dfe2ff"}"/>
+            <text x="${i * slot + slot / 2}" y="${height - 4}" font-size="11" text-anchor="middle" fill="#6b7084">${years[i]}</text>`;
   });
   const ys = scale(margin, bottom - 10, 10);
   const pts = ys.map((y, i) => [i * slot + slot / 2, y]);
-  const line = `<polyline points="${pts.map((p) => p.join(",")).join(" ")}" fill="none" stroke="#1f2328" stroke-width="2"/>`;
-  const dots = pts.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3.5" fill="#1f2328"/>`).join("");
+  const line = `<polyline points="${pts.map((p) => p.join(",")).join(" ")}" fill="none" stroke="#7b5cff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
+  const dots = pts.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3.5" fill="#fff" stroke="#7b5cff" stroke-width="2"/>`).join("");
   return `<svg viewBox="0 0 ${width} ${height}">${bars.join("")}${line}${dots}</svg>
           <p class="muted">Bars: revenue. Line: net margin. Source: SEC XBRL.</p>`;
 }
@@ -77,6 +77,8 @@ function renderReport(r) {
   const rows = (trades) => trades.map((t) => {
     const tr = document.createElement("tr");
     [t.trade_date, t.member, t.type, t.amount, t.days_to_disclose].forEach((v) => tr.appendChild(text("td", v)));
+    const kind = /^(P\b|Buy|Purchase)/i.test(t.type) ? "buy" : /^(S\b|Sell|Sale)/i.test(t.type) ? "sell" : "";
+    tr.children[2].replaceChildren(text("span", t.type, `pill ${kind}`.trim()));
     const late = tr.children[4];
     if (t.days_to_disclose > 45) late.classList.add("late"); // the STOCK Act allows 45 days
     tr.appendChild(document.createElement("td")).appendChild(link("PTR", t.source_url));
@@ -85,6 +87,7 @@ function renderReport(r) {
   $("trades").replaceChildren(...rows(r.trades.slice(0, 8)));
   $("trades-note").textContent = r.trades.length ? `${r.trades.length} trades in the pulled House reports${r.trades.length > 8 ? ", newest 8 shown (all on the Congress tab)" : ""}. Over 45 days to disclose is marked.` : "No House trades for this ticker in the pulled reports.";
   $("all-trades").replaceChildren(...rows(r.trades));
+  loadMatchedTrades(r.ticker, rows);
 
   // Financials tab: every year and metric behind the cards.
   const keys = ["revenue", "net_income", "net_margin", "operating_cash_flow", "eps_diluted"];
@@ -190,3 +193,32 @@ $("ask-form").addEventListener("submit", async (e) => {
 });
 
 loadReport(DEFAULT_TICKER);
+
+// MS3: if the trade-matcher API is up, the Congress tab lists every trade its model matched to this ticker,
+// across all House PTRs since 2025. Unsure matches stay in the list but are marked, never shown as fact.
+const TXN = { P: "Buy", S: "Sell", "S (partial)": "Sell (partial)", E: "Exchange" };
+async function loadMatchedTrades(ticker, rows) {
+  try {
+    const resp = await fetch(`/api/trades/${ticker}`);
+    if (!resp.ok) return;
+    const body = await resp.json();
+    if (!body.count) return;
+    const trades = body.trades.map((t) => ({ trade_date: t.trade_date, member: t.member, type: TXN[t.txn_type] || t.txn_type,
+      amount: t.amount_range, days_to_disclose: t.days_to_disclose, source_url: t.filing_url, unsure: t.unsure, method: t.method,
+      ocr: t.ocr }));
+    const trs = rows(trades);
+    trs.forEach((tr, i) => {
+      if (trades[i].unsure) { tr.classList.add("unsure"); tr.title = "Matched by name, not by a printed ticker: check the PTR"; tr.children[1].textContent += " (?)"; }
+      if (trades[i].ocr) { // scanned paper PTR: type and amount are tick boxes OCR doesn't read
+        tr.children[2].replaceChildren(text("span", "scanned", "pill"));
+        tr.children[3].textContent = "see PTR";
+        tr.title = (tr.title ? tr.title + ". " : "") + "Read by OCR from a scanned paper PTR";
+      }
+    });
+    $("all-trades").replaceChildren(...trs);
+    const unsure = trades.filter((t) => t.unsure).length, scanned = trades.filter((t) => t.ocr).length;
+    $("congress-note").textContent = `${body.count} trades matched by the trade-matcher model across all House reports since 2025` +
+      (unsure ? `, ${unsure} marked (?) are uncertain matches` : "") +
+      (scanned ? `; ${scanned} were read by OCR from scanned paper PTRs (type and amount: see the PTR).` : ".");
+  } catch { /* keep the MS2 table */ }
+}

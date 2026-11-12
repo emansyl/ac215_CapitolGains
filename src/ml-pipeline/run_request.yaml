@@ -1,0 +1,10 @@
+# Edit and push this file to launch work on Vertex AI from GitHub Actions (.github/workflows/ml.yml).
+# Every change to `request_id` starts one run. `what` is one of:
+#   pipeline  full Vertex AI pipeline: pull PTRs -> extract -> dataset -> train -> promote -> batch-predict
+#   train     a standalone Vertex AI custom training job on the latest pipeline dataset
+#   none      only build + deploy the API
+request_id: 3
+what: pipeline
+epochs: 2
+years: "2025,2026"
+gpu: false        # train only: one NVIDIA L4 instead of 8 vCPUs (needs GPU quota)

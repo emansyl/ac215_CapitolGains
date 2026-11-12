@@ -14,6 +14,20 @@ Open http://localhost:3000 and ask something like "Who in Congress sold Microsof
 
 Needs [Docker Desktop](https://www.docker.com/products/docker-desktop/) with about 8 GB of memory. The first run takes about 5-15 minutes, mostly image builds. A clean run from a fresh clone took about 3 minutes on an 18-core Mac, including the data download. Later runs skip finished steps and start in seconds.
 
+## Milestone 3 deliverables
+
+The trade-matcher is a fine-tuned small LLM, plus a retrieval shortlist, that maps every House trade row to a ticker and flags uncertain matches. MS3 adds W&B tracking, Vertex AI training, a Vertex AI pipeline, a Cloud Run API, and monitoring. The full write-up, with reproduce/deploy/pipeline instructions and results, is in **[`docs/ms3/README.md`](docs/ms3/README.md)**.
+
+| Deliverable | Where |
+| --- | --- |
+| Model + training (W&B, Vertex AI custom job) | [`src/trade-matcher`](src/trade-matcher) ([results](src/trade-matcher/README.md#results)), [`src/ml-pipeline/run_vertex.py`](src/ml-pipeline/run_vertex.py) |
+| Vertex AI pipeline (6 steps, PDFs to batch predictions) | [`src/ml-pipeline/pipeline.py`](src/ml-pipeline/pipeline.py) |
+| Cloud Run API: endpoints, schemas, curl examples | [`docs/ms3/API.md`](docs/ms3/API.md) |
+| Monitoring: logs, metrics, dashboard, alert | [`docs/ms3/MONITORING.md`](docs/ms3/MONITORING.md) |
+| Deploy/redeploy (GitHub Actions, scripts) | [`.github/workflows/ml.yml`](.github/workflows/ml.yml), [`src/deployment`](src/deployment) |
+| Evidence (W&B run, deployed API responding) | [`docs/ms3/evidence/`](docs/ms3/evidence): [W&B run](docs/ms3/evidence/wandb_vertex_run.jpg), [live API curl screenshot](docs/ms3/evidence/live_api_curl_screenshot.jpg) |
+| Changes since MS2 | [`docs/ms3/README.md#changes-since-milestone-2`](docs/ms3/README.md#changes-since-milestone-2) |
+
 ## Milestone 2 deliverables
 
 | Deliverable | Where |
@@ -28,7 +42,7 @@ Needs [Docker Desktop](https://www.docker.com/products/docker-desktop/) with abo
 | Logs from a full run | [`docs/evidence/logs/`](docs/evidence/logs) |
 | Mock-up + working app | MS1 sketch [`docs/mockup.png`](docs/mockup.png); app [`docs/evidence/app_report_page.png`](docs/evidence/app_report_page.png), [`app_financials.png`](docs/evidence/app_financials.png), [`app_ask_answer.png`](docs/evidence/app_ask_answer.png) |
 | Slides | [`docs/slides/CapitolGains_MS2.pptx`](docs/slides/CapitolGains_MS2.pptx) (speaker notes included) |
-| Tests | `scripts/run_tests.sh` (31 tests across 3 services); CI runs them on every pull request ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) |
+| Tests | `scripts/run_tests.sh` (108 tests across 5 services); CI runs them on every pull request ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) |
 | Cloud deployment | Live at **https://frontend-app-64dmk7w5la-uc.a.run.app** (Cloud Run + Cloud SQL, deployed 2026-10-20 with data snapshot `139f9cc7e3db`). Scripts and architecture: [`src/deployment/`](src/deployment); automatic deploy on merge to `main`: [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) |
 
 ## Pipeline
@@ -81,7 +95,7 @@ Every container appends one line per step to `logs/<container>.log` (gitignored)
 - frontend-app returns `data_version` with every search and answer, and logs it.
 - [`docs/DATA.md`](docs/DATA.md) lists every SEC filing and House report behind the current snapshot, with links. Regenerate it with `cd src/data-collector && uv run make_data_doc.py`.
 
-The House PTR list is "the newest 100 filings of the year", so a pull on a later day gives a new snapshot. That's expected, and the ID makes the change visible. In the cloud the same manifest lives in the `capitolgains-512204-data` bucket, so the deployed app reports the same snapshot ID. DVC with that bucket as its remote is planned for MS3.
+The House PTR list is "the newest 100 filings of the year", so a pull on a later day gives a new snapshot. That's expected, and the ID makes the change visible. In the cloud the same manifest lives in the `capitolgains-512204-data` bucket, so the deployed app reports the same snapshot ID. For MS3 we versioned data with snapshot manifests and a dataset hash stored in that bucket instead of DVC (see [`docs/ms3/README.md`](docs/ms3/README.md)).
 
 ## What's computed and what's the model
 
@@ -125,7 +139,7 @@ Still being decided: how much of the 10-K summary to make deterministic (e.g. pa
 scripts/run_tests.sh
 ```
 
-This runs pytest with coverage for data-collector (6 tests) and data-processor (15), plus `node --test` for frontend-app (10). Node runs in a throwaway container if it isn't installed. Each service README says what its tests cover. CI (`.github/workflows/ci.yml`) runs the same tests on every pull request, uploads the coverage reports, and boots the frontend image for an HTTP smoke test.
+This runs pytest with coverage for data-collector (9 tests), data-processor (15), trade-matcher (77) and ml-pipeline (5), plus `node --test` for frontend-app (10). Node runs in a throwaway container if it isn't installed. Each service README says what its tests cover. CI (`.github/workflows/ci.yml`) runs the same tests on every pull request, uploads the coverage reports, and boots the frontend image for an HTTP smoke test.
 
 Formatting and linting use [Ruff](https://docs.astral.sh/ruff/) through pre-commit. Install the hooks once after cloning, and they run on every commit:
 
@@ -151,9 +165,11 @@ src/data-collector/   pull_data.py (download + manifest), make_data_doc.py (docs
 src/data-processor/   preprocess.py (extract, 10-K items, chunk, embed, load pgvector), report_data.py (numbers, flags, trades)
 src/model-deploy/     embedding API (FastAPI + fastembed)
 src/llm/              Gemma 3 1B on Ollama (answers now; fine-tuning target in MS3)
-src/frontend-app/     Express server (report, search, ask APIs) + static report page
+src/frontend-app/     Express server (report, search, ask, matched-trades APIs) + static report page
+src/trade-matcher/    MS3: trade row -> ticker model (extract, dataset, baseline, train, eval, predict) + FastAPI service
+src/ml-pipeline/      MS3: Vertex AI pipeline (KFP) + Vertex AI training job submitter
 src/deployment/       Cloud Run + Cloud SQL deploy scripts, CI/CD setup, hosting notes
-docs/                 DATA.md, RAG_EXAMPLE.md, mockup.png, evidence/
+docs/                 DATA.md, RAG_EXAMPLE.md, mockup.png, evidence/, ms3/ (MS3 write-up, API, monitoring)
 scripts/              run_tests.sh, setup_data.sh
 data/                 pulled data (gitignored, see data/README.md)
 TODO.md               next steps

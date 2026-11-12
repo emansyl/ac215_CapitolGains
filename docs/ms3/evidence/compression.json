@@ -1,0 +1,57 @@
+{
+  "what": "rag-v1 merged model, 330-row test split, CPU (Apple M-series, torch 2.15, torchao 0.18), same confidence threshold 0.6",
+  "fp32 (before)": {
+    "size_mb": 1976.2,
+    "seconds_330_rows": 21.4,
+    "f1": 0.8404,
+    "wrong_ticker_rate": 0.1,
+    "sure_coverage": 0.9091,
+    "sure_accuracy": 0.9767,
+    "pick_accuracy_listed": 0.9781
+  },
+  "int8 weight-only, transformer blocks (shipped)": {
+    "size_mb": 904.4,
+    "seconds_330_rows": 24.1,
+    "f1": 0.8424,
+    "wrong_ticker_rate": 0.097,
+    "sure_coverage": 0.9152,
+    "sure_accuracy": 0.9735,
+    "pick_accuracy_listed": 0.9781
+  },
+  "bf16 (rejected: 6.5x slower on CPU)": {
+    "size_mb": 988.2,
+    "seconds_330_rows": 138.4,
+    "f1": 0.8357,
+    "wrong_ticker_rate": 0.103,
+    "sure_coverage": 0.9091,
+    "sure_accuracy": 0.9733,
+    "pick_accuracy_listed": 0.9727
+  },
+  "int8 dynamic, all Linear (rejected)": {
+    "size_mb": 1040.8,
+    "seconds_330_rows": 38.3,
+    "f1": 0.2493,
+    "wrong_ticker_rate": 0.2879,
+    "sure_coverage": 0.1818,
+    "sure_accuracy": 0.8,
+    "pick_accuracy_listed": 0.2404
+  },
+  "int8 dynamic, blocks only (rejected)": {
+    "size_mb": 904.0,
+    "seconds_330_rows": 38.7,
+    "f1": 0.2528,
+    "wrong_ticker_rate": 0.2939,
+    "sure_coverage": 0.1848,
+    "sure_accuracy": 0.8033,
+    "pick_accuracy_listed": 0.2459
+  },
+  "int8 dynamic, blocks, per-channel (rejected)": {
+    "size_mb": 909.0,
+    "seconds_330_rows": 39.8,
+    "f1": 0.1827,
+    "wrong_ticker_rate": 0.4364,
+    "sure_coverage": 0.1455,
+    "sure_accuracy": 0.7708,
+    "pick_accuracy_listed": 0.1967
+  }
+}

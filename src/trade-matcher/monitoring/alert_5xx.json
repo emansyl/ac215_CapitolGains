@@ -1,0 +1,16 @@
+{
+  "displayName": "trade-matcher 5xx",
+  "documentation": {"content": "The trade-matcher API returned 5xx errors for 5 minutes. See docs/MONITORING.md for the log query.", "mimeType": "text/markdown"},
+  "combiner": "OR",
+  "conditions": [{
+    "displayName": "5xx rate > 0.1/s for 5 min",
+    "conditionThreshold": {
+      "filter": "metric.type=\"logging.googleapis.com/user/trade_matcher_errors\" resource.type=\"cloud_run_revision\"",
+      "aggregations": [{"alignmentPeriod": "60s", "perSeriesAligner": "ALIGN_RATE", "crossSeriesReducer": "REDUCE_SUM"}],
+      "comparison": "COMPARISON_GT",
+      "thresholdValue": 0.1,
+      "duration": "300s"
+    }
+  }],
+  "notificationChannels": ["CHANNEL"]
+}

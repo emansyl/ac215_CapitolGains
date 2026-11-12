@@ -1,0 +1,141 @@
+# MS3 ML workflow: test -> build images -> deploy the trade-matcher API -> (optionally) run Vertex AI.
+# Runs on pushes to milestone3 that touch the ML code, and by hand. Vertex work starts only when
+# src/ml-pipeline/run_request.yaml changes (or on a manual run), so ordinary code pushes don't retrain.
+# Auth: same keyless Workload Identity Federation as deploy.yml (no service account key anywhere).
+name: ML (trade-matcher)
+
+on:
+  push:
+    branches: [milestone3]
+    paths:
+      - "src/trade-matcher/**"
+      - "src/ml-pipeline/**"
+      - "src/data-collector/**"
+      - "src/deployment/3_deploy.sh"
+      - ".github/workflows/ml.yml"
+  workflow_dispatch:
+    inputs:
+      what:
+        description: "Vertex AI work after deploying"
+        type: choice
+        options: [none, pipeline, train]
+        default: none
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: ml-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: pytest (${{ matrix.service }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [trade-matcher, ml-pipeline, data-collector]
+    defaults:
+      run:
+        working-directory: src/${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: src/${{ matrix.service }}/uv.lock
+      - run: uv sync --frozen --all-extras
+      - run: uv run pytest -q --cov=. --cov-report=term-missing
+
+  deploy:
+    name: Build images and deploy the API
+    needs: test
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      api: ${{ steps.deploy.outputs.api }}
+    env:
+      PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      REGION: ${{ vars.GCP_REGION }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_DEPLOY_SERVICE_ACCOUNT }}
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+      - id: tag
+        run: echo "tag=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+      - name: Build trade-matcher and data-collector images
+        run: SERVICES_OVERRIDE="trade-matcher data-collector" TAG="${{ steps.tag.outputs.tag }}" ./2_build_images.sh
+        working-directory: src/deployment
+      - name: Deploy the trade-matcher API (only that service; main's deploy owns the rest)
+        id: deploy
+        working-directory: src/deployment
+        run: |
+          source config.sh
+          TAG="${{ steps.tag.outputs.tag }}"
+          MODEL_BUCKET="${PROJECT_ID}-models"
+          gcloud run deploy trade-matcher-api --region "$REGION" --service-account "$RUNTIME_SA" \
+            --image "$IMAGE_PREFIX/trade-matcher:$TAG" --allow-unauthenticated --cpu 2 --memory 4Gi \
+            --min-instances 0 --max-instances 2 --concurrency 8 --cpu-boost --no-cpu-throttling --timeout 60 \
+            --set-env-vars MODEL_URI="gs://$MODEL_BUCKET/trade-matcher/production.json",PREDICTIONS_URI="gs://$MODEL_BUCKET/trade-matcher/predictions/latest.txt",MATCHER_BACKEND=finetuned,IMAGE_TAG="$TAG" \
+            --set-secrets SEC_USER_AGENT="$SEC_SECRET:latest"
+          echo "api=$(gcloud run services describe trade-matcher-api --region "$REGION" --format 'value(status.url)')" >> "$GITHUB_OUTPUT"
+      - name: Smoke test the deployed API
+        run: ./src/trade-matcher/smoke_test.sh "${{ steps.deploy.outputs.api }}" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  vertex:
+    name: Run on Vertex AI
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      REGION: ${{ vars.GCP_REGION }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      - name: Decide what to run
+        id: what
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            what="${{ inputs.what }}"
+          elif git diff --name-only HEAD~1 HEAD | grep -qx src/ml-pipeline/run_request.yaml; then
+            what=$(python3 -c "import yaml; print(yaml.safe_load(open('src/ml-pipeline/run_request.yaml'))['what'])")
+          else
+            what=none
+          fi
+          echo "what=$what" >> "$GITHUB_OUTPUT"; echo "Vertex AI: $what" >> "$GITHUB_STEP_SUMMARY"
+      - if: steps.what.outputs.what != 'none'
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_DEPLOY_SERVICE_ACCOUNT }}
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+      - if: steps.what.outputs.what != 'none'
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+      - if: steps.what.outputs.what != 'none'
+        uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+      - name: Submit and wait
+        if: steps.what.outputs.what != 'none'
+        working-directory: src/ml-pipeline
+        run: |
+          read -r epochs years gpu < <(uv run python -c "import yaml; r=yaml.safe_load(open('run_request.yaml')); print(r.get('epochs',2), r.get('years','2025,2026'), str(r.get('gpu',False)).lower())")
+          if [ "${{ steps.what.outputs.what }}" = "pipeline" ]; then
+            uv run python run_vertex.py pipeline --tag "${{ needs.deploy.outputs.tag }}" --epochs "$epochs" --years "$years" --wait | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            uv run python run_vertex.py train --tag "${{ needs.deploy.outputs.tag }}" $([ "$gpu" = true ] && echo --gpu) --wait | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Roll the API so it loads the new production model and predictions
+        if: steps.what.outputs.what == 'pipeline'
+        run: |
+          gcloud run services update trade-matcher-api --region "$REGION" --update-env-vars RELOADED_AT="$(date -u +%Y%m%dT%H%M%SZ)"
+          sleep 60
+          ./src/trade-matcher/smoke_test.sh "${{ needs.deploy.outputs.api }}" | tee -a "$GITHUB_STEP_SUMMARY"

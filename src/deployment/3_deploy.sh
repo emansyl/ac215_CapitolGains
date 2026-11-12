@@ -25,9 +25,19 @@ gcloud run jobs deploy data-processor "${COMMON[@]}" --image "$IMAGE_PREFIX/data
   "${DATA_MOUNT[@]}" --set-secrets DATABASE_URL="$DB_SECRET:latest" --set-cloudsql-instances "$SQL_CONNECTION" \
   --set-env-vars EMBEDDER_URL="$EMBEDDER_URL",USE_GCP_AUTH=1 --memory 1Gi --task-timeout 60m --max-retries 1
 
+# MS3 trade-matcher API: public, 2 vCPU / 4 GiB (the merged 0.5B model is ~2 GB in RAM). It reads the production
+# model pointer and the latest batch predictions written by the Vertex pipeline; until the pipeline has run once
+# it serves the rule baseline. --cpu-boost speeds up the model load on cold start.
+MODEL_BUCKET="${PROJECT_ID}-models"
+gcloud run deploy trade-matcher-api "${COMMON[@]}" --image "$IMAGE_PREFIX/trade-matcher:$TAG" \
+  --allow-unauthenticated --cpu 2 --memory 4Gi --min-instances 0 --max-instances 2 --concurrency 8 --cpu-boost --no-cpu-throttling \
+  --timeout 60 --set-env-vars MODEL_URI="gs://$MODEL_BUCKET/trade-matcher/production.json",PREDICTIONS_URI="gs://$MODEL_BUCKET/trade-matcher/predictions/latest.txt",MATCHER_BACKEND=finetuned,IMAGE_TAG="$TAG" \
+  --set-secrets SEC_USER_AGENT="$SEC_SECRET:latest"
+TRADE_API_URL=$(gcloud run services describe trade-matcher-api --region "$REGION" --format 'value(status.url)')
+
 gcloud run deploy frontend-app "${COMMON[@]}" --image "$IMAGE_PREFIX/frontend-app:$TAG" \
   --allow-unauthenticated --cpu 1 --memory 512Mi --min-instances 0 --max-instances 3 \
   --set-secrets DATABASE_URL="$DB_SECRET:latest" --set-cloudsql-instances "$SQL_CONNECTION" \
-  --set-env-vars EMBEDDER_URL="$EMBEDDER_URL",LLM_URL="$LLM_URL",USE_GCP_AUTH=1
+  --set-env-vars EMBEDDER_URL="$EMBEDDER_URL",LLM_URL="$LLM_URL",TRADE_API_URL="$TRADE_API_URL",USE_GCP_AUTH=1
 echo "Site: $(gcloud run services describe frontend-app --region "$REGION" --format 'value(status.url)')"
 echo "Load data with ./4_run_pipeline.sh"

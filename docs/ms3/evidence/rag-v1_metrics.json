@@ -1,0 +1,26 @@
+{
+  "test": {
+    "n": 330,
+    "accuracy": 0.8939,
+    "precision": 0.8443,
+    "recall": 0.8364,
+    "f1": 0.8404,
+    "none_accuracy": 1.0,
+    "wrong_ticker_rate": 0.1,
+    "unsure_rate": 0.0909,
+    "latency_ms_p50": 0.0
+  },
+  "train_seconds": 210.9,
+  "steps": 204,
+  "baseline_test": {
+    "n": 330,
+    "accuracy": 0.8848,
+    "precision": 0.9263,
+    "recall": 0.8224,
+    "f1": 0.8713,
+    "none_accuracy": 1.0,
+    "wrong_ticker_rate": 0.0424,
+    "unsure_rate": 0.6394,
+    "latency_ms_p50": 0.31
+  }
+}

@@ -24,7 +24,7 @@
 <body>
   <!-- Layout follows the MS1 report-page sketch. Numbered comments match the sketch's callouts. -->
   <header class="topbar">
-    <a class="logo" href="/">CapitolGains</a>
+    <a class="logo" href="/">Capitol<span>Gains</span></a>
     <form id="ticker-form" class="ticker-form">
       <input id="ticker-input" placeholder="Ticker: AAPL, MSFT, NVDA, AMZN, JPM" maxlength="8" autocomplete="off">
       <button>Go</button>
@@ -91,7 +91,7 @@
     <section class="panel hidden" id="tab-financials"><div class="card"><h3>5-year financials (SEC XBRL)</h3><table class="trades" id="financials"></table>
       <p class="muted">Diluted EPS shows only the years in the newest 10-K, so a stock split can't look like a drop.</p></div></section>
     <section class="panel hidden" id="tab-risks"><div class="card placeholder">Risks: 10-K Item 1A risk factors and year-over-year changes go here.</div></section>
-    <section class="panel hidden" id="tab-congress"><div class="card"><h3>Every House trade for this ticker in the pulled reports</h3>
+    <section class="panel hidden" id="tab-congress"><div class="card"><h3>Every House trade for this ticker in the pulled reports</h3><p class="muted" id="congress-note"></p>
       <table class="trades"><thead><tr><th>Trade date</th><th>Member</th><th>Type</th><th>Amount</th><th>Days to disclose</th><th>Src</th></tr></thead><tbody id="all-trades"></tbody></table></div></section>
     <section class="panel hidden" id="tab-ask"><div class="card placeholder">Ask a question in the box at the top. It finds the 5 closest passages, then Gemma 3 (1B, running locally) writes a short answer citing them as [1]-[5], plus [F] for exact numbers.</div></section>
 

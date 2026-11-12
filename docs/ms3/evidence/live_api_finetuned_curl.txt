@@ -1,0 +1,19 @@
+# Live trade-matcher API, 2026-11-08T22:28Z, serving the Vertex-trained model
+
+$ curl https://trade-matcher-api-64dmk7w5la-uc.a.run.app/health
+{"status":"ok","backend":"finetuned","model_version":"tm-20261108-202831","predictions_tickers":1316,"error":null}
+
+$ curl https://trade-matcher-api-64dmk7w5la-uc.a.run.app/model
+{"backend": "finetuned", "model_version": "tm-20261108-202831", "base_model": "Qwen/Qwen2.5-0.5B-Instruct", "base_revision": "7ae557604adf67be50417f59c2c2f167def9a775", "confidence_threshold": 0.6, "wandb_run": "sreyach-harvard-university/capitolgains-trade-matcher/p4hbmkuo", "dataset_version": "90193f3f7f83", "candidates": true, "git_sha": "local", "metrics": {"test": {"n": 330, "accuracy": 0.8909, "precision": 0.8476, "recall": 0.8318, "f1": 0.8396, "none_accuracy": 1.0, "wrong_ticker_rate": 0.097, "unsure_rate": 0.0939, "sure_coverage": 0.9061, "sure_accuracy": 0.9799, "shortlist_recall": 0.8551, "pick_accuracy_listed": 0.9727, "pick_accuracy_unlisted": 0.0, "errors_from_retrieval": 0.8611, "errors_from_selection": 0.1389, "latency_ms_p50": 0.0}, "train_seconds": 4575.6, "steps": 204}}
+
+$ curl -X POST https://trade-matcher-api-64dmk7w5la-uc.a.run.app/match -H 'content-type: application/json' -d '{"asset_text":"Zions Bancorporation N.A. - Common Stock","asset_type_code":"ST"}'
+{"ticker":"ZION","asset_type":"ST","unsure":false,"method":"model","model_version":"tm-20261108-202831","confidence":0.618}
+
+$ curl -X POST https://trade-matcher-api-64dmk7w5la-uc.a.run.app/match -H 'content-type: application/json' -d '{"asset_text":"Alphabet Inc. - Class A Common Stock","asset_type_code":"ST"}'
+{"ticker":"GOOGL","asset_type":"ST","unsure":false,"method":"model","model_version":"tm-20261108-202831","confidence":0.769}
+
+$ curl -X POST https://trade-matcher-api-64dmk7w5la-uc.a.run.app/match -H 'content-type: application/json' -d '{"asset_text":"US Treasury Bill 4.2% due 03/2026","asset_type_code":"GS"}'
+{"ticker":null,"asset_type":"GS","unsure":false,"method":"rules","model_version":null}
+
+$ curl https://trade-matcher-api-64dmk7w5la-uc.a.run.app/trades/NVDA  (first 2 of the matched trades)
+{"count": 50, "first": [{"doc_id": "20035778", "member": "Maria Elvira Salazar", "asset_text": "NVIDIA Corporation - Common Stock (NVDA)", "asset_type_code": "ST", "txn_type": "P", "trade_date": "2026-10-23", "notification_date": "2026-11-01", "amount_range": "$1,001 - $15,000", "owner": null, "filing_url": "https://disclosures-clerk.house.gov/public_disc/ptr-pdfs/2026/20035778.pdf", "state_district": "FL27", "corpus_snapshot": "2a4b26f5cfaf", "ticker": "NVDA", "unsure": false, "method": "explicit", "model_version": null, "confidence": null, "days_to_disclose": 9}, {"doc_id": "20035778", "member": "Maria Elvira Salazar", "asset_text": "NVIDIA Corporation - Common Stock (NVDA)", "asset_type_code": "ST", "txn_type": "P", "trade_date": "2026-10-23", "notification_date": "2026-11-01", "amount_range": "$1,001 - $15,000", "owner": null, "filing_url": "https://disclosures-clerk.house.gov/public

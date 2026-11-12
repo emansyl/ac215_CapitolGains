@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Build every container with Cloud Build (no local Docker needed) and push to Artifact Registry.
-# The five builds are submitted at once and run in parallel; the llm image (Ollama + Gemma weights) is the slowest.
+# The builds are submitted at once and run in parallel; the llm image (Ollama + Gemma weights) is the slowest.
 # Each service has a .gcloudignore so local .venv/, node_modules/ and tests/ are not uploaded.
 set -euo pipefail
 cd "$(dirname "$0")" && source config.sh
 TAG="${TAG:-$(git rev-parse --short HEAD)}"  # tag images with the git commit, so each deploy maps to code
-SERVICES=(data-collector data-processor model-deploy llm frontend-app)
+SERVICES=(${SERVICES_OVERRIDE:-data-collector data-processor model-deploy llm frontend-app trade-matcher})
 
 ids=()
 for service in "${SERVICES[@]}"; do

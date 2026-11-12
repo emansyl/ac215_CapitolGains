@@ -1,0 +1,27 @@
+{
+  "dataset_version": "457ec062c487",
+  "model_rag_v1": {
+    "n": 330,
+    "f1": 0.8404,
+    "wrong_ticker_rate": 0.1,
+    "sure_coverage": 0.9091,
+    "sure_accuracy": 0.9767,
+    "shortlist_recall": 0.8551,
+    "pick_accuracy_listed": 0.9781,
+    "pick_accuracy_unlisted": 0.0,
+    "errors_from_retrieval": 0.8857,
+    "errors_from_selection": 0.1143
+  },
+  "baseline": {
+    "n": 330,
+    "f1": 0.8713,
+    "wrong_ticker_rate": 0.0424,
+    "sure_coverage": 0.3606,
+    "sure_accuracy": 0.9748,
+    "shortlist_recall": 0.8551,
+    "pick_accuracy_listed": 0.9617,
+    "pick_accuracy_unlisted": 0.0,
+    "errors_from_retrieval": 0.8158,
+    "errors_from_selection": 0.1842
+  }
+}

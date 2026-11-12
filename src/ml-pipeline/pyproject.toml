@@ -1,0 +1,12 @@
+[project]
+name = "ml-pipeline"
+version = "0.1.0"
+description = "MS3: compiles and submits the Vertex AI pipeline and Vertex AI custom training jobs for the trade-matcher"
+requires-python = ">=3.12"
+dependencies = ["kfp>=2.11", "google-cloud-aiplatform>=1.75", "pyyaml>=6"]
+
+[dependency-groups]
+dev = ["pytest>=9.1.1", "pytest-cov>=7.0.0"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]

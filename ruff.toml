@@ -7,4 +7,4 @@ extend-select = ["I"]  # also sort imports
 
 [lint.isort]
 # Each service is its own project with flat modules; without this Ruff sorts them among third-party imports.
-known-first-party = ["pull_data", "make_data_doc", "preprocess", "report_data", "app"]
+known-first-party = ["pull_data", "pull_ptr_corpus", "make_data_doc", "preprocess", "report_data", "app", "trade_matcher", "cli", "pipeline", "run_vertex", "tests"]
