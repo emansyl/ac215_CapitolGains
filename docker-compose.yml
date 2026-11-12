@@ -82,7 +82,9 @@ services:
       DATABASE_URL: *db-url
       EMBEDDER_URL: http://model-deploy:8000
       LLM_URL: http://llm:8080
-      TRADE_API_URL: http://trade-matcher:8080
+      # Point at the deployed API to use its matched trades locally:
+      # TRADE_API_URL=https://trade-matcher-api-64dmk7w5la-uc.a.run.app docker compose up
+      TRADE_API_URL: ${TRADE_API_URL:-http://trade-matcher:8080}
     ports: ["3000:3000"]
     volumes: [./logs:/app/logs]
     depends_on:

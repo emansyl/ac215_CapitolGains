@@ -116,3 +116,4 @@ svg { display: block; width: 100%; height: auto; }
 div.result > div:last-child { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; color: #3a3f52; }
 div.result:hover > div:last-child { -webkit-line-clamp: unset; }
 .result a { color: var(--accent); }
+.answer .trade-summary { margin: 0 0 10px; font-weight: 500; }
