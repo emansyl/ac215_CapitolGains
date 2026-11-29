@@ -1,0 +1,55 @@
+# Isolated synthetic test stack; no collectors, model downloads, or cloud credentials.
+services:
+  db:
+    image: pgvector/pgvector:0.8.0-pg17
+    environment:
+      POSTGRES_USER: ms4
+      POSTGRES_PASSWORD: ms4
+      POSTGRES_DB: ms4
+    ports: ["127.0.0.1::5432"]
+    volumes:
+      - ./src/frontend-app/tests/fixtures/seed.sql:/docker-entrypoint-initdb.d/seed.sql:ro
+    # The tiny fixture database is disposable and never touches existing Docker volumes.
+    tmpfs:
+      - /var/lib/postgresql/data:size=256m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ms4 -d ms4"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    mem_limit: 512m
+
+  downstream:
+    image: node:22-slim
+    command: ["node", "/fixtures/downstream.js"]
+    environment:
+      HOST: 0.0.0.0
+      PORT: 9001
+    ports: ["127.0.0.1::9001"]
+    volumes:
+      - ./src/frontend-app/tests/fixtures/downstream.js:/fixtures/downstream.js:ro
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:9001/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    mem_limit: 128m
+
+  web:
+    build: ./src/frontend-app
+    environment:
+      DATABASE_URL: postgresql://ms4:ms4@db:5432/ms4
+      EMBEDDER_URL: http://downstream:9001
+      LLM_URL: http://downstream:9001
+      TRADE_API_URL: http://downstream:9001
+    ports: ["127.0.0.1::3000"]
+    depends_on:
+      db: { condition: service_healthy }
+      downstream: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    mem_limit: 256m
+
