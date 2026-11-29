@@ -12,7 +12,7 @@ Run these commands from the repository root.
 
 ## Requirements
 
-- Python 3.12 or newer and `uv` for the Python suites.
+- Python 3.12 or newer and `uv` for the Python suites. CI explicitly selects Python 3.12.
 - Node.js 22.13 or newer within 22.x, or Node.js 24 or newer, with `npm`. CI uses Node 22. If your current shell uses Node 23, select a supported version for that shell using your Node version manager.
 - A running Docker engine with Docker Compose supporting `docker compose up --wait` for the system script and `scripts/run_tests.sh --all`.
 - Access to package registries for the initial dependency installs, container registries for test images, and the Playwright Chromium download for browser tests. The tests use fixtures and require no SEC contact, cloud credentials, or W&B secrets.

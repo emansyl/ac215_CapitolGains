@@ -30,6 +30,8 @@ jobs:
   python-tests:
     name: pytest (${{ matrix.service }})
     runs-on: ubuntu-latest
+    env:
+      UV_PYTHON: '3.12'
     strategy:
       fail-fast: false
       matrix:
