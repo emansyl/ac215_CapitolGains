@@ -33,7 +33,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [data-collector, data-processor, trade-matcher, ml-pipeline]
+        service: [data-collector, data-processor, trade-matcher, ml-pipeline, model-deploy]
     defaults:
       run:
         working-directory: src/${{ matrix.service }}
@@ -44,14 +44,16 @@ jobs:
           enable-cache: true
           cache-dependency-glob: src/${{ matrix.service }}/uv.lock
       - run: uv sync --frozen --all-extras
-      - run: uv run pytest -q --cov=. --cov-report=term-missing --cov-report=xml --cov-report=html
+      - run: uv run pytest -q --cov=. --cov-fail-under=50 --junitxml=test-results.xml --cov-report=term-missing --cov-report=xml --cov-report=html
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: coverage-${{ matrix.service }}
+          retention-days: 7
           path: |
             src/${{ matrix.service }}/coverage.xml
             src/${{ matrix.service }}/htmlcov
+            src/${{ matrix.service }}/test-results.xml
 
   node-tests:
     name: node --test (frontend-app)
