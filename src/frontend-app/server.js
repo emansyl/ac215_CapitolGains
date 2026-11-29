@@ -418,6 +418,7 @@ if (require.main === module) {
 }
 
 module.exports = {
+  closeDatabase: () => pool.end(),
   app, cleanQuery, buildPrompt, detectTickers, factsFor, mergeResults, answerKey, MAX_QUERY_CHARS,
   parseAmount, money, tradeKind, tradeStats, tradeSummary, fetchMatchedTrades, factsWithTrades, factsForTickers,
 };
