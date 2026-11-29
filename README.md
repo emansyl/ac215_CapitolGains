@@ -14,6 +14,10 @@ Open http://localhost:3000 and ask something like "Who in Congress sold Microsof
 
 Needs [Docker Desktop](https://www.docker.com/products/docker-desktop/) with about 8 GB of memory. The first run takes about 5-15 minutes, mostly image builds. A clean run from a fresh clone took about 3 minutes on an 18-core Mac, including the data download. Later runs skip finished steps and start in seconds.
 
+## Milestone 4 testing
+
+Milestone 4 adds a deterministic system test stack with the real Express app and PostgreSQL, browser checks in Chromium, and coverage gates for the five Python services and Express backend. The [testing guide](docs/TESTING.md) covers the local commands, CI checks, reports, and the status of the rehearsal with real model artifacts.
+
 ## Milestone 3 deliverables
 
 The trade-matcher is a fine-tuned small LLM, plus a retrieval shortlist, that maps every House trade row to a ticker and flags uncertain matches. MS3 adds W&B tracking, Vertex AI training, a Vertex AI pipeline, a Cloud Run API, and monitoring. The full write-up, with reproduce/deploy/pipeline instructions and results, is in **[`docs/ms3/README.md`](docs/ms3/README.md)**.
@@ -42,7 +46,7 @@ The trade-matcher is a fine-tuned small LLM, plus a retrieval shortlist, that ma
 | Logs from a full run | [`docs/evidence/logs/`](docs/evidence/logs) |
 | Mock-up + working app | MS1 sketch [`docs/mockup.png`](docs/mockup.png); app [`docs/evidence/app_report_page.png`](docs/evidence/app_report_page.png), [`app_financials.png`](docs/evidence/app_financials.png), [`app_ask_answer.png`](docs/evidence/app_ask_answer.png) |
 | Slides | [`docs/slides/CapitolGains_MS2.pptx`](docs/slides/CapitolGains_MS2.pptx) (speaker notes included) |
-| Tests | `scripts/run_tests.sh` (118 tests across 5 services); CI runs them on every pull request ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) |
+| Tests | See the [current testing guide](docs/TESTING.md) for automated suites, coverage, and CI checks. |
 | Cloud deployment | Live at **https://frontend-app-64dmk7w5la-uc.a.run.app** (Cloud Run + Cloud SQL, deployed 2026-10-20 with data snapshot `139f9cc7e3db`). Scripts and architecture: [`src/deployment/`](src/deployment); automatic deploy on merge to `main`: [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) |
 
 ## Pipeline
@@ -136,10 +140,11 @@ Still being decided: how much of the 10-K summary to make deterministic (e.g. pa
 ## Tests and code style
 
 ```bash
-scripts/run_tests.sh
+scripts/run_tests.sh        # Python suites with coverage, JavaScript lint and unit tests
+scripts/run_tests.sh --all  # Also run Express integration and Playwright browser tests
 ```
 
-This runs pytest with coverage for data-collector (9 tests), data-processor (15), trade-matcher (77) and ml-pipeline (5), plus `node --test` for frontend-app (20). Node runs in a throwaway container if it isn't installed. Each service README says what its tests cover. CI (`.github/workflows/ci.yml`) runs the same tests on every pull request, uploads the coverage reports, and boots the frontend image for an HTTP smoke test.
+The default runs 121 Python and 20 JavaScript unit tests. The full suite adds nine Express integration tests and seven Playwright tests, for 157 distinct tests plus an HTTP smoke check. Use Node 22.13+ within 22.x or Node 24+. The system suite also requires Docker Compose. See the [testing guide](docs/TESTING.md) for prerequisites, individual suite commands, and coverage reports.
 
 Formatting and linting use [Ruff](https://docs.astral.sh/ruff/) through pre-commit. Install the hooks once after cloning, and they run on every commit:
 
@@ -152,7 +157,7 @@ uvx pre-commit run --all-files  # run by hand
 
 The app runs on GCP at **https://frontend-app-64dmk7w5la-uc.a.run.app**: three Cloud Run services (frontend-app public; model-deploy and llm private), two Cloud Run jobs (data-collector, data-processor), raw data in a Cloud Storage bucket, pgvector on Cloud SQL, and secrets in Secret Manager. The same images and code run locally and in the cloud; only the environment variables differ.
 
-`.github/workflows/ci.yml` runs the tests and image builds on every pull request. `.github/workflows/deploy.yml` deploys every merge to `main` to Cloud Run with keyless (Workload Identity Federation) auth, tagging images with the commit SHA. Architecture, scripts, costs and setup: [`src/deployment/README.md`](src/deployment/README.md).
+CI runs checks and image builds on pushes to `milestone4` and `test/**` and on pull requests targeting `main` or `milestone4`. The **MS4 CI complete** check collects the required job results. The deployment workflow calls CI before deploying changes from `main` to Cloud Run with keyless Workload Identity Federation and tags images with the commit SHA. [CI workflow](.github/workflows/ci.yml) · [Deployment workflow](.github/workflows/deploy.yml) · [Deployment guide](src/deployment/README.md)
 
 ## Local development without Docker
 
