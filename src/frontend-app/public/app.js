@@ -87,6 +87,7 @@ function renderReport(r) {
   $("trades").replaceChildren(...rows(r.trades.slice(0, 8)));
   $("trades-note").textContent = r.trades.length ? `${r.trades.length} trades in the pulled House reports${r.trades.length > 8 ? ", newest 8 shown (all on the Congress tab)" : ""}. Over 45 days to disclose is marked.` : "No House trades for this ticker in the pulled reports.";
   $("all-trades").replaceChildren(...rows(r.trades));
+  $("congress-note").textContent = "Loading matched House trades...";
   loadMatchedTrades(r.ticker, rows);
 
   // Financials tab: every year and metric behind the cards.
@@ -203,9 +204,15 @@ const TXN = { P: "Buy", S: "Sell", "S (partial)": "Sell (partial)", E: "Exchange
 async function loadMatchedTrades(ticker, rows) {
   try {
     const resp = await fetch(`/api/trades/${ticker}`);
-    if (!resp.ok) return;
+    if (!resp.ok) throw new Error("trade-matcher unavailable");
     const body = await resp.json();
-    if (!body.count) return;
+    if (current?.ticker !== ticker) return; // an older request must not replace the newly selected company
+    if (!body.predictions_version) throw new Error("predictions not loaded");
+    if (!body.count) {
+      $("all-trades").replaceChildren();
+      $("congress-note").textContent = `No matched House trades for ${ticker} in the loaded predictions.`;
+      return;
+    }
     const trades = body.trades.map((t) => ({ trade_date: t.trade_date, member: t.member, type: TXN[t.txn_type] || t.txn_type,
       amount: t.amount_range, days_to_disclose: t.days_to_disclose, source_url: t.filing_url, unsure: t.unsure, method: t.method,
       ocr: t.ocr }));
@@ -223,5 +230,9 @@ async function loadMatchedTrades(ticker, rows) {
     $("congress-note").textContent = `${body.count} trades matched by the trade-matcher model across all House reports since 2025` +
       (unsure ? `, ${unsure} marked (?) are uncertain matches` : "") +
       (scanned ? `; ${scanned} were read by OCR from scanned paper PTRs (type and amount: see the PTR).` : ".");
-  } catch { /* keep the MS2 table */ }
+  } catch {
+    if (current?.ticker === ticker) {
+      $("congress-note").textContent = "Trade matcher unavailable; showing trades from this report.";
+    }
+  }
 }
