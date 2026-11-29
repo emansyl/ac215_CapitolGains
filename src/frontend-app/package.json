@@ -9,7 +9,7 @@
     "lint": "eslint . --max-warnings 0",
     "test:unit": "node --test tests/server.test.js",
     "test:integration": "node --test tests/integration/server.test.js",
-    "test:coverage": "c8 node --test tests/server.test.js tests/integration/server.test.js",
+    "test:coverage": "c8 node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=test-results.xml tests/server.test.js tests/integration/server.test.js",
     "test:e2e": "playwright test"
   },
   "dependencies": {
