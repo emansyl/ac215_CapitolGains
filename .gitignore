@@ -19,6 +19,12 @@ node_modules/
 .coverage
 coverage.xml
 htmlcov/
+.pytest_cache/
+test-results.xml
+coverage/
+playwright-report/
+test-results/
+.test-artifacts/
 
 # MS3: training outputs and W&B run files (models live in GCS + W&B artifacts, never in git).
 outputs/
