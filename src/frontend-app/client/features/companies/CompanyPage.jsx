@@ -1,0 +1,22 @@
+import React from 'react';
+import {Link,useParams,useSearchParams} from 'react-router-dom';
+import {usePageQuery,usePagedResource,safeReturnTo} from '../../hooks/usePageQuery';
+import {getTickerTrades} from '../../api/members';
+import {Pagination} from '../../components/Pagination';
+import {useLocation} from 'react-router-dom';
+import {getJson} from '../../api/http';
+import {useResource} from '../../hooks/useResource';
+import {AsyncState} from '../../components/AsyncState';
+import {TradesTable} from '../../components/TradesTable';
+import {ReportOverview} from './ReportOverview';
+import {FinancialsTable} from './FinancialsTable';
+import {AskPanel} from '../ask/AskPanel';
+export const companies=['AAPL','AMZN','GOOGL','MSFT','NVDA'];
+export function CompanyPage(){const {ticker}=useParams();const url=usePageQuery('company'),location=useLocation(); const tab=url.params.get('tab')||'overview';
+ const report=useResource('report:'+ticker,({signal})=>getJson(`/api/report/${encodeURIComponent(ticker)}`,{signal}));
+ const trades=usePagedResource('trades:'+ticker+url.params.toString(),({signal})=>getTickerTrades(ticker,{limit:50,offset:url.offset,version:url.version},{signal}),url);
+ return <>{location.state?.returnTo&&<Link to={safeReturnTo(location.state.returnTo)}>Back to disclosures</Link>}{url.notice&&<p role="status">{url.notice}</p>}<div className="company-choices" aria-label="Supported reports">{companies.map(t=><Link key={t} to={`/companies/${t}`}>{t}</Link>)}</div><h1 tabIndex="-1">{ticker} company report</h1><nav aria-label="Company sections">{['overview','financials','trades'].map(t=><Link aria-current={tab===t?'page':undefined} key={t} to={`?tab=${t}`}>{t[0].toUpperCase()+t.slice(1)}</Link>)}</nav>
+ {report.status==='error'&&report.error.status===404?<section role="status"><h2>Financial report unavailable for this ticker</h2><p>Choose a supported report above. Available ticker trades remain below.</p></section>:<AsyncState resource={report} label="company report">{r=>tab==='financials'?<FinancialsTable report={r}/>:tab==='trades'?<p>Report: {r.company} · {r.fiscal_year} · Snapshot: {r.data_version}</p>:<ReportOverview report={r}/>}</AsyncState>}
+ <section className="card"><h2>Matched ticker trades</h2><AsyncState resource={trades} label="Could not load matched trades">{data=><>{data.trades.length?<TradesTable rows={data.trades} showMember/>:<p>No recorded trades in the loaded snapshot.</p>}<Pagination data={data} onPage={url.page}/><p className="snapshot">Snapshot: {data.snapshot_version}</p></>}</AsyncState></section>
+ <section className="card" aria-labelledby="company-ask"><h2 id="company-ask">Ask about {ticker} filings</h2><p>Answers use {ticker} company sources unless your question names another supported company.</p><AskPanel ticker={ticker}/></section></>;
+}
