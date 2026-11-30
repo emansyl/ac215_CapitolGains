@@ -1,0 +1,183 @@
+'use strict';
+// Test-only harness for Playwright and evidence capture. NOT a production entrypoint.
+// Serves the real built dist through the production createApp, with the real member proxy and chat
+// service. Upstreams are local fakes reached over real HTTP:
+//   - a fake trade-matcher API (synthetic members/trades, snapshot versions, 409/503/404 behavior)
+//   - a fake Ollama /api/chat that streams NDJSON chunks with delays
+// publicConfig.demo_data is true, so the UI shows a visible "Demo data" marker in every capture.
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
+const express = require('express');
+const {createApp} = require('../server/app.cjs');
+const {createMemberProxy} = require('../server/member-proxy.cjs');
+const {createChatService, createChatHandlers} = require('../server/chat.cjs');
+
+const FIXTURES = path.join(__dirname, '../tests/fixtures');
+const report = JSON.parse(fs.readFileSync(path.join(FIXTURES, 'report.json'), 'utf8'));
+const context = JSON.parse(fs.readFileSync(path.join(FIXTURES, 'context.json'), 'utf8'));
+const sha = s => crypto.createHash('sha256').update(s).digest('hex');
+const norm = s => (typeof s === 'string' && s.trim() ? s.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim() : null);
+const memberId = (name, district) => (norm(name) ? 'm_' + sha(JSON.stringify(['v1', norm(name), norm(district)])) : null);
+
+// Synthetic rows: the shared fixture file plus deterministic generated members so pages, filters and
+// paging have realistic volume. Every name starts with "Synthetic"; districts ZZ-* are fictional.
+function buildRows() {
+  const rows = fs.readFileSync(path.join(FIXTURES, 'predictions.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l));
+  const first = ['Avery', 'Blake', 'Casey', 'Devon', 'Emerson', 'Finley', 'Gray', 'Harper', 'Indigo', 'Jordan', 'Kai', 'Logan', 'Morgan', 'Noel', 'Oakley', 'Parker', 'Quinn', 'Reese', 'Sage', 'Taylor'];
+  const last = ['Northfield', 'Riverside', 'Hillcrest', 'Lakeview'];
+  const tickers = [['NVDA', 'NVIDIA Corporation - Common Stock'], ['AAPL', 'Apple Inc. - Common Stock'], ['MSFT', 'Microsoft Corporation - Common Stock'],
+    ['AMZN', 'Amazon.com, Inc. - Common Stock'], ['JPM', 'JPMorgan Chase & Co. - Common Stock'], ['TSLA', 'Tesla, Inc. - Common Stock']];
+  const types = ['P', 'S', 'S (partial)', 'P', 'E'];
+  const amounts = ['$1,001 - $15,000', '$15,001 - $50,000', '$50,001 - $100,000', '$100,001 - $250,000', null];
+  let n = 0;
+  for (let i = 0; i < 64; i++) {
+    const name = `Synthetic ${first[i % first.length]} ${last[Math.floor(i / first.length) % last.length]}`;
+    const district = `ZZ-${String((i % 12) + 1).padStart(2, '0')}`;
+    const count = 2 + (i * 7) % 9;
+    for (let j = 0; j < count; j++, n++) {
+      const [ticker, asset] = tickers[(i + j * 3) % tickers.length];
+      const day = 1 + ((i * 13 + j * 5) % 27), month = 1 + ((i + j * 2) % 11);
+      rows.push({member: name, state_district: district, ticker, txn_type: types[(i + j) % types.length],
+        trade_date: `2026-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
+        amount_range: amounts[(i * 3 + j) % amounts.length], owner: ['SP', 'Self', 'JT', null][(i + j) % 4],
+        ocr: n % 17 === 0, unsure: n % 11 === 0, asset_text: asset, notification_date: null,
+        filing_url: `https://example.invalid/synthetic-filing-${i}-${j}.pdf`});
+    }
+  }
+  // Hostile row: markup in names/asset text and a javascript: filing URL must render inert.
+  rows.push({member: 'Synthetic <img src=x onerror=alert(1)> Hostile', state_district: 'ZZ-99', ticker: 'NVDA', txn_type: 'P',
+    trade_date: '2026-03-03', amount_range: '$1,001 - $15,000', owner: null, ocr: false, unsure: false,
+    asset_text: '<script>alert(1)</script> NVDA', notification_date: null, filing_url: 'javascript:alert(1)'});
+  const seen = new Map();
+  return rows.map((row, index) => {
+    const key = JSON.stringify(row);
+    const ordinal = (seen.get(key) || 0) + 1; seen.set(key, ordinal);
+    return {...row, row_id: 'r_' + sha(key + '#' + ordinal), member_id: memberId(row.member, row.state_district),
+      ticker: row.ticker ?? null, member: row.member ?? null, state_district: row.state_district ?? null,
+      unsure: !!row.unsure, ocr: !!row.ocr, _index: index};
+  });
+}
+
+function createTradeUpstream(state) {
+  const rows = buildRows();
+  const KIND = {P: 'buy', S: 'sell', 'S (partial)': 'sell', E: 'exchange'};
+  const byDate = (a, b) => (b.trade_date || '').localeCompare(a.trade_date || '') || a.row_id.localeCompare(b.row_id);
+  const strip = ({_index, ...row}) => row;
+  const page = (req, items, extra) => {
+    const limit = Number(req.query.limit || 50), offset = Number(req.query.offset || 0);
+    const slice = items.slice(offset, offset + limit);
+    return {...extra, total: items.length, returned: slice.length, has_more: offset + slice.length < items.length, limit, offset,
+      predictions_version: 'fixture://synthetic/predictions.jsonl', snapshot_version: state.version, _slice: slice};
+  };
+  const app = express();
+  app.use((req, res, next) => {
+    if (state.tradesDown) return res.status(503).json({detail: 'predictions not loaded'});
+    if (req.query.version && req.query.version !== state.version) return res.status(409).json({detail: 'snapshot changed', snapshot_version: state.version});
+    next();
+  });
+  app.get('/members', (req, res) => {
+    const groups = new Map();
+    for (const r of rows) if (r.member_id) {
+      const g = groups.get(r.member_id) || {id: r.member_id, name: r.member, state_district: r.state_district, trade_count: 0, latest_trade_date: null};
+      g.trade_count++; if (r.trade_date && (!g.latest_trade_date || r.trade_date > g.latest_trade_date)) g.latest_trade_date = r.trade_date;
+      groups.set(r.member_id, g);
+    }
+    const q = norm(req.query.query || '') || '';
+    const list = [...groups.values()].filter(m => !q || norm(m.name).includes(q))
+      .sort((a, b) => norm(a.name).localeCompare(norm(b.name)) || (a.state_district || '').localeCompare(b.state_district || '') || a.id.localeCompare(b.id));
+    const {_slice, ...body} = page(req, list, {});
+    res.json({members: _slice, ...body});
+  });
+  app.get('/members/:id/trades', (req, res) => {
+    const mine = rows.filter(r => r.member_id === req.params.id);
+    if (!mine.length) return res.status(404).json({detail: 'unknown member'});
+    const member = {id: req.params.id, name: mine[0].member, state_district: mine[0].state_district};
+    const t = req.query.ticker, k = req.query.kind;
+    const list = mine.filter(r => (!t || (r.ticker || '').toUpperCase() === t) && (!k || KIND[r.txn_type] === k)).sort(byDate);
+    const {_slice, ...body} = page(req, list, {member});
+    res.json({trades: _slice.map(strip), ...body});
+  });
+  app.get('/trades/:ticker', (req, res) => {
+    const list = rows.filter(r => r.ticker === req.params.ticker && (req.query.include_unsure !== 'false' || !r.unsure)).sort(byDate);
+    const {_slice, ...body} = page(req, list, {ticker: req.params.ticker, include_unsure: req.query.include_unsure !== 'false'});
+    res.json({count: list.length, trades: _slice.map(strip), ...body});
+  });
+  return app;
+}
+
+// Fake Ollama: newline-delimited JSON chunks like `ollama /api/chat` with stream:true.
+function createFakeOllama(state) {
+  const app = express();
+  app.use(express.json({limit: '1mb'}));
+  app.post('/api/chat', (req, res) => {
+    const prompt = req.body?.messages?.[0]?.content || '';
+    const question = (prompt.match(/Question:\s*(.*)/) || [])[1] || prompt;
+    state.llmRequests++;
+    if (/flaky/i.test(question) && state.flaky++ % 2 === 0) return res.status(500).json({error: 'model overloaded'});
+    const slow = /slow|stop/i.test(question);
+    const text = /nvidia|revenue/i.test(question)
+      ? 'NVIDIA revenue grew from $26.9B in FY2022 to $215.9B in FY2026 [F]. The 10-K attributes growth to data center demand [1]. Figures are from the computed facts and the cited filing passage.'
+      : 'The available sources describe this company in the cited filing passage [1]; computed facts are listed separately [F].';
+    const words = text.split(/(?<= )/);
+    const delay = slow ? 450 : 90;
+    let i = 0, finished = false;
+    res.setHeader('Content-Type', 'application/x-ndjson');
+    res.on('close', () => { if (!finished) state.llmAborted++; clearInterval(timer); });
+    const timer = setInterval(() => {
+      if (/cut/i.test(question) && i === 6) { finished = true; clearInterval(timer); return res.destroy(); }
+      if (i < words.length) {
+        res.write(JSON.stringify({model: 'gemma3:1b', message: {role: 'assistant', content: words[i++]}, done: false}) + '\n');
+      } else {
+        finished = true; clearInterval(timer);
+        res.end(JSON.stringify({model: 'gemma3:1b', message: {role: 'assistant', content: ''}, done: true}) + '\n');
+      }
+    }, delay);
+  });
+  return app;
+}
+
+async function listen(app, port = 0) {
+  const server = app.listen(port, '127.0.0.1');
+  await new Promise((resolve, reject) => { server.once('listening', resolve); server.once('error', reject); });
+  return server;
+}
+
+async function start({port = Number(process.env.E2E_PORT || 4173), distDir = path.join(__dirname, '../dist')} = {}) {
+  const state = {version: 'sha256:' + sha('fixture-snapshot-1'), tradesDown: false, llmRequests: 0, llmAborted: 0, flaky: 0, rotations: 0};
+  const trades = await listen(createTradeUpstream(state));
+  const llm = await listen(createFakeOllama(state));
+  const base = s => `http://127.0.0.1:${s.address().port}`;
+  const members = createMemberProxy({baseUrl: base(trades), logger: () => {}});
+  const reports = {
+    getReport(req, res) {
+      const ticker = String(req.params.ticker).toUpperCase();
+      if (ticker === 'NVDA') return res.json(report);
+      res.status(404).json({error: `No fixture report for ${ticker}.`});
+    },
+  };
+  const service = createChatService({
+    retrieve: async query => (/nothing|zzz/i.test(query) ? [] : context.results),
+    factsForTickers: async query => (/nothing|zzz/i.test(query) ? {facts: null, summary: null} : {facts: context.facts, summary: context.trade_summary}),
+    cache: {get: async () => null, set: async () => {}}, llmUrl: base(llm), model: 'gemma3:1b', logger: () => {},
+  });
+  const handlers = createChatHandlers({service});
+  // "drop" questions sever the browser connection mid-answer: the client must report an interruption.
+  const chat = {ask: handlers.ask, stream(req, res) {
+    if (/drop/i.test(req.body?.query || '')) setTimeout(() => res.socket?.destroy(), 1500);
+    return handlers.stream(req, res);
+  }};
+  const app = express();
+  // Test controls, only on the harness: rotate the snapshot, take trade data down, read counters.
+  app.post('/__test/rotate', (req, res) => { state.version = 'sha256:' + sha('fixture-snapshot-' + (++state.rotations + 1)); res.json(state); });
+  app.post('/__test/trades/:mode', (req, res) => { state.tradesDown = req.params.mode === 'down'; res.json(state); });
+  app.get('/__test/state', (req, res) => res.json(state));
+  app.use(createApp({reports, chat, members, logger: () => {}, staticDir: distDir, publicConfig: {demo_data: true}}));
+  const server = await listen(app, port);
+  return {server, state, url: base(server), async close() { for (const s of [server, trades, llm]) { s.closeAllConnections?.(); await new Promise(r => s.close(r)); } }};
+}
+
+module.exports = {start, memberId};
+if (require.main === module) {
+  start().then(({url}) => console.log(`fixture server (demo data) on ${url}`), error => { console.error(error); process.exit(1); });
+}
