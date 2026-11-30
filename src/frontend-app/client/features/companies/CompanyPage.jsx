@@ -1,5 +1,5 @@
 import React from 'react';
-import {Link,useParams,useSearchParams} from 'react-router-dom';
+import {Link,useParams} from 'react-router-dom';
 import {usePageQuery,usePagedResource,safeReturnTo} from '../../hooks/usePageQuery';
 import {getTickerTrades} from '../../api/members';
 import {Pagination} from '../../components/Pagination';

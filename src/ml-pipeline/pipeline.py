@@ -122,6 +122,9 @@ def build_pipeline(trade_matcher_image: str, collector_image: str):
         trained.set_display_name("train").after(dataset)
         trained.set_cpu_limit("8").set_memory_limit("32G")
         trained.set_caching_options(False)
+        # Images are tagged with the commit's short SHA (ml.yml, 2_build_images.sh), so the tag identifies the code.
+        tag = trade_matcher_image.rsplit(":", 1)[-1]
+        trained.set_env_variable("GIT_SHA", tag).set_env_variable("IMAGE_TAG", tag)
 
         decided = promote(model_uri=model_uri, pointer_uri=pointer_uri, min_f1=min_f1)
         decided.set_display_name("promote").after(trained)
