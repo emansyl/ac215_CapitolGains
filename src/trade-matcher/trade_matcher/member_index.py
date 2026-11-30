@@ -89,13 +89,18 @@ def build_snapshot(rows: list[dict], source_uri: str, content_digest: str) -> Pr
             members.setdefault(mid, _freeze({'id': mid, 'name': row['member'],
                                              'state_district': row['state_district']}))
             by_member.setdefault(mid, []).append(item)
-        if isinstance(row['ticker'], str) and row['ticker'].strip():
-            by_ticker.setdefault(row['ticker'].strip().upper(), []).append(item)
+        if _ticker_key(row['ticker']):
+            by_ticker.setdefault(_ticker_key(row['ticker']), []).append(item)
     order = lambda r: (-_date(r['trade_date']), r['row_id'])
     indexes = [MappingProxyType({k: tuple(sorted(v, key=order)) for k, v in index.items()})
                for index in (by_member, by_ticker)]
     return PredictionSnapshot(tuple(frozen), MappingProxyType(members), *indexes,
                               source_uri, 'sha256:' + content_digest.removeprefix('sha256:'))
+
+
+def _ticker_key(value):
+    """Index/filter key only; the row keeps its source ticker unchanged."""
+    return value.strip().upper() if isinstance(value, str) and value.strip() else None
 
 
 def _page(snapshot, rows, limit, offset, key):
@@ -120,7 +125,7 @@ def directory_page(snapshot, *, query, limit, offset):
 def member_trade_page(snapshot, member_id, *, ticker, kind, limit, offset):
     kinds = {'P': 'buy', 'S': 'sell', 'S (partial)': 'sell', 'E': 'exchange'}
     rows = [r for r in snapshot.by_member[member_id]
-            if (ticker is None or r['ticker'] == ticker)
+            if (ticker is None or _ticker_key(r['ticker']) == ticker)
             and (kind is None or kinds.get(r['txn_type']) == kind)]
     return {'member': _copy(snapshot.members[member_id]), **_page(snapshot, rows, limit, offset, 'trades')}
 

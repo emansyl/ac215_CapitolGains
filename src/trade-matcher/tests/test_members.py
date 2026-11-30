@@ -135,3 +135,26 @@ def test_detail_validation(client, query):
     api.load_predictions(str(FIXTURE))
     mid = member_id_for('Synthetic Alex Example', 'ZZ-01')
     assert client.get(f'/members/{mid}/trades?{query}').status_code == 422
+
+
+def test_slow_prediction_load_does_not_delay_matcher(client, monkeypatch, rules):
+    import threading
+    from trade_matcher.predict import TradeMatcher
+    release, entered = threading.Event(), threading.Event()
+    def slow(uri):
+        entered.set()
+        release.wait(5)
+    monkeypatch.setattr(api, 'load_predictions', slow)
+    monkeypatch.setattr(api, 'TradeMatcher', lambda: TradeMatcher(rules))
+    t = threading.Thread(target=api.load, args=(None, 'slow.jsonl', 'rules'))
+    t.start()
+    try:
+        assert entered.wait(2)
+        for _ in range(200):
+            if api.state.status == 'ok':
+                break
+            threading.Event().wait(0.01)
+        assert api.state.matcher is not None and api.state.status == 'ok'
+    finally:
+        release.set()
+        t.join(5)

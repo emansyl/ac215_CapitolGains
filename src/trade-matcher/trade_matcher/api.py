@@ -6,7 +6,7 @@
     POST /match/batch       {"items": [...up to 100...]} -> [Match]
     GET  /trades/{ticker}   matched trades from the latest batch prediction, newest first
 
-The model and predictions load in a background thread at startup, so the container listens immediately (Cloud
+The model and predictions load in separate background threads at startup, so the container listens immediately (Cloud
 Run's startup probe passes) and /match answers with the rule baseline until the model is ready, instead of
 timing out. Config is env vars only (no rebuild to switch models): MODEL_URI, PREDICTIONS_URI, MATCHER_BACKEND.
 """
@@ -56,12 +56,16 @@ state = State()
 
 
 def load(model_uri: str | None, predictions_uri: str | None, backend: str):
-    """Prediction browsing and matcher readiness have independent failure domains."""
-    if predictions_uri:
+    """Prediction browsing and matcher readiness have independent failure and latency domains:
+    predictions load on their own thread so a slow or hung download never delays /match."""
+    def predictions():
         try:
             load_predictions(predictions_uri)
         except Exception:
             log.exception("prediction startup load failed")
+    loader = threading.Thread(target=predictions, daemon=True) if predictions_uri else None
+    if loader:
+        loader.start()
     try:
         state.matcher = TradeMatcher()
         state.status = "loading"
@@ -72,6 +76,8 @@ def load(model_uri: str | None, predictions_uri: str | None, backend: str):
         log.exception("startup load failed")
         state.error = f"{type(exc).__name__}: {exc}"
         state.status = "degraded" if state.matcher else "error"
+    if loader:
+        loader.join()
 
 
 def load_predictions(uri: str):

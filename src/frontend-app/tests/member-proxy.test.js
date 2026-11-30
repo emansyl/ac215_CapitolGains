@@ -81,3 +81,26 @@ test('proxy_aborts_upstream_on_disconnect',async()=>{
   assert.equal(signal.aborted,true);
  });
 });
+test('proxy_ticker_default_limit_matches_legacy_handler',async()=>{
+ const seen=[];
+ await withProxy({fetchImpl:async url=>{seen.push(new URL(String(url)));return Response.json({...page});}},async request=>{
+  await request('/api/trades/NVDA');await request('/api/members');await request(`/api/members/${mid}/trades`);
+ });
+ assert.deepEqual(seen.map(u=>u.searchParams.get('limit')),['200','50','50']);
+});
+test('proxy_ticker_404_message_is_route_specific',async()=>{
+ await withProxy({fetchImpl:async()=>new Response('{}',{status:404})},async request=>{
+  const t=await (await request('/api/trades/NVDA')).json();
+  const m=await (await request(`/api/members/${mid}/trades`)).json();
+  assert.doesNotMatch(t.error,/Member/);assert.match(m.error,/Member/);
+  assert.equal(t.code,'not_found');
+ });
+});
+test('proxy_client_disconnect_is_not_logged_as_upstream_error',async()=>{
+ const logs=[];let started;const ready=new Promise(r=>started=r);let aborted;const done=new Promise(r=>aborted=r);
+ await withProxy({logger:(e,d)=>logs.push(d),fetchImpl:async(url,opts)=>{opts.signal.addEventListener('abort',aborted,{once:true});started();return new Promise(()=>{});}},async(_,base)=>{
+  const req=http.get(base+'/api/members');req.on('error',()=>{});
+  await ready;req.destroy();await done;await new Promise(r=>setImmediate(r));
+ });
+ assert.equal(logs.some(d=>d.code==='upstream_error'),false);
+});

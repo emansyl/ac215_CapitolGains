@@ -81,3 +81,12 @@ def test_ids_unchanged_by_prediction_outcome(rows):
 def test_invalid_object_rejected(row):
     with pytest.raises((ValueError, TypeError)):
         snap([row])
+
+
+def test_member_ticker_filter_matches_normalized_ticker_index(rows):
+    raw = dict(rows[0], ticker=' brk.b ')
+    s = snap([raw])
+    mid = s.rows[0]['member_id']
+    assert ticker_trade_page(s, 'BRK.B', include_unsure=True, limit=50, offset=0)['count'] == 1
+    assert member_trade_page(s, mid, ticker='BRK.B', kind=None, limit=50, offset=0)['total'] == 1
+    assert s.rows[0]['ticker'] == ' brk.b '  # source value preserved

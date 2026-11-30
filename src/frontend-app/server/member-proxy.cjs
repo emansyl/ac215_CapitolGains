@@ -7,7 +7,7 @@ const TICKER = /^[A-Z][A-Z0-9.\-]{0,9}$/;
 const ERRORS = {
   401: ['upstream_unauthorized', 'Trade service authentication failed.', true],
   403: ['upstream_forbidden', 'Trade service access unavailable.', true],
-  404: ['not_found', 'Member unavailable in the loaded snapshot.', false],
+  404: ['not_found', 'Requested trade data is unavailable in the loaded snapshot.', false],
   409: ['snapshot_conflict', 'The trade dataset changed. Restart from the first page.', true],
   422: ['invalid_params', 'Invalid trade query parameters.', false],
   429: ['upstream_busy', 'Trade service is busy. Try again.', true],
@@ -15,6 +15,8 @@ const ERRORS = {
   503: ['unavailable', 'Trade data is temporarily unavailable. Try again.', true],
   504: ['upstream_timeout', 'Trade service timed out. Try again.', true],
 };
+const MEMBER_404 = 'Member unavailable in the loaded snapshot.';
+const CLIENT_CLOSED = Symbol('client closed');
 function failure(status) {
   const [code, message, retryable] = ERRORS[status];
   return Object.assign(new Error(message), {status, code, retryable});
@@ -27,7 +29,7 @@ function validate(req, type) {
     if (!allowed.has(key) || params.has(key)) throw failure(422);
     params.set(key, value);
   }
-  for (const [key, max, fallback] of [['limit', type === 'directory' ? 100 : 500, 50], ['offset', Number.MAX_SAFE_INTEGER, 0]]) {
+  for (const [key, max, fallback] of [['limit', type === 'directory' ? 100 : 500, type === 'ticker' ? 200 : 50], ['offset', Number.MAX_SAFE_INTEGER, 0]]) {
     const value = params.get(key) ?? String(fallback);
     if (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value)) || Number(value) > max || Number(value) < (key === 'limit' ? 1 : 0)) throw failure(422);
     params.set(key, String(Number(value)));
@@ -103,7 +105,7 @@ function createMemberProxy({baseUrl, authHeaders = async () => ({}), fetchImpl =
         onAbort = () => reject(signal.reason);
         signal.addEventListener('abort', onAbort, {once:true});
       });
-      onClose = () => { if (!res.writableEnded) controller.abort(failure(502)); };
+      onClose = () => { if (!res.writableEnded) controller.abort(CLIENT_CLOSED); };
       res.once('close', onClose);
       timer = setTimeout(() => controller.abort(failure(504)), timeoutMs);
       let body;
@@ -115,11 +117,12 @@ function createMemberProxy({baseUrl, authHeaders = async () => ({}), fetchImpl =
       if (!res.destroyed) res.json(body);
     } catch (cause) {
       controller.abort(cause);
+      if (cause === CLIENT_CLOSED) return; // nobody to answer; not an upstream failure
       // Only locally generated errors may cross the boundary; auth/fetch can contain secrets.
       const error = cause instanceof Error && ERRORS[cause.status] && cause.code === ERRORS[cause.status][0] ? cause : failure(502);
       try { logger?.('member_proxy_error', {status:error.status, code:error.code}); } catch { /* optional sink */ }
       if (!res.destroyed && !res.headersSent) {
-        const body = {error:error.message, code:error.code, retryable:error.retryable};
+        const body = {error:error.status === 404 && type === 'member' ? MEMBER_404 : error.message, code:error.code, retryable:error.retryable};
         if (error.status === 409 && error.snapshot_version) body.snapshot_version = error.snapshot_version;
         res.status(error.status).json(body);
       }
