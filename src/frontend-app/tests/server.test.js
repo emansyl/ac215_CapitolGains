@@ -41,7 +41,10 @@ for (const path of ["/api/search", "/api/ask"]) {
         body: JSON.stringify({ query: "   " }),
       });
       assert.strictEqual(resp.status, 400);
-      assert.deepStrictEqual(await resp.json(), { error: "Type a question first." });
+      // /api/ask now uses the chat contract's typed error shape; /api/search keeps the legacy body.
+      assert.deepStrictEqual(await resp.json(), path === "/api/ask"
+        ? { error: "Enter a question and a valid ticker.", code: "invalid_input", retryable: false }
+        : { error: "Type a question first." });
     } finally {
       server.close();
     }
@@ -197,4 +200,24 @@ test("fetchMatchedTrades calls the trade-matcher, and returns null when it fails
   } finally {
     fake.close();
   }
+});
+
+test("truncated_summary_qualifies_counts_and_totals and exchange_counts_visible", () => {
+  const trades = [...TRADES, { ...TRADES[0], txn_type: "E" }];
+  const { facts, summary } = factsWithTrades("Who in congress traded Microsoft?", null, "MSFT", { count: 40, trades });
+  assert.match(summary, /^Summary covers the newest 6 returned records out of 40 matched records; counts, totals, members and dates outside that subset are not included\./);
+  assert.match(summary, /1 exchange/);
+  assert.match(facts, /House trades in MSFT \(newest 6 of 40 matched trade reports\)/);
+});
+
+test("truncated_zero_sales_not_global_absence", () => {
+  const buys = TRADES.filter((t) => t.txn_type === "P");
+  const { summary } = factsWithTrades("Who in congress sold Microsoft?", null, "MSFT", { count: 900, trades: buys });
+  assert.match(summary, /^No House sales of MSFT in the newest \d+ returned records out of 900 matched records; this does not show there are none\./);
+  assert.doesNotMatch(summary, /found in the trade reports we have/);
+});
+
+test("parent_abort_is_not_optional_trade_fallback", async () => {
+  const controller = new AbortController(); controller.abort(Object.assign(new Error("gone"), { code: "cancelled" }));
+  await assert.rejects(fetchMatchedTrades("MSFT", "http://trades.test", { signal: controller.signal }), { code: "cancelled" });
 });

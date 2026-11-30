@@ -25,3 +25,8 @@ outputs/
 wandb/
 *.safetensors
 *.gguf
+
+# Vite build output (src/frontend-app/dist) and Playwright reports; rebuilt by npm run build / test:e2e.
+src/frontend-app/dist/
+src/frontend-app/test-results/
+src/frontend-app/playwright-report/

@@ -1,5 +1,6 @@
 // Report helpers and transitional legacy handlers. No resources are created at import.
 const crypto = require('node:crypto');
+const {requestJson} = require('./upstream.cjs');
 const LLM_MODEL = 'gemma3:1b';
 const MAX_QUERY_CHARS = 500;
 const RESULTS = 5;
@@ -57,15 +58,18 @@ function cleanQuery(raw) {
 // With several companies, each gets its own share of the results, so one company can't take every slot.
 async function retrieve(query, tickers, {signal} = {}) {
   // 1. Turn the question into a vector with the same model used for the documents.
-  const embedResp = await fetch(`${EMBEDDER_URL}/embed`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...(await authHeaders(EMBEDDER_URL)) },
+  // Bounded: auth + headers + body share a 20s deadline and the caller's signal; bad shapes are upstream errors.
+  const body = await requestJson(`${EMBEDDER_URL}/embed`, {
+    fetchImpl: fetch, authHeaders, signal, timeoutMs: 20000, method: "POST",
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ texts: [query], is_query: true }),
-    signal,
   });
-  const [vector] = (await embedResp.json()).vectors;
+  const vector = Array.isArray(body.vectors) ? body.vectors[0] : null;
+  if (!Array.isArray(vector) || !vector.length || !vector.every(Number.isFinite)) throw new Error("Invalid embedding response");
+  signal?.throwIfAborted();
 
   // 2. Find the closest chunks by cosine distance (<=> is pgvector's cosine distance operator).
+  // Pool-level query_timeout bounds the client wait and statement_timeout the server; neither is an HTTP cancel.
   const search = (ticker, limit) => pool.query(
     `SELECT doc_type, ticker, source, source_url, section, content, data_version, 1 - (embedding <=> $1::vector) AS similarity
      FROM chunks
@@ -93,6 +97,7 @@ function mergeResults(lists) {
 async function report(ticker, {signal} = {}) {
   signal?.throwIfAborted();
   const { rows } = await pool.query("SELECT report, facts, trades, data_version FROM reports WHERE ticker = $1", [ticker]);
+  signal?.throwIfAborted();
   return rows[0] || null;
 }
 
@@ -192,10 +197,16 @@ const members = (list, max = 3) =>
 
 // The answer's first lines, written by code from the stats. kind: "sell" | "buy" | null (all trades).
 // unknown: trades with no buy/sell on the form (scanned PTRs), left out when kind is set.
-function tradeSummary(ticker, s, kind = null, unknown = 0) {
+// scope: {returned, count} from the trade-matcher. When returned < count the stats describe a capped subset only.
+function tradeSummary(ticker, s, kind = null, unknown = 0, scope = null) {
   const noun = NOUN[kind] || "trade";
-  if (!s.n) return `No House ${noun}s of ${ticker} found in the trade reports we have.`;
-  const split = kind ? "" : ` (${[plural(s.buy, "buy"), plural(s.sell, "sell"), ...(s.unknown ? [`${s.unknown} unknown`] : [])].join(", ")})`;
+  const capped = scope && Number.isFinite(scope.count) && scope.returned < scope.count;
+  const cover = capped ? `Summary covers the newest ${scope.returned} returned records out of ${scope.count} matched records; ` +
+    "counts, totals, members and dates outside that subset are not included." : "";
+  if (!s.n) return capped
+    ? `No House ${noun}s of ${ticker} in the newest ${scope.returned} returned records out of ${scope.count} matched records; this does not show there are none. ${cover}`
+    : `No House ${noun}s of ${ticker} found in the trade reports we have.`;
+  const split = kind ? "" : ` (${[plural(s.buy, "buy"), plural(s.sell, "sell"), ...(s.exchange ? [plural(s.exchange, "exchange")] : []), ...(s.unknown ? [`${s.unknown} unknown`] : [])].join(", ")})`;
   const [from, to] = [monthYear(s.first), monthYear(s.last)];
   const range = s.first === s.last ? `on ${s.first}` : from === to ? `in ${from}` : `between ${from} and ${to}`;
   const lines = [
@@ -213,6 +224,7 @@ function tradeSummary(ticker, s, kind = null, unknown = 0) {
   if (unknown) notes.push(`${plural(unknown, "trade")} from scanned forms that don't show buy or sell`);
   if (notes.length) lines.push(`Amounts are reported as ranges. Not counted: ${notes.join("; ")}.`);
   else if (s.total) lines.push("Amounts are reported as ranges.");
+  if (cover) lines.unshift(cover);
   return lines.join(" ");
 }
 
@@ -231,6 +243,8 @@ async function fetchMatchedTrades(ticker, baseUrl = TRADE_API_URL, {signal} = {}
     if (!body.predictions_version) throw new Error("trade-matcher has no predictions loaded");
     return body;
   } catch (err) {
+    // Caller cancellation/deadline is not an optional-data failure: propagate instead of falling back.
+    if (signal?.aborted) throw signal.reason;
     log(`ask trades ${ticker} failed, using MS2 trades: ${err.message}`);
     return null;
   }
@@ -244,8 +258,11 @@ function factsWithTrades(query, row, ticker, matched) {
   const all = matched.trades || [];
   const picked = kind ? all.filter((t) => TXN_KIND[t.txn_type] === kind) : all;
   const unknown = kind ? all.filter((t) => !TXN_KIND[t.txn_type]).length : 0;
-  const summary = tradeSummary(ticker, tradeStats(picked), kind, unknown);
-  const block = `House trades in ${ticker} (all matched trade reports):\n${summary}`;
+  const scope = { returned: all.length, count: Number.isFinite(matched.count) ? matched.count : all.length };
+  const summary = tradeSummary(ticker, tradeStats(picked), kind, unknown, scope);
+  // fetchMatchedTrades only returns a body with predictions_version, so a loaded snapshot is already guaranteed here.
+  const whole = scope.returned >= scope.count;
+  const block = `House trades in ${ticker} (${whole ? "all matched trade reports" : `newest ${scope.returned} of ${scope.count} matched trade reports`}):\n${summary}`;
   return { facts: row ? `${row.facts}\n${block}` : block, summary };
 }
 

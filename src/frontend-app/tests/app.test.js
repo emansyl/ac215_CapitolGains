@@ -57,10 +57,51 @@ test('report service uses injected database and retains report statuses',async()
   assert.equal((await request('/api/report/TSLA')).status,404);
  });await runtime.close();
 });
-test('legacy static UI resolves independently of launch directory',async()=>{
- await withApp(createApp({staticDir:path.resolve(__dirname,'../public')}),async request=>{
-  assert.match(await(await request('/')).text(),/<!doctype html/i);
-  assert.match((await request('/app.js')).headers.get('content-type'),/javascript/);
+test('spa_deep_links_return_html_but_api_and_assets_do_not',async()=>{
+ const fs=require('node:fs'),os=require('node:os');
+ const dist=fs.mkdtempSync(path.join(os.tmpdir(),'cg-dist-'));
+ fs.mkdirSync(path.join(dist,'assets'));
+ fs.writeFileSync(path.join(dist,'index.html'),'<!doctype html><div id="root"></div>');
+ fs.writeFileSync(path.join(dist,'assets','app-abc123.js'),'console.log(1)');
+ const html={headers:{Accept:'text/html'}};
+ await withApp(createApp({staticDir:dist}),async request=>{
+  for(const route of ['/','/members','/members/m_'+'a'.repeat(64),'/companies/NVDA?tab=trades','/members/']){
+   const r=await request(route,html);assert.equal(r.status,200,route);assert.match(await r.text(),/<!doctype html/i);
+   assert.equal(r.headers.get('cache-control'),'no-cache');
+  }
+  const asset=await request('/assets/app-abc123.js');assert.equal(asset.status,200);
+  assert.match(asset.headers.get('cache-control'),/immutable/);
+  const missing=await request('/assets/missing.js',html);assert.equal(missing.status,404);assert.doesNotMatch(await missing.text(),/<div id="root">/);
+  const api=await request('/api/unknown',html);assert.equal(api.status,404);assert.equal((await api.json()).code,'not_found');
+  const unknownPage=await request('/nope/deeper',html);assert.equal(unknownPage.status,404);assert.match(await unknownPage.text(),/id="root"/);
+  const unknownJson=await request('/nope');assert.equal(unknownJson.status,404);assert.equal((await unknownJson.json()).code,'not_found');
+  assert.equal((await request('/index.html',html)).headers.get('cache-control'),'no-cache');
+ });
+ fs.rmSync(dist,{recursive:true,force:true});
+});
+test('api_config_exposes_only_injected_demo_flag',async()=>{
+ await withApp(createApp({}),async request=>assert.deepEqual(await(await request('/api/config')).json(),{demo_data:false}));
+ await withApp(createApp({publicConfig:{demo_data:true,secret:'x'}}),async request=>assert.deepEqual(await(await request('/api/config')).json(),{demo_data:true}));
+});
+test('app_composes_member_and_stream_routes',async()=>{
+ const {createMemberProxy}=require('../server/member-proxy.cjs');
+ const {createChatService,createChatHandlers}=require('../server/chat.cjs');
+ const version='sha256:'+'b'.repeat(64);const seen=[];
+ const members=createMemberProxy({baseUrl:'http://trades.test',fetchImpl:async url=>{seen.push(String(url));
+  return Response.json(String(url).includes('/members')?{members:[],total:0,returned:0,has_more:false,limit:50,offset:0,predictions_version:'gs://x',snapshot_version:version}
+   :{ticker:'NVDA',count:0,trades:[],total:0,returned:0,has_more:false,limit:200,offset:0,predictions_version:'gs://x',snapshot_version:version});}});
+ const context=require('./fixtures/context.json');
+ const service=createChatService({retrieve:async()=>context.results,factsForTickers:async()=>({facts:context.facts,summary:context.trade_summary}),
+  cache:{get:async()=>null,set:async()=>{}},generate:async(prompt,{onDelta})=>{await onDelta('Synthetic ');await onDelta('answer [1]');return 'Synthetic answer [1]';}});
+ const chat=createChatHandlers({service});
+ await withApp(createApp({chat,members}),async request=>{
+  const dir=await request('/api/members?query=smith');assert.equal(dir.status,200);assert.equal((await dir.json()).snapshot_version,version);
+  assert.equal((await request('/api/trades/nvda')).status,200);
+  assert.deepEqual(seen,['http://trades.test/members?query=smith&limit=50&offset=0','http://trades.test/trades/NVDA?limit=200&offset=0']);
+  const stream=await request('/api/ask/stream',post(JSON.stringify({query:'How did NVIDIA revenue change?',ticker:'NVDA'})));
+  assert.match(stream.headers.get('content-type'),/text\/event-stream/);
+  const events=[...(await stream.text()).matchAll(/^event: (\w+)$/gm)].map(m=>m[1]);
+  assert.deepEqual(events,['status','context','status','delta','delta','done']);
  });
 });
 
