@@ -1,6 +1,5 @@
 const {test}=require('node:test');const assert=require('node:assert/strict');const http=require('node:http');const express=require('express');const {once}=require('node:events');
 const {createChatService,createChatHandlers}=require('../server/chat.cjs');
-const {requestJson}=require('../server/upstream.cjs');
 const defer=()=>{let resolve;const promise=new Promise(r=>resolve=r);return {promise,resolve};};
 const frame=(text,done=false)=>JSON.stringify({message:{content:text},done})+'\n';
 function events(text){return text.split('\n\n').filter(x=>x.startsWith('event:')).map(x=>{const [event,data]=x.split('\n');return {event:event.slice(7),data:JSON.parse(data.slice(6))};});}

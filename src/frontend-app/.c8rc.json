@@ -1,0 +1,10 @@
+{
+  "all": true,
+  "src": ["."],
+  "include": ["server.js", "server/**/*.cjs"],
+  "exclude": ["tests/**", "e2e/**", "client/**", "dist/**", "scripts/**", "**/*.config.*"],
+  "check-coverage": true,
+  "lines": 50,
+  "reporter": ["text", "html", "lcov", "json-summary", "cobertura"],
+  "reports-dir": "coverage"
+}

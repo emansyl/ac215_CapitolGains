@@ -29,7 +29,7 @@ for (const name of helpers) {
  Object.defineProperty(exports, name, {enumerable: true, get: () => getDefaults().reports[name]});
 }
 Object.defineProperty(exports, 'app', {enumerable: true, get: () => getDefaults().app});
-exports.log = message => getDefaults().runtime.logger('legacy_log');
+exports.log = _message => getDefaults().runtime.logger('legacy_log');
 if (require.main === module) {
  const {app, runtime} = getDefaults();
  const port = process.env.PORT || 3000;

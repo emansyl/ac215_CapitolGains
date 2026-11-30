@@ -32,7 +32,7 @@ function createChatService({retrieve,factsForTickers,cache,generate,fetchImpl=gl
  const log=event=>{try{logger(event);}catch{}};
  async function optionalCache(method,args,signal) {
   const deadline=withDeadline(signal,bounds.cacheMs);
-  try {return await abortable(()=>cache?.[method](...args,{signal:deadline.signal}),deadline.signal);}catch(error){signal?.throwIfAborted();log(`answer_cache_${method}_failed`);return null;}finally{deadline.dispose();}
+  try {return await abortable(()=>cache?.[method](...args,{signal:deadline.signal}),deadline.signal);}catch(_error){signal?.throwIfAborted();log(`answer_cache_${method}_failed`);return null;}finally{deadline.dispose();}
  }
  async function prepare(input,{signal}={}) {
   const {query,ticker}=validateAskInput(input);const {tickers}=resolveScope(query,ticker);
