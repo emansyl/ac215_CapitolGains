@@ -137,24 +137,94 @@ def _page(snapshot, rows, limit, offset, key):
     }
 
 
-def directory_page(snapshot, *, query, limit, offset):
+_KINDS = {"P": "buy", "S": "sell", "S (partial)": "sell", "E": "exchange"}
+KIND_KEYS = ("buy", "sell", "exchange", "unclear")
+
+
+def kind_of(txn_type):
+    """buy/sell/exchange, or "unclear" when the type was not reliably extracted."""
+    return _KINDS.get(txn_type, "unclear")
+
+
+def _kind_counts(rows):
+    counts = Counter(kind_of(r["txn_type"]) for r in rows)
+    return {f"{k}_count": counts.get(k, 0) for k in KIND_KEYS}
+
+
+DIRECTORY_SORTS = ("name", "recent", "trades")
+
+
+def directory_page(snapshot, *, query, limit, offset, sort="name"):
     members = []
     for mid, member in snapshot.members.items():
         if _normal(query) not in _normal(member["name"]):
             continue
         rows = snapshot.by_member[mid]
         latest = next((r["trade_date"] for r in rows if _date(r["trade_date"])), None)
-        members.append({**member, "trade_count": len(rows), "latest_trade_date": latest})
+        members.append({**member, "trade_count": len(rows), "latest_trade_date": latest, **_kind_counts(rows)})
     members.sort(key=lambda m: (_normal(m["name"]), _normal(m["state_district"]), m["id"]))
+    # Stable secondary sorts keep the name order as the tie-breaker.
+    if sort == "recent":
+        members.sort(key=lambda m: -_date(m["latest_trade_date"]))
+    elif sort == "trades":
+        members.sort(key=lambda m: -m["trade_count"])
     return _page(snapshot, members, limit, offset, "members")
 
 
+def _month_keys(today, months):
+    y, m = today.year, today.month
+    keys = []
+    for _ in range(months):
+        keys.append(f"{y:04d}-{m:02d}")
+        y, m = (y - 1, 12) if m == 1 else (y, m - 1)
+    return keys[::-1]
+
+
+def activity_summary(snapshot, rows, *, today, months=24, recent=25, top=10):
+    """Counts by buy/sell/exchange/unclear. Dates outside [window start, today] are excluded from the
+    monthly chart and the recent feed (the source contains OCR misreads such as year 1268 or future dates)."""
+    keys = _month_keys(today, months)
+    start, end = date.fromisoformat(keys[0] + "-01").toordinal(), today.toordinal()
+    monthly = {k: dict.fromkeys(KIND_KEYS, 0) for k in keys}
+    totals = Counter()
+    tickers = {}
+    dated = []
+    for r in rows:
+        kind = kind_of(r["txn_type"])
+        totals[kind] += 1
+        day = _date(r["trade_date"])
+        in_window = start <= day <= end
+        if in_window:
+            monthly[r["trade_date"][:7]][kind] += 1
+        if 0 < day <= end:
+            dated.append(r)
+        key = _ticker_key(r["ticker"])
+        if key:
+            t = tickers.setdefault(
+                key, {"ticker": key, "asset": r["asset_text"], **dict.fromkeys(KIND_KEYS, 0), "total": 0}
+            )
+            t[kind] += 1
+            t["total"] += 1
+    dated.sort(key=lambda r: (-_date(r["trade_date"]), r["row_id"]))
+    member_ids = {r["member_id"] for r in rows if r["member_id"]}
+    return {
+        "totals": {"trades": len(rows), "members": len(member_ids), **{k: totals.get(k, 0) for k in KIND_KEYS}},
+        "window": {"from": keys[0], "to": keys[-1], "today": today.isoformat()},
+        "monthly": [{"month": k, **monthly[k]} for k in keys],
+        "top_tickers": sorted(tickers.values(), key=lambda t: (-t["total"], t["ticker"]))[:top],
+        "recent": [{**_copy(r), "kind": kind_of(r["txn_type"])} for r in dated[:recent]],
+        "undated": sum(1 for r in rows if not _date(r["trade_date"])),
+        "predictions_version": snapshot.predictions_version,
+        "snapshot_version": snapshot.snapshot_version,
+    }
+
+
 def member_trade_page(snapshot, member_id, *, ticker, kind, limit, offset):
-    kinds = {"P": "buy", "S": "sell", "S (partial)": "sell", "E": "exchange"}
     rows = [
         r
         for r in snapshot.by_member[member_id]
-        if (ticker is None or _ticker_key(r["ticker"]) == ticker) and (kind is None or kinds.get(r["txn_type"]) == kind)
+        if (ticker is None or _ticker_key(r["ticker"]) == ticker)
+        and (kind is None or _KINDS.get(r["txn_type"]) == kind)
     ]
     return {"member": _copy(snapshot.members[member_id]), **_page(snapshot, rows, limit, offset, "trades")}
 

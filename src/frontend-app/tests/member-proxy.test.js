@@ -8,7 +8,7 @@ const version='sha256:'+'a'.repeat(64), mid='m_'+'b'.repeat(64);
 const page={total:0,returned:0,has_more:false,limit:50,offset:0,predictions_version:'fixture.jsonl',snapshot_version:version,trades:[],members:[]};
 async function withProxy(options,run){
  const proxy=createMemberProxy({baseUrl:'http://upstream.test',authHeaders:async()=>({Authorization:'Bearer secret'}),...options});
- const app=express();app.use('/api/members',proxy.router);app.get('/api/trades/:ticker',proxy.tickerTrades);
+ const app=express();app.use('/api/members',proxy.router);app.get('/api/trades/:ticker',proxy.tickerTrades);app.get('/api/activity',proxy.activity);
  const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
  const base=`http://127.0.0.1:${server.address().port}`;
  try{await run((p,o)=>fetch(base+p,o),base);}finally{server.closeAllConnections();await new Promise(r=>server.close(r));}
@@ -103,4 +103,16 @@ test('proxy_client_disconnect_is_not_logged_as_upstream_error',async()=>{
   await ready;req.destroy();await done;await new Promise(r=>setImmediate(r));
  });
  assert.equal(logs.some(d=>d.code==='upstream_error'),false);
+});
+test('proxy_activity_and_sort_are_validated_and_forwarded',async()=>{
+ const seen=[];
+ await withProxy({fetchImpl:async url=>{seen.push(new URL(String(url)));return Response.json(new URL(String(url)).pathname==='/activity'?{recent:[],monthly:[],snapshot_version:version}:page);}},async request=>{
+  assert.equal((await request('/api/activity')).status,200);
+  assert.equal((await request(`/api/activity?member_id=${mid}`)).status,200);
+  assert.equal((await request('/api/activity?ticker=nvda')).status,200);
+  assert.equal((await request('/api/members?sort=trades')).status,200);
+  for(const bad of ['/api/activity?limit=5','/api/activity?member_id=x',`/api/activity?member_id=${mid}&ticker=NVDA`,'/api/activity?ticker=bad!','/api/members?sort=bogus'])
+   assert.equal((await request(bad)).status,422,bad);
+ });
+ assert.deepEqual(seen.map(u=>u.pathname+u.search),['/activity?','/activity?member_id='+mid,'/activity?ticker=NVDA','/members?sort=trades&limit=50&offset=0'].map(s=>s.replace(/\?$/,'')));
 });

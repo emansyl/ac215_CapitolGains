@@ -116,3 +116,44 @@ def test_member_ticker_filter_matches_normalized_ticker_index(rows):
     assert ticker_trade_page(s, "BRK.B", include_unsure=True, limit=50, offset=0)["count"] == 1
     assert member_trade_page(s, mid, ticker="BRK.B", kind=None, limit=50, offset=0)["total"] == 1
     assert s.rows[0]["ticker"] == " brk.b "  # source value preserved
+
+
+def test_activity_summary_buckets_kinds_and_drops_bad_dates():
+    from datetime import date
+
+    from trade_matcher.member_index import activity_summary
+
+    base = {"member": "A Person", "state_district": "ZZ01", "asset_text": "x", "amount_range": None, "owner": None}
+    rows = [
+        {**base, "ticker": "NVDA", "txn_type": "P", "trade_date": "2026-10-02"},
+        {**base, "ticker": "nvda", "txn_type": "S (partial)", "trade_date": "2026-09-30"},
+        {**base, "ticker": "MSFT", "txn_type": None, "trade_date": "1268-03-01"},
+        {**base, "ticker": None, "txn_type": "E", "trade_date": "2027-01-01"},
+        {**base, "member": "B Person", "ticker": "MSFT", "txn_type": "S", "trade_date": None},
+    ]
+    s = snap(rows)
+    a = activity_summary(s, s.rows, today=date(2026, 11, 30), months=3)
+    assert a["totals"] == {"trades": 5, "members": 2, "buy": 1, "sell": 2, "exchange": 1, "unclear": 1}
+    assert [m["month"] for m in a["monthly"]] == ["2026-09", "2026-10", "2026-11"]
+    assert a["monthly"][0]["sell"] == 1 and a["monthly"][1]["buy"] == 1
+    assert sum(m[k] for m in a["monthly"] for k in ("buy", "sell", "exchange", "unclear")) == 2
+    assert [r["trade_date"] for r in a["recent"]] == ["2026-10-02", "2026-09-30", "1268-03-01"]
+    assert a["recent"][0]["kind"] == "buy"
+    assert a["top_tickers"] == [
+        {"ticker": "MSFT", "asset": "x", "buy": 0, "sell": 1, "exchange": 0, "unclear": 1, "total": 2},
+        {"ticker": "NVDA", "asset": "x", "buy": 1, "sell": 1, "exchange": 0, "unclear": 0, "total": 2},
+    ]
+    assert a["undated"] == 1
+
+
+def test_directory_kind_counts_and_sorts(rows):
+    s = snap(rows)
+    page = directory_page(s, query="", limit=50, offset=0)
+    for m in page["members"]:
+        assert sum(m[f"{k}_count"] for k in ("buy", "sell", "exchange", "unclear")) == m["trade_count"]
+    by_trades = directory_page(s, query="", limit=50, offset=0, sort="trades")["members"]
+    assert [m["trade_count"] for m in by_trades] == sorted((m["trade_count"] for m in by_trades), reverse=True)
+    by_recent = directory_page(s, query="", limit=50, offset=0, sort="recent")["members"]
+    assert [m["latest_trade_date"] or "" for m in by_recent] == sorted(
+        (m["latest_trade_date"] or "" for m in by_recent), reverse=True
+    )

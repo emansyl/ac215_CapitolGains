@@ -180,3 +180,26 @@ def test_slow_prediction_load_does_not_delay_matcher(client, monkeypatch, rules)
     finally:
         release.set()
         t.join(5)
+
+
+def test_activity_endpoint_scopes_and_validation(client):
+    assert client.get("/activity").status_code == 503
+    api.load_predictions(str(FIXTURE))
+    everyone = client.get("/activity").json()
+    assert everyone["totals"]["trades"] == len(api.state.snapshot.rows)
+    assert len(everyone["monthly"]) == 24 and everyone["snapshot_version"].startswith("sha256:")
+    mid = member_id_for("Synthetic Alex Example", "ZZ-01")
+    one = client.get("/activity", params={"member_id": mid}).json()
+    assert one["member"]["id"] == mid and one["totals"]["members"] == 1
+    assert client.get("/activity?ticker=NVDA").json()["ticker"] == "NVDA"
+    assert client.get("/activity", params={"member_id": "m_" + "0" * 64}).status_code == 404
+    for bad in ["member_id=x", "ticker=AAPL!", f"member_id={mid}&ticker=NVDA", "other=1", "version=oops"]:
+        assert client.get("/activity?" + bad).status_code == 422
+    assert client.get("/activity?version=sha256:" + "0" * 64).status_code == 409
+
+
+def test_directory_sort_param(client):
+    api.load_predictions(str(FIXTURE))
+    counts = [m["trade_count"] for m in client.get("/members?sort=trades").json()["members"]]
+    assert counts == sorted(counts, reverse=True)
+    assert client.get("/members?sort=bogus").status_code == 422
