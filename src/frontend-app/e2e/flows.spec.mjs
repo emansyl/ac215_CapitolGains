@@ -19,10 +19,10 @@ test('search -> member -> filtered trades -> company report -> Back restores fil
   await page.getByRole('button', {name: 'Search', exact: true}).click();
   await expect(page).toHaveURL(/query=Alex/);
   // Same disclosed name, different districts: separate disclosure groups, never merged.
-  await expect(page.locator('ul.members li')).toHaveCount(3);
-  const card = page.locator('ul.members li', {hasText: 'ZZ-01'});
-  const name = await card.locator('h2 a').textContent();
-  await card.locator('h2 a').click();
+  await expect(page.locator('ul.member-rows li')).toHaveCount(3);
+  const card = page.locator('ul.member-rows li', {hasText: 'ZZ-01'});
+  const name = await card.locator('.mr-name a').textContent();
+  await card.locator('.mr-name a').click();
   await expect(page.getByRole('heading', {level: 1, name})).toBeFocused();
   await expect(page.getByText('3 recorded trades found')).toBeVisible();
   await page.getByLabel('Ticker').fill('nvda');
@@ -30,9 +30,9 @@ test('search -> member -> filtered trades -> company report -> Back restores fil
   await expect(page).toHaveURL(/ticker=NVDA/);
   await expect(page.getByText('2 recorded trades found')).toBeVisible();
   // Exact duplicate disclosures are both kept.
-  await expect(page.locator('table tbody tr')).toHaveCount(2);
-  for (const link of await page.locator('table tbody td:nth-child(2) a').allTextContents()) expect(link).toBe('NVDA');
-  await page.locator('table tbody td:nth-child(2) a').first().click();
+  await expect(page.locator('table.trades tbody tr')).toHaveCount(2);
+  for (const link of await page.locator('table.trades tbody td:nth-child(2) a').allTextContents()) expect(link).toBe('NVDA');
+  await page.locator('table.trades tbody td:nth-child(2) a').first().click();
   await expect(page).toHaveURL(/\/companies\/NVDA\?tab=trades/);
   await expect(page.getByRole('heading', {name: 'Matched ticker trades'})).toBeVisible();
   await page.getByRole('link', {name: 'Overview'}).click();
@@ -47,7 +47,7 @@ test('search -> member -> filtered trades -> company report -> Back restores fil
 
 test('direct deep links load built assets; unknown API stays JSON 404', async ({page, request}) => {
   await page.goto('/members');
-  const href = await page.locator('ul.members h2 a').first().getAttribute('href');
+  const href = await page.locator('ul.member-rows .mr-name a').first().getAttribute('href');
   const direct = await page.goto(href);
   expect(direct.status()).toBe(200);
   await expect(page.getByRole('link', {name: 'Back to House Members'})).toHaveAttribute('href', '/members');
@@ -67,7 +67,7 @@ test('trade-only company keeps trades, explains missing report, hides Ask', asyn
   await expect(page.getByRole('heading', {name: 'Financial report unavailable for this ticker'})).toBeVisible();
   await expect(page.getByRole('heading', {level: 1})).toHaveText('TSLA trades');
   await expect(page.getByRole('navigation', {name: 'Company sections'})).toHaveCount(0);
-  await expect(page.locator('table tbody tr').first()).toBeVisible();
+  await expect(page.locator('table.trades tbody tr').first()).toBeVisible();
   await expect(page.getByText(/questions are unavailable here/)).toBeVisible();
   await expect(page.getByRole('button', {name: 'Ask'})).toHaveCount(0);
 });
@@ -87,9 +87,11 @@ test('paging carries the snapshot version; a replaced snapshot resets to page on
 test('service unavailable shows retry; empty search and unknown member are explicit', async ({page, request}) => {
   await control(request, '/__test/trades/down');
   await page.goto('/members');
-  await expect(page.getByRole('alert')).toContainText('Trade data is temporarily unavailable.');
+  const listAlert = page.getByRole('alert').filter({hasText: 'Trade data is temporarily unavailable.'});
+  await expect(listAlert).toBeVisible();
+  await expect(page.getByRole('alert').filter({hasText: 'Activity charts are unavailable'})).toBeVisible();
   await control(request, '/__test/trades/up');
-  await page.getByRole('button', {name: 'Try again'}).click();
+  await listAlert.getByRole('button', {name: 'Try again'}).click();
   await expect(page.getByText(/^\d+ members found$/)).toBeVisible();
   await page.getByLabel('Member name').fill('zzzz');
   await page.getByRole('button', {name: 'Search', exact: true}).click();
@@ -106,7 +108,7 @@ test('hostile URL query and row text stay inert', async ({page}) => {
   await page.goto('/members?offset=-1&bogus=1');
   await expect(page.getByText('Invalid URL parameters. Showing the first page.')).toBeVisible();
   await page.goto('/members?query=Hostile');
-  await page.locator('ul.members h2 a').first().click();
+  await page.locator('ul.member-rows .mr-name a').first().click();
   await expect(page.getByRole('heading', {level: 1})).toHaveText('Synthetic <img src=x onerror=alert(1)> Hostile');
   await expect(page.getByText('<script>alert(1)</script> NVDA')).toBeVisible();
   await expect(page.getByRole('link', {name: /View filing for/})).toHaveCount(0);
@@ -121,7 +123,7 @@ test.describe('375px mobile', () => {
   test('member detail fits without page scroll; uncertainty and filings reachable; keyboard focus', async ({page}) => {
     await page.goto('/members?query=Synthetic%20Alex');
     // This disclosure group (no district) has an uncertain ticker match.
-    await page.locator('ul.members li', {hasText: 'District not reported'}).locator('h2 a').click();
+    await page.locator('ul.member-rows li', {hasText: 'District not reported'}).locator('.mr-name a').click();
     await expect(page.getByText(/recorded trades? found/)).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await expect(page.getByRole('region', {name: 'Recorded trades'})).toBeVisible();

@@ -19,6 +19,7 @@ import re
 import threading
 import time
 from contextlib import asynccontextmanager
+from datetime import date
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query, Request
@@ -28,7 +29,10 @@ from pydantic import BaseModel, Field
 from trade_matcher import storage
 from trade_matcher.logging_setup import request_log, setup_logging
 from trade_matcher.member_index import (
+    DIRECTORY_SORTS,
+    KIND_KEYS,
     PredictionSnapshot,
+    activity_summary,
     build_snapshot,
     directory_page,
     member_trade_page,
@@ -206,6 +210,11 @@ def _ticker(value):
     return value
 
 
+def _kind(kind):
+    if kind is not None and kind not in KIND_KEYS:
+        raise HTTPException(422, "invalid kind")
+
+
 def _paging(offset, version):
     if (offset > 0 and version is None) or (version is not None and not re.fullmatch(r"sha256:[0-9a-f]{64}", version)):
         raise HTTPException(422, "valid snapshot version required")
@@ -225,14 +234,17 @@ def members(
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
     version: str | None = None,
+    sort: str = "name",
 ):
-    _params(request, {"query", "limit", "offset", "version"})
+    _params(request, {"query", "limit", "offset", "version", "sort"})
+    if sort not in DIRECTORY_SORTS:
+        raise HTTPException(422, "invalid sort")
     query = query.strip()
     if len(query) > 100:
         raise HTTPException(422, "query too long")
     _paging(offset, version)
     snapshot = ready_snapshot()
-    return _conflict(snapshot, version) or directory_page(snapshot, query=query, limit=limit, offset=offset)
+    return _conflict(snapshot, version) or directory_page(snapshot, query=query, limit=limit, offset=offset, sort=sort)
 
 
 @app.get("/members/{member_id}/trades")
@@ -250,8 +262,7 @@ def member_trades(
         raise HTTPException(422, "invalid member ID")
     if ticker is not None:
         ticker = _ticker(ticker)
-    if kind is not None and kind not in {"buy", "sell", "exchange"}:
-        raise HTTPException(422, "invalid kind")
+    _kind(kind)
     _paging(offset, version)
     snapshot = ready_snapshot()
     conflict = _conflict(snapshot, version)
@@ -262,17 +273,52 @@ def member_trades(
     return member_trade_page(snapshot, member_id, ticker=ticker, kind=kind, limit=limit, offset=offset)
 
 
+@app.get("/activity")
+def activity(request: Request, member_id: str | None = None, ticker: str | None = None, version: str | None = None):
+    """Buy/sell/unclear activity for everyone, one member, or one ticker: monthly counts, top tickers, latest trades."""
+    _params(request, {"member_id", "ticker", "version"})
+    if member_id is not None and ticker is not None:
+        raise HTTPException(422, "use member_id or ticker, not both")
+    if member_id is not None and not re.fullmatch(r"m_[0-9a-f]{64}", member_id):
+        raise HTTPException(422, "invalid member ID")
+    if ticker is not None:
+        ticker = _ticker(ticker)
+    _paging(0, version)
+    snapshot = ready_snapshot()
+    conflict = _conflict(snapshot, version)
+    if conflict:
+        return conflict
+    if member_id is not None:
+        if member_id not in snapshot.members:
+            raise HTTPException(404, "member unavailable in this snapshot")
+        rows, scope = snapshot.by_member[member_id], {"member": dict(snapshot.members[member_id])}
+    elif ticker is not None:
+        rows, scope = snapshot.by_ticker.get(ticker, ()), {"ticker": ticker}
+    else:
+        today = date.today()
+        key = (snapshot.snapshot_version, today)
+        if _activity_cache.get("key") != key:
+            _activity_cache.update(key=key, value=activity_summary(snapshot, snapshot.rows, today=today))
+        return _activity_cache["value"]
+    return {**scope, **activity_summary(snapshot, rows, today=date.today())}
+
+
+_activity_cache: dict = {}
+
+
 @app.get("/trades/{ticker}")
 def trades(
     ticker: str,
     request: Request,
     limit: int = Query(50, ge=1, le=500),
     include_unsure: bool = True,
+    kind: str | None = None,
     offset: int = Query(0, ge=0),
     version: str | None = None,
 ):
-    _params(request, {"limit", "include_unsure", "offset", "version"})
+    _params(request, {"limit", "include_unsure", "kind", "offset", "version"})
     ticker = _ticker(ticker)
+    _kind(kind)
     _paging(offset, version)
     snapshot = state.snapshot
     if snapshot is None:
@@ -291,6 +337,6 @@ def trades(
     conflict = _conflict(snapshot, version)
     if conflict:
         return conflict
-    result = ticker_trade_page(snapshot, ticker, include_unsure=include_unsure, limit=limit, offset=offset)
+    result = ticker_trade_page(snapshot, ticker, include_unsure=include_unsure, kind=kind, limit=limit, offset=offset)
     request.state.log = {"ticker": ticker, "count": result["count"]}
     return result

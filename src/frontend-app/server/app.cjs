@@ -20,6 +20,7 @@ function createApp({reports, chat, members, logger, staticDir, publicConfig = {d
  if (chat?.stream) app.post('/api/ask/stream', handler(chat.stream));
  if (members?.router) app.use('/api/members', members.router);
  if (members?.tickerTrades) app.get('/api/trades/:ticker', handler(members.tickerTrades));
+ if (members?.activity) app.get('/api/activity', handler(members.activity));
  app.use('/api', (req,res) => res.status(404).json({error:'API route not found.',code:'not_found',retryable:false}));
  if (staticDir) {
   const root = path.resolve(staticDir);

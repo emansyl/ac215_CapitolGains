@@ -22,7 +22,7 @@ async function shot(page, name, note, {full = true} = {}) {
 const ask = async (page, q) => { await page.getByLabel('Question').fill(q); await page.getByRole('button', {name: 'Ask', exact: true}).click(); };
 const alexZZ01 = async page => {
   await page.goto(B + '/members?query=Alex');
-  await page.locator('ul.members li', {hasText: 'ZZ-01'}).locator('h2 a').click();
+  await page.locator('ul.member-rows li', {hasText: 'ZZ-01'}).locator('.mr-name a').click();
   await page.getByText(/recorded trades? found/).waitFor();
 };
 try {
@@ -67,11 +67,11 @@ try {
   await page.locator('details.ask-disclosure').scrollIntoViewIfNeeded();
   await shot(page, 'desktop-member-ask-no-sources.png', 'Member-page Ask: scope disclaimer; no-sources terminal state without generation.', {full: false});
   await page.goto(B + '/members/m_' + '0'.repeat(64));
-  await page.getByRole('alert').waitFor();
+  await page.getByRole('alert').first().waitFor();
   await shot(page, 'desktop-member-not-found.png', 'Valid-format unknown member ID: explicit not-available state.', {full: false});
   await fetch(B + '/__test/trades/down', {method: 'POST'});
   await page.goto(B + '/members');
-  await page.getByRole('alert').waitFor();
+  await page.getByRole('alert').first().waitFor();
   await shot(page, 'desktop-trades-unavailable.png', 'Trade service unavailable (503): error with Try again, no false empty state.', {full: false});
   await fetch(B + '/__test/trades/up', {method: 'POST'});
   await page.goto(B + '/members');
@@ -82,7 +82,7 @@ try {
   await page.getByText('The trade dataset changed.', {exact: false}).waitFor();
   await shot(page, 'desktop-snapshot-changed.png', 'Snapshot replaced while on page 2: 409 -> reset to page 1 with announcement.', {full: false});
   await page.goto(B + '/companies/TSLA?tab=trades');
-  await page.locator('table tbody tr').first().waitFor();
+  await page.locator('table.trades tbody tr').first().waitFor();
   await shot(page, 'desktop-company-trades-only.png', 'Ticker outside report coverage: trades kept, report-unavailable copy, Ask hidden with reason.', {full: false});
   await desktop.close();
 

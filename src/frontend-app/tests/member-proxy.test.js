@@ -8,7 +8,7 @@ const version='sha256:'+'a'.repeat(64), mid='m_'+'b'.repeat(64);
 const page={total:0,returned:0,has_more:false,limit:50,offset:0,predictions_version:'fixture.jsonl',snapshot_version:version,trades:[],members:[]};
 async function withProxy(options,run){
  const proxy=createMemberProxy({baseUrl:'http://upstream.test',authHeaders:async()=>({Authorization:'Bearer secret'}),...options});
- const app=express();app.use('/api/members',proxy.router);app.get('/api/trades/:ticker',proxy.tickerTrades);
+ const app=express();app.use('/api/members',proxy.router);app.get('/api/trades/:ticker',proxy.tickerTrades);app.get('/api/activity',proxy.activity);
  const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
  const base=`http://127.0.0.1:${server.address().port}`;
  try{await run((p,o)=>fetch(base+p,o),base);}finally{server.closeAllConnections();await new Promise(r=>server.close(r));}
@@ -16,7 +16,7 @@ async function withProxy(options,run){
 test('proxy_forwards_validated_member_and_ticker_queries',async()=>{
  const seen=[];
  await withProxy({fetchImpl:async(url,opts)=>{seen.push(String(url));assert.equal(opts.headers.Authorization,'Bearer secret');return Response.json({...page,trades:[{member_id:null,owner:null,ocr:null}]});}},async request=>{
-  for(const p of ['/api/members?query=%20Jane%20&limit=10',`/api/members/${mid}/trades?ticker=brk.b&kind=sell`,`/api/trades/nvda?include_unsure=false&offset=1&version=${encodeURIComponent(version)}`]){
+  for(const p of ['/api/members?query=%20Jane%20&limit=10',`/api/members/${mid}/trades?ticker=brk.b&kind=sell`,`/api/trades/nvda?include_unsure=false&offset=1&version=${encodeURIComponent(version)}`,`/api/members/${mid}/trades?kind=unclear`,'/api/trades/NVDA?kind=sell']){
    const res=await request(p);assert.equal(res.status,200);assert.equal(res.headers.get('Authorization'),null);
    const body=await res.json();assert.equal(body.snapshot_version,version);assert.equal(body.trades[0].member_id,null);assert.equal(body.trades[0].ocr,null);
   }
@@ -26,11 +26,13 @@ test('proxy_forwards_validated_member_and_ticker_queries',async()=>{
  assert.equal(new URL(seen[1]).pathname,`/members/${mid}/trades`);
  assert.equal(new URL(seen[1]).searchParams.get('ticker'),'BRK.B');
  assert.equal(new URL(seen[2]).pathname,'/trades/NVDA');
+ assert.equal(new URL(seen[3]).searchParams.get('kind'),'unclear');
+ assert.equal(new URL(seen[4]).searchParams.get('kind'),'sell');
 });
 test('proxy_rejects_duplicate_query_and_invalid_id',async()=>{
  let calls=0;
  await withProxy({fetchImpl:async()=>{calls++;return Response.json(page);}},async request=>{
-  for(const p of ['/api/members?limit=1&limit=2','/api/members?limit[]=1','/api/members?x=1','/api/members?offset=1','/api/members?limit=1.5','/api/members?limit=101','/api/members?version=oops','/api/members?query='+'x'.repeat(101),'/api/members/bad/trades','/api/trades/AAPL!?limit=5',`/api/members/${mid}/trades?kind=unknown`,'/api/trades/NVDA?include_unsure=no'])
+  for(const p of ['/api/members?limit=1&limit=2','/api/members?limit[]=1','/api/members?x=1','/api/members?offset=1','/api/members?limit=1.5','/api/members?limit=101','/api/members?version=oops','/api/members?query='+'x'.repeat(101),'/api/members/bad/trades','/api/trades/AAPL!?limit=5',`/api/members/${mid}/trades?kind=unknown`,'/api/trades/NVDA?kind=all','/api/trades/NVDA?include_unsure=no'])
    assert.equal((await request(p)).status,422,p);
  });assert.equal(calls,0);
 });
@@ -103,4 +105,16 @@ test('proxy_client_disconnect_is_not_logged_as_upstream_error',async()=>{
   await ready;req.destroy();await done;await new Promise(r=>setImmediate(r));
  });
  assert.equal(logs.some(d=>d.code==='upstream_error'),false);
+});
+test('proxy_activity_and_sort_are_validated_and_forwarded',async()=>{
+ const seen=[];
+ await withProxy({fetchImpl:async url=>{seen.push(new URL(String(url)));return Response.json(new URL(String(url)).pathname==='/activity'?{recent:[],monthly:[],snapshot_version:version}:page);}},async request=>{
+  assert.equal((await request('/api/activity')).status,200);
+  assert.equal((await request(`/api/activity?member_id=${mid}`)).status,200);
+  assert.equal((await request('/api/activity?ticker=nvda')).status,200);
+  assert.equal((await request('/api/members?sort=trades')).status,200);
+  for(const bad of ['/api/activity?limit=5','/api/activity?member_id=x',`/api/activity?member_id=${mid}&ticker=NVDA`,'/api/activity?ticker=bad!','/api/members?sort=bogus'])
+   assert.equal((await request(bad)).status,422,bad);
+ });
+ assert.deepEqual(seen.map(u=>u.pathname+u.search),['/activity?','/activity?member_id='+mid,'/activity?ticker=NVDA','/members?sort=trades&limit=50&offset=0'].map(s=>s.replace(/\?$/,'')));
 });

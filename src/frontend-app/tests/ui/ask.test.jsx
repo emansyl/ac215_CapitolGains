@@ -36,7 +36,7 @@ async function ask(question){
   await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Ask'}));});
 }
 
-test('sources_before_text: passages and facts render before any generated text',async()=>{
+test('sources_before_text: sources arrive first, then the answer renders above them',async()=>{
   const {streams}=controlledStreams();
   mount(<AskPanel ticker="NVDA"/>);
   await ask('How did NVIDIA revenue change?');
@@ -45,14 +45,20 @@ test('sources_before_text: passages and facts render before any generated text',
   expect(screen.getByRole('status')).toHaveTextContent('Retrieving sources');
   await s.send('context',context);
   expect(screen.getByText('Synthetic retrieval passage for deterministic tests.')).toBeInTheDocument();
-  expect(screen.getByText(context.facts)).toBeVisible();
-  expect(screen.getByRole('heading',{name:'Computed facts'})).toBeVisible();
+  expect(screen.getByText(context.facts)).toBeInTheDocument();
+  expect(screen.getByText('Computed facts',{selector:'summary'})).toBeVisible();
+  expect(screen.getByRole('heading',{name:'Sources used'})).toBeVisible();
   expect(screen.queryByRole('heading',{name:'Generated answer'})).toBeNull();
+  expect(screen.getByText(/Writing the answer/)).toBeVisible();
   expect(screen.getByText(/Sources: NVDA/)).toBeVisible();
   await s.send('status',{stage:'generating'});
   await s.send('delta',{text:'Revenue rose [1].'});
-  expect(screen.getByRole('heading',{name:'Generated answer'})).toBeVisible();
+  const generated=screen.getByRole('heading',{name:'Generated answer'});
+  expect(generated).toBeVisible();
   expect(screen.getByText(/Revenue rose/)).toBeVisible();
+  expect(screen.queryByText(/Writing the answer/)).toBeNull();
+  const sources=screen.getByRole('heading',{name:'Sources used'});
+  expect(generated.compareDocumentPosition(sources)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
 test('stop_preserves_partial_and_sources and Retry is offered',async()=>{

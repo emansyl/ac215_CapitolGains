@@ -2,7 +2,7 @@
 // production image. It answers as:
 //   - model-deploy:   POST /embed                      -> fixed 384-number vectors
 //   - llm (Ollama):   POST /api/chat                   -> NDJSON stream of word chunks, then done:true
-//   - trade-matcher:  GET /trades/:ticker, /members, /members/:id/trades (same shapes as trade_matcher/api.py)
+//   - trade-matcher:  GET /trades/:ticker, /members, /members/:id/trades, /activity (same shapes as trade_matcher/api.py)
 // POST /__control switches failure modes (embedStatus, llmStatus, tradeStatus, predictionsReady, delayMs);
 // GET /__state reads counters (generations).
 const http = require("node:http");
@@ -40,6 +40,8 @@ const ROWS = [
   trade("Fixture Scanned Member", "MSFT", null, { amount_range: null, owner: null, ocr: true, unsure: true, method: "model" }),
 ];
 const KIND = { P: "buy", S: "sell", "S (partial)": "sell", E: "exchange" };
+const kindOf = (r) => KIND[r.txn_type] || "unclear";
+const zero = () => ({ buy: 0, sell: 0, exchange: 0, unclear: 0 });
 const byDate = (a, b) => (b.trade_date || "").localeCompare(a.trade_date || "") || a.row_id.localeCompare(b.row_id);
 
 function page(url, items, extra = {}) {
@@ -54,12 +56,41 @@ function page(url, items, extra = {}) {
 function members() {
   const groups = new Map();
   for (const r of ROWS) {
-    const g = groups.get(r.member_id) || { id: r.member_id, name: r.member, state_district: r.state_district, trade_count: 0, latest_trade_date: null };
+    const g = groups.get(r.member_id) || { id: r.member_id, name: r.member, state_district: r.state_district, trade_count: 0, latest_trade_date: null, buy_count: 0, sell_count: 0, exchange_count: 0, unclear_count: 0 };
     g.trade_count++;
+    g[kindOf(r) + "_count"]++;
     if (r.trade_date && (!g.latest_trade_date || r.trade_date > g.latest_trade_date)) g.latest_trade_date = r.trade_date;
     groups.set(r.member_id, g);
   }
   return [...groups.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+// Same shape as trade_matcher.member_index.activity_summary (24-month window ending this month).
+function activity(scope) {
+  const now = new Date(), today = now.toISOString().slice(0, 10), months = [];
+  for (let i = 23; i >= 0; i--) {
+    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
+    months.push(d.toISOString().slice(0, 7));
+  }
+  const monthly = Object.fromEntries(months.map((m) => [m, { month: m, ...zero() }]));
+  const totals = { trades: scope.length, members: new Set(scope.map((r) => r.member_id).filter(Boolean)).size, ...zero() };
+  const tickers = new Map();
+  for (const r of scope) {
+    totals[kindOf(r)]++;
+    if (r.trade_date && monthly[r.trade_date.slice(0, 7)]) monthly[r.trade_date.slice(0, 7)][kindOf(r)]++;
+    if (r.ticker) {
+      const t = tickers.get(r.ticker) || { ticker: r.ticker, asset: r.asset_text, ...zero(), total: 0 };
+      t[kindOf(r)]++;
+      t.total++;
+      tickers.set(r.ticker, t);
+    }
+  }
+  return {
+    totals, window: { from: months[0], to: months.at(-1), today }, monthly: Object.values(monthly),
+    top_tickers: [...tickers.values()].sort((a, b) => b.total - a.total || a.ticker.localeCompare(b.ticker)).slice(0, 10),
+    recent: scope.filter((r) => r.trade_date && r.trade_date <= today).sort(byDate).slice(0, 25).map((r) => ({ ...r, kind: kindOf(r) })),
+    undated: scope.filter((r) => !r.trade_date).length,
+    predictions_version: state.predictionsReady ? PREDICTIONS : null, snapshot_version: state.predictionsReady ? SNAPSHOT : null,
+  };
 }
 
 const server = http.createServer(async (req, res) => {
@@ -109,7 +140,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     // trade-matcher API
-    if (path.startsWith("/trades/") || path === "/members" || path.startsWith("/members/")) {
+    if (path.startsWith("/trades/") || path === "/members" || path.startsWith("/members/") || path === "/activity") {
       if (state.tradeStatus !== 200) return send(state.tradeStatus, { detail: "fixture matcher unavailable" });
       const version = url.searchParams.get("version");
       if (version && version !== SNAPSHOT) return send(409, { detail: "prediction snapshot changed", snapshot_version: SNAPSHOT });
@@ -117,15 +148,25 @@ const server = http.createServer(async (req, res) => {
     if (path.startsWith("/trades/")) {
       const ticker = decodeURIComponent(path.split("/")[2] || "").toUpperCase();
       const includeUnsure = url.searchParams.get("include_unsure") !== "false";
-      const rows = ROWS.filter((r) => r.ticker === ticker && (includeUnsure || !r.unsure)).sort(byDate);
+      const k = url.searchParams.get("kind");
+      const rows = ROWS.filter((r) => r.ticker === ticker && (includeUnsure || !r.unsure) && (!k || kindOf(r) === k)).sort(byDate);
       const { slice, ...rest } = page(url, rows, { ticker, include_unsure: includeUnsure });
       return send(200, { count: rows.length, trades: slice, ...rest });
     }
     if (path === "/members") {
       const q = norm(url.searchParams.get("query") || "") || "";
       const list = members().filter((m) => !q || m.name.toLowerCase().includes(q));
+      const sort = url.searchParams.get("sort");
+      if (sort === "recent") list.sort((a, b) => (b.latest_trade_date || "").localeCompare(a.latest_trade_date || ""));
+      if (sort === "trades") list.sort((a, b) => b.trade_count - a.trade_count);
       const { slice, ...rest } = page(url, list);
       return send(200, { members: slice, ...rest });
+    }
+    if (path === "/activity") {
+      const mid = url.searchParams.get("member_id"), ticker = url.searchParams.get("ticker");
+      const scope = mid ? ROWS.filter((r) => r.member_id === mid) : ticker ? ROWS.filter((r) => r.ticker === ticker.toUpperCase()) : ROWS;
+      if (mid && !scope.length) return send(404, { detail: "member unavailable in this snapshot" });
+      return send(200, activity(scope));
     }
     const member = path.match(/^\/members\/([^/]+)\/trades$/);
     if (member) {
@@ -133,7 +174,7 @@ const server = http.createServer(async (req, res) => {
       const mine = ROWS.filter((r) => r.member_id === id);
       if (!mine.length) return send(404, { detail: "member unavailable in this snapshot" });
       const t = url.searchParams.get("ticker"), k = url.searchParams.get("kind");
-      const rows = mine.filter((r) => (!t || r.ticker === t.toUpperCase()) && (!k || KIND[r.txn_type] === k)).sort(byDate);
+      const rows = mine.filter((r) => (!t || r.ticker === t.toUpperCase()) && (!k || kindOf(r) === k)).sort(byDate);
       const { slice, ...rest } = page(url, rows, { member: { id, name: mine[0].member, state_district: mine[0].state_district } });
       return send(200, { trades: slice, ...rest });
     }

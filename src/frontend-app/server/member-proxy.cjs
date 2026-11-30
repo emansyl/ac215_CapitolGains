@@ -22,18 +22,21 @@ function failure(status) {
   return Object.assign(new Error(message), {status, code, retryable});
 }
 function validate(req, type) {
-  const allowed = new Set(['limit', 'offset', 'version', ...(type === 'directory' ? ['query'] : type === 'member' ? ['ticker', 'kind'] : ['include_unsure'])]);
+  const extra = {directory: ['query', 'sort'], member: ['ticker', 'kind'], ticker: ['include_unsure', 'kind'], activity: ['member_id', 'ticker']}[type];
+  const allowed = new Set([...(type === 'activity' ? [] : ['limit', 'offset']), 'version', ...extra]);
   const input = new URL(req.originalUrl, 'http://local.invalid').searchParams;
   const params = new URLSearchParams();
   for (const [key, value] of input) {
     if (!allowed.has(key) || params.has(key)) throw failure(422);
     params.set(key, value);
   }
-  for (const [key, max, fallback] of [['limit', type === 'directory' ? 100 : 500, type === 'ticker' ? 200 : 50], ['offset', Number.MAX_SAFE_INTEGER, 0]]) {
+  for (const [key, max, fallback] of type === 'activity' ? [] : [['limit', type === 'directory' ? 100 : 500, type === 'ticker' ? 200 : 50], ['offset', Number.MAX_SAFE_INTEGER, 0]]) {
     const value = params.get(key) ?? String(fallback);
     if (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value)) || Number(value) > max || Number(value) < (key === 'limit' ? 1 : 0)) throw failure(422);
     params.set(key, String(Number(value)));
   }
+  if (params.has('sort') && !['name', 'recent', 'trades'].includes(params.get('sort'))) throw failure(422);
+  if (params.has('member_id') && (!MEMBER.test(params.get('member_id')) || params.has('ticker'))) throw failure(422);
   const version = params.get('version');
   if ((version !== null && !VERSION.test(version)) || (Number(params.get('offset')) > 0 && version === null)) throw failure(422);
   if (params.has('query')) {
@@ -46,9 +49,9 @@ function validate(req, type) {
     if (!TICKER.test(ticker)) throw failure(422);
     params.set('ticker', ticker);
   }
-  if (params.has('kind') && !['buy', 'sell', 'exchange'].includes(params.get('kind'))) throw failure(422);
+  if (params.has('kind') && !['buy', 'sell', 'exchange', 'unclear'].includes(params.get('kind'))) throw failure(422);
   if (params.has('include_unsure') && !['true', 'false'].includes(params.get('include_unsure'))) throw failure(422);
-  let path = '/members';
+  let path = type === 'activity' ? '/activity' : '/members';
   if (type === 'member') {
     if (!MEMBER.test(req.params.id)) throw failure(422);
     path += '/' + encodeURIComponent(req.params.id) + '/trades';
@@ -113,7 +116,7 @@ function createMemberProxy({baseUrl, authHeaders = async () => ({}), fetchImpl =
         body = await Promise.race([requestPage({url, authHeaders, fetchImpl, signal}), cancelled]);
       } finally { signal.removeEventListener('abort', onAbort); }
       if (type === 'ticker' && body.snapshot_version === null) throw failure(503);
-      if (!Array.isArray(body[type === 'directory' ? 'members' : 'trades'])) throw failure(502);
+      if (!Array.isArray(body[{directory: 'members', activity: 'recent'}[type] || 'trades'])) throw failure(502);
       if (!res.destroyed) res.json(body);
     } catch (cause) {
       controller.abort(cause);
@@ -133,6 +136,6 @@ function createMemberProxy({baseUrl, authHeaders = async () => ({}), fetchImpl =
   };
   router.get('/', handler('directory'));
   router.get('/:id/trades', handler('member'));
-  return {router, tickerTrades: handler('ticker')};
+  return {router, tickerTrades: handler('ticker'), activity: handler('activity')};
 }
 module.exports = {createMemberProxy};

@@ -79,13 +79,15 @@ function createTradeUpstream(state) {
   app.get('/members', (req, res) => {
     const groups = new Map();
     for (const r of rows) if (r.member_id) {
-      const g = groups.get(r.member_id) || {id: r.member_id, name: r.member, state_district: r.state_district, trade_count: 0, latest_trade_date: null};
-      g.trade_count++; if (r.trade_date && (!g.latest_trade_date || r.trade_date > g.latest_trade_date)) g.latest_trade_date = r.trade_date;
+      const g = groups.get(r.member_id) || {id: r.member_id, name: r.member, state_district: r.state_district, trade_count: 0, latest_trade_date: null, buy_count: 0, sell_count: 0, exchange_count: 0, unclear_count: 0};
+      g.trade_count++; g[(KIND[r.txn_type] || 'unclear') + '_count']++; if (r.trade_date && (!g.latest_trade_date || r.trade_date > g.latest_trade_date)) g.latest_trade_date = r.trade_date;
       groups.set(r.member_id, g);
     }
     const q = norm(req.query.query || '') || '';
     const list = [...groups.values()].filter(m => !q || norm(m.name).includes(q))
       .sort((a, b) => norm(a.name).localeCompare(norm(b.name)) || (a.state_district || '').localeCompare(b.state_district || '') || a.id.localeCompare(b.id));
+    if (req.query.sort === 'recent') list.sort((a, b) => (b.latest_trade_date || '').localeCompare(a.latest_trade_date || ''));
+    if (req.query.sort === 'trades') list.sort((a, b) => b.trade_count - a.trade_count);
     const {_slice, ...body} = page(req, list, {});
     res.json({members: _slice, ...body});
   });
@@ -94,12 +96,33 @@ function createTradeUpstream(state) {
     if (!mine.length) return res.status(404).json({detail: 'unknown member'});
     const member = {id: req.params.id, name: mine[0].member, state_district: mine[0].state_district};
     const t = req.query.ticker, k = req.query.kind;
-    const list = mine.filter(r => (!t || (r.ticker || '').toUpperCase() === t) && (!k || KIND[r.txn_type] === k)).sort(byDate);
+    const list = mine.filter(r => (!t || (r.ticker || '').toUpperCase() === t) && (!k || (KIND[r.txn_type] || 'unclear') === k)).sort(byDate);
     const {_slice, ...body} = page(req, list, {member});
     res.json({trades: _slice.map(strip), ...body});
   });
+  // Same shape as trade-matcher /activity (24-month window ending this month).
+  app.get('/activity', (req, res) => {
+    const scope = req.query.member_id ? rows.filter(r => r.member_id === req.query.member_id) : req.query.ticker ? rows.filter(r => r.ticker === req.query.ticker) : rows;
+    if (req.query.member_id && !scope.length) return res.status(404).json({detail: 'unknown member'});
+    const kind = r => KIND[r.txn_type] || 'unclear', zero = () => ({buy: 0, sell: 0, exchange: 0, unclear: 0});
+    const now = new Date(), months = [];
+    for (let i = 23; i >= 0; i--) { const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1)); months.push(d.toISOString().slice(0, 7)); }
+    const monthly = Object.fromEntries(months.map(m => [m, zero()])), totals = zero(), tickers = new Map();
+    for (const r of scope) {
+      totals[kind(r)]++;
+      if (r.trade_date && monthly[r.trade_date.slice(0, 7)]) monthly[r.trade_date.slice(0, 7)][kind(r)]++;
+      if (r.ticker) { const t = tickers.get(r.ticker) || {ticker: r.ticker, asset: r.asset_text, ...zero(), total: 0}; t[kind(r)]++; t.total++; tickers.set(r.ticker, t); }
+    }
+    const today = now.toISOString().slice(0, 10);
+    res.json({...(req.query.ticker ? {ticker: req.query.ticker} : {}),
+      totals: {trades: scope.length, members: new Set(scope.map(r => r.member_id).filter(Boolean)).size, ...totals},
+      window: {from: months[0], to: months.at(-1), today}, monthly: months.map(m => ({month: m, ...monthly[m]})),
+      top_tickers: [...tickers.values()].sort((a, b) => b.total - a.total || a.ticker.localeCompare(b.ticker)).slice(0, 10),
+      recent: scope.filter(r => r.trade_date && r.trade_date <= today).sort(byDate).slice(0, 25).map(r => ({...strip(r), kind: kind(r)})),
+      undated: scope.filter(r => !r.trade_date).length, predictions_version: 'fixture://synthetic/predictions.jsonl', snapshot_version: state.version});
+  });
   app.get('/trades/:ticker', (req, res) => {
-    const list = rows.filter(r => r.ticker === req.params.ticker && (req.query.include_unsure !== 'false' || !r.unsure)).sort(byDate);
+    const list = rows.filter(r => r.ticker === req.params.ticker && (req.query.include_unsure !== 'false' || !r.unsure) && (!req.query.kind || (KIND[r.txn_type] || 'unclear') === req.query.kind)).sort(byDate);
     const {_slice, ...body} = page(req, list, {ticker: req.params.ticker, include_unsure: req.query.include_unsure !== 'false'});
     res.json({count: list.length, trades: _slice.map(strip), ...body});
   });

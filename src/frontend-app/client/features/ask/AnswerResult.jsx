@@ -34,6 +34,7 @@ export function AnswerResult({answer,onStop,onRetry}){
   const {context,status,text,question,ticker,id}=answer;
   const prefix=`ask-${id}`;
   const scope=context?.tickers?.length?context.tickers.join(', '):ticker||'All available company sources';
+  const hasFacts=Boolean(context?.facts||context?.trade_summary);
   const canRetry=status==='stopped'||(status==='failed'&&answer.error?.retryable!==false);
   return <section className="answer card" aria-label="Answer">
     <p className="question"><span className="muted">Question</span><br/><strong>{question}</strong></p>
@@ -42,16 +43,22 @@ export function AnswerResult({answer,onStop,onRetry}){
       {answer.active&&<button type="button" onClick={onStop}>Stop</button>}
       {canRetry&&<button type="button" onClick={onRetry}>Retry</button>}
     </div>
-    {(context?.facts||context?.trade_summary)&&<div id={`${prefix}-facts`} className="facts">
-      <h3>Computed facts</h3>
-      <p className="muted">Deterministic figures from filings and disclosure records, not model-generated.</p>
-      {context.facts&&<p className="prewrap">{context.facts}</p>}
-      {context.trade_summary&&<p className="prewrap">{context.trade_summary}</p>}
-    </div>}
-    {text&&<div className="generated">
+    {text?<div className="generated">
       <h3>Generated answer</h3>
-      <p className="prewrap" data-testid="answer-text">{citedText(text,prefix,context?.results?.length||0,Boolean(context?.facts||context?.trade_summary))}</p>
+      <p className="prewrap" data-testid="answer-text">{citedText(text,prefix,context?.results?.length||0,hasFacts)}</p>
+    </div>:answer.active&&<p className="answer-pending muted">Writing the answer… The first answer after the site has been idle can take about 40 seconds.</p>}
+    {context&&<div className="evidence">
+      <h3>Sources used</h3>
+      {hasFacts&&<div id={`${prefix}-facts`} className="facts">
+        <details>
+          <summary>Computed facts</summary>
+          <p className="muted">Deterministic figures from filings and disclosure records, not model-generated.</p>
+          {context.facts&&<p className="prewrap">{context.facts}</p>}
+          {context.trade_summary&&<p className="prewrap">{context.trade_summary}</p>}
+        </details>
+      </div>}
+      <h4>Source passages</h4>
+      <SourcePassages prefix={prefix} results={context.results}/>
     </div>}
-    {context&&<div><h3>Source passages</h3><SourcePassages prefix={prefix} results={context.results}/></div>}
   </section>;
 }

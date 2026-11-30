@@ -13,7 +13,7 @@ test('sources arrive before any answer text, then an authoritative complete answ
   await page.goto('/companies/NVDA');
   await ask(page, 'Slowly: how did NVIDIA revenue change?');
   await expect(page.getByRole('heading', {name: 'Source passages'})).toBeVisible();
-  await expect(page.getByRole('heading', {name: 'Computed facts'})).toBeVisible();
+  await expect(page.locator('summary', {hasText: 'Computed facts'})).toBeVisible();
   await expect(page.getByText('Sources: NVDA · Source snapshot 139f9cc7e3db')).toBeVisible();
   await expect(answerText(page)).toHaveCount(0);
   await expect(page.getByText('Sources ready. Generating answer…')).toBeVisible();
@@ -65,7 +65,7 @@ test('model failure mid-answer and failed first attempt are retryable errors', a
 test('no sources ends with an explicit message and no generation', async ({page, request}) => {
   const before = await state(request);
   await page.goto('/members?query=Synthetic%20Alex');
-  await page.locator('ul.members h2 a').first().click();
+  await page.locator('ul.member-rows .mr-name a').first().click();
   await page.getByText('Ask about company filings').click();
   await expect(page.getByText('They are not filtered to this member or these trade filters.')).toBeVisible();
   await ask(page, 'nothing matches zzz');
