@@ -1,0 +1,16 @@
+import React from 'react';
+import {Link,useParams,useSearchParams} from 'react-router-dom';
+import {getJson} from '../../api/http';
+import {useResource} from '../../hooks/useResource';
+import {AsyncState} from '../../components/AsyncState';
+import {TradesTable} from '../../components/TradesTable';
+import {ReportOverview} from './ReportOverview';
+import {FinancialsTable} from './FinancialsTable';
+export const companies=['AAPL','AMZN','GOOGL','MSFT','NVDA'];
+export function CompanyPage(){const {ticker}=useParams();const [params]=useSearchParams(); const tab=params.get('tab')||'overview';
+ const report=useResource('report:'+ticker,({signal})=>getJson(`/api/report/${encodeURIComponent(ticker)}`,{signal}));
+ const trades=useResource('trades:'+ticker,({signal})=>getJson(`/api/trades/${encodeURIComponent(ticker)}?limit=50&offset=0`,{signal}));
+ return <><div className="company-choices" aria-label="Supported reports">{companies.map(t=><Link key={t} to={`/companies/${t}`}>{t}</Link>)}</div><h1 tabIndex="-1">{ticker} company report</h1><nav aria-label="Company sections">{['overview','financials','trades'].map(t=><Link aria-current={tab===t?'page':undefined} key={t} to={`?tab=${t}`}>{t[0].toUpperCase()+t.slice(1)}</Link>)}</nav>
+ {report.status==='error'&&report.error.status===404?<section role="status"><h2>Financial report unavailable for this ticker</h2><p>Choose a supported report above. Available ticker trades remain below.</p></section>:<AsyncState resource={report} label="company report">{r=>tab==='financials'?<FinancialsTable report={r}/>:tab==='trades'?<p>Report: {r.company} · {r.fiscal_year} · Snapshot: {r.data_version}</p>:<ReportOverview report={r}/>}</AsyncState>}
+ <section className="card"><h2>Matched ticker trades</h2><AsyncState resource={trades} label="Could not load matched trades">{data=>data.trades.length?<TradesTable rows={data.trades} showMember/>:<p>No recorded trades in the loaded snapshot.</p>}</AsyncState></section></>;
+}
