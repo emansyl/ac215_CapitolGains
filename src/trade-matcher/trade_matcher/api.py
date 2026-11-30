@@ -6,12 +6,15 @@
     POST /match/batch       {"items": [...up to 100...]} -> [Match]
     GET  /trades/{ticker}   matched trades from the latest batch prediction, newest first
 
-The model and predictions load in a background thread at startup, so the container listens immediately (Cloud
+The model and predictions load in separate background threads at startup, so the container listens immediately (Cloud
 Run's startup probe passes) and /match answers with the rule baseline until the model is ready, instead of
 timing out. Config is env vars only (no rebuild to switch models): MODEL_URI, PREDICTIONS_URI, MATCHER_BACKEND.
 """
 
+import hashlib
 import json
+import re
+from pathlib import Path
 import logging
 import os
 import threading
@@ -25,6 +28,9 @@ from pydantic import BaseModel, Field
 from trade_matcher import storage
 from trade_matcher.logging_setup import request_log, setup_logging
 from trade_matcher.predict import TradeMatcher
+from trade_matcher.member_index import (
+    PredictionSnapshot, build_snapshot, directory_page, member_trade_page, ticker_trade_page,
+)
 
 log = logging.getLogger("trade-matcher-api")
 
@@ -43,42 +49,51 @@ class State:
         self.matcher: TradeMatcher | None = None
         self.status = "starting"  # starting -> loading -> ok | degraded
         self.error: str | None = None
-        self.predictions: dict[str, list[dict]] = {}
-        self.predictions_version: str | None = None
+        self.snapshot: PredictionSnapshot | None = None
 
 
 state = State()
 
 
 def load(model_uri: str | None, predictions_uri: str | None, backend: str):
-    """Runs in a thread. Rules come up first (seconds), then the model (a minute or so on CPU)."""
+    """Prediction browsing and matcher readiness have independent failure and latency domains:
+    predictions load on their own thread so a slow or hung download never delays /match."""
+    def predictions():
+        try:
+            load_predictions(predictions_uri)
+        except Exception:
+            log.exception("prediction startup load failed")
+    loader = threading.Thread(target=predictions, daemon=True) if predictions_uri else None
+    if loader:
+        loader.start()
     try:
         state.matcher = TradeMatcher()
         state.status = "loading"
-        if predictions_uri:
-            load_predictions(predictions_uri)
         if backend == "finetuned" and model_uri:
             state.matcher.load_model(storage.resolve_model_uri(model_uri))
         state.status = "ok"
-    except Exception as exc:  # serve the rule baseline rather than crash; /health says why
+    except Exception as exc:
         log.exception("startup load failed")
         state.error = f"{type(exc).__name__}: {exc}"
         state.status = "degraded" if state.matcher else "error"
+    if loader:
+        loader.join()
 
 
 def load_predictions(uri: str):
-    if not uri.endswith(".jsonl"):  # a pointer file holding the latest predictions URI
+    if not uri.endswith(".jsonl"):
         uri = storage.read_text(uri).strip()
-    by_ticker: dict[str, list[dict]] = {}
-    for line in storage.read_text(uri).splitlines():
-        if line.strip():
-            row = json.loads(line)
-            if row.get("ticker"):
-                by_ticker.setdefault(row["ticker"], []).append(row)
-    for rows in by_ticker.values():
-        rows.sort(key=lambda r: r.get("trade_date") or "", reverse=True)
-    state.predictions, state.predictions_version = by_ticker, uri
-    log.info(f"loaded predictions for {len(by_ticker)} tickers from {uri}")
+    # Hash actual bytes, including line endings; text-mode reads normalize CRLF.
+    if storage.is_gcs(uri):
+        from google.cloud import storage as gcs
+        bucket, _, name = uri.removeprefix("gs://").partition("/")
+        content = gcs.Client().bucket(bucket).blob(name).download_as_bytes()
+    else:
+        content = Path(uri).read_bytes()
+    rows = [json.loads(line) for line in content.decode("utf-8").splitlines() if line.strip()]
+    snapshot = build_snapshot(rows, uri, hashlib.sha256(content).hexdigest())
+    state.snapshot = snapshot
+    log.info("loaded prediction snapshot with %s rows", len(snapshot.rows))
 
 
 @asynccontextmanager
@@ -130,11 +145,14 @@ def ready_matcher() -> TradeMatcher:
 @app.get("/health")
 def health():
     m = state.matcher
+    snapshot = state.snapshot
     return {
         "status": state.status,
         "backend": m.backend if m else None,
         "model_version": m.model_version if m else None,
-        "predictions_tickers": len(state.predictions),
+        "predictions_tickers": len(snapshot.by_ticker) if snapshot else 0,
+        "predictions_ready": snapshot is not None,
+        "snapshot_version": snapshot.snapshot_version if snapshot else None,
         "error": state.error,
     }
 
@@ -159,14 +177,83 @@ def match_batch(req: BatchRequest, request: Request):
     return [r.to_dict() for r in results]
 
 
+def ready_snapshot() -> PredictionSnapshot:
+    snapshot = state.snapshot
+    if snapshot is None:
+        raise HTTPException(503, "prediction snapshot unavailable")
+    return snapshot
+
+
+def _params(request, allowed):
+    seen = set()
+    for key, _ in request.query_params.multi_items():
+        if key not in allowed or key in seen:
+            raise HTTPException(422, "unknown or duplicate query parameter")
+        seen.add(key)
+
+
+def _ticker(value):
+    value = value.strip().upper()
+    if not re.fullmatch(r"[A-Z][A-Z0-9.\-]{0,9}", value):
+        raise HTTPException(422, "invalid ticker")
+    return value
+
+
+def _paging(offset, version):
+    if (offset > 0 and version is None) or (version is not None and not re.fullmatch(r"sha256:[0-9a-f]{64}", version)):
+        raise HTTPException(422, "valid snapshot version required")
+
+
+def _conflict(snapshot, version):
+    if version is not None and version != snapshot.snapshot_version:
+        return JSONResponse({"detail": "prediction snapshot changed", "snapshot_version": snapshot.snapshot_version}, status_code=409)
+
+
+@app.get("/members")
+def members(request: Request, query: str = "", limit: int = Query(50, ge=1, le=100),
+            offset: int = Query(0, ge=0), version: str | None = None):
+    _params(request, {"query", "limit", "offset", "version"})
+    query = query.strip()
+    if len(query) > 100:
+        raise HTTPException(422, "query too long")
+    _paging(offset, version)
+    snapshot = ready_snapshot()
+    return _conflict(snapshot, version) or directory_page(snapshot, query=query, limit=limit, offset=offset)
+
+
+@app.get("/members/{member_id}/trades")
+def member_trades(member_id: str, request: Request, ticker: str | None = None, kind: str | None = None,
+                  limit: int = Query(50, ge=1, le=500), offset: int = Query(0, ge=0), version: str | None = None):
+    _params(request, {"ticker", "kind", "limit", "offset", "version"})
+    if not re.fullmatch(r"m_[0-9a-f]{64}", member_id):
+        raise HTTPException(422, "invalid member ID")
+    if ticker is not None:
+        ticker = _ticker(ticker)
+    if kind is not None and kind not in {"buy", "sell", "exchange"}:
+        raise HTTPException(422, "invalid kind")
+    _paging(offset, version)
+    snapshot = ready_snapshot()
+    conflict = _conflict(snapshot, version)
+    if conflict:
+        return conflict
+    if member_id not in snapshot.members:
+        raise HTTPException(404, "member unavailable in this snapshot")
+    return member_trade_page(snapshot, member_id, ticker=ticker, kind=kind, limit=limit, offset=offset)
+
+
 @app.get("/trades/{ticker}")
-def trades(ticker: str, request: Request, limit: int = Query(50, ge=1, le=500), include_unsure: bool = True):
-    ticker = ticker.upper()
-    rows = [r for r in state.predictions.get(ticker, []) if include_unsure or not r.get("unsure")]
-    request.state.log = {"ticker": ticker, "count": len(rows)}
-    return {
-        "ticker": ticker,
-        "count": len(rows),
-        "predictions_version": state.predictions_version,
-        "trades": rows[:limit],
-    }
+def trades(ticker: str, request: Request, limit: int = Query(50, ge=1, le=500), include_unsure: bool = True,
+           offset: int = Query(0, ge=0), version: str | None = None):
+    _params(request, {"limit", "include_unsure", "offset", "version"})
+    ticker = _ticker(ticker)
+    _paging(offset, version)
+    snapshot = state.snapshot
+    if snapshot is None:
+        return {"ticker": ticker, "count": 0, "total": 0, "returned": 0, "has_more": False,
+                "limit": limit, "offset": offset, "predictions_version": None, "snapshot_version": None, "trades": []}
+    conflict = _conflict(snapshot, version)
+    if conflict:
+        return conflict
+    result = ticker_trade_page(snapshot, ticker, include_unsure=include_unsure, limit=limit, offset=offset)
+    request.state.log = {"ticker": ticker, "count": result["count"]}
+    return result
