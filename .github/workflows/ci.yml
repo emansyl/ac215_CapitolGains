@@ -53,7 +53,9 @@ jobs:
             src/${{ matrix.service }}/htmlcov
 
   node-tests:
-    name: node + UI tests and build (frontend-app)
+    # Name must stay "node --test (frontend-app)": branch protection requires that exact check name.
+    # It runs the Node server tests, the Vitest UI tests and the production build.
+    name: node --test (frontend-app)
     runs-on: ubuntu-latest
     defaults:
       run:
