@@ -74,11 +74,17 @@ Delivery notes must retain actual limitations: observed filers only, disclosed a
 
 ## Prepared release procedure (integration, November 29, 2026)
 
-State at preparation (checked 23:00 ET, not a release check): public `frontend-app` `/health` and
-`/api/report/NVDA` returned 200; `trade-matcher-api` was cold-starting (`status:"starting"`,
-`predictions_version:null`) and has no `/members` route yet (404, expected before release). Local gcloud
-still needs interactive reauthentication (`gcloud auth login`). Docker Desktop was unpaused and the image
-built and passed `scripts/image-smoke.sh` locally.
+State at preparation (checked 23:00–23:50 ET, read-only, not a release check):
+
+- Inventory (`dschwartz@g.harvard.edu`, after reauthentication): `frontend-app-00009-pmv` (image tag `415fa47`,
+  timeout 300 s), `trade-matcher-api-00013-sfr` (`d740afb`, timeout 60 s), `llm-00006-f2g` (`415fa47`,
+  timeout 300 s); each 100% traffic. Timeouts are already >= 180 s for frontend and llm, so the selective
+  script leaves them unchanged; `3_deploy.sh` on the CD path sets them to 180 s explicitly.
+- `trade-matcher-api` scales to zero. Each cold start reports `starting` for ~10 s, loads 3,017 tickers of
+  predictions (`tm-20261109-161156`) by ~11 s, then `ok` with the fine-tuned model at ~60 s. Early
+  `starting` readings during planning were cold starts, not a fault. The release gate waits up to 5 min.
+- Public frontend `/health` and `/api/report/NVDA` return 200; `/members` does not exist yet (expected).
+- Docker Desktop was unpaused; the image built and passed `scripts/image-smoke.sh` locally.
 
 **Release owner: choose exactly one.**
 
