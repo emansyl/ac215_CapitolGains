@@ -1,7 +1,7 @@
 # CapitolGains frontend, member browsing, and streaming
 
 Date: November 29, 2026
-Status: proposed design; implementation not started
+Status: planning baseline with designer refinements; implementation not started
 
 ## Scope and intent
 
@@ -28,7 +28,7 @@ All technical choices below are implementation proposals, not decisions Daniel h
 
 ## Navigation and UI
 
-Two primary destinations: **House Members** and **Companies**. Propose House Members as the landing page; Daniel can choose Companies instead. Use shareable URLs for selected member/ticker and preserve browser back/forward navigation.
+Two primary destinations: **House Members** and **Companies**. Daniel selected House Members as the default landing page on November 29, 2026. Use shareable URLs for selected member/ticker and preserve browser back/forward navigation.
 
 - House Members: searchable, paginated member list; selected-member heading; latest trade date and coverage note; recent trades newest first; buy/sell and ticker filters; clear page controls.
 - This directory means filers observed in the loaded corpus, not a complete roster of current representatives. A current-member roster, portraits, party enrichment, and canonical person mapping are outside this delivery.
@@ -61,7 +61,7 @@ The Python service owns member grouping and pagination; Express provides same-or
 - `GET /members?query=&limit=50&offset=0`: `{members:[{id,name,state_district,trade_count,latest_trade_date}],total,limit,offset,predictions_version}`. Count and latest date refer to the complete loaded member group, not the current page.
 - `GET /members/:id/trades?limit=50&offset=0&ticker=&kind=`: `{member:{id,name,state_district},trades,total,limit,offset,predictions_version}`. Filter before paginating; default newest transaction date first, undated rows last, deterministic tie ordering. `kind` is buy/sell/exchange; no filter includes unknown transaction types.
 - Return 503 when no prediction snapshot has loaded, 404 for an unknown ID in a loaded snapshot, and 200 with an empty list for a valid zero-result filter. Validate pagination and filters. Bounds prevent unbounded responses.
-- Include `returned` and `has_more` alongside `total`. Subsequent page requests carry the first response's version; if it changes, return a conflict and restart pagination rather than mix snapshots.
+- Include `returned` and `has_more` alongside `total`. Preserve `predictions_version` as the source URI and add content-derived `snapshot_version`; subsequent page requests carry `version=<snapshot_version>`. If it changes, return a conflict and restart pagination rather than mix snapshots. A URI alone does not detect replacement at the same location. Directory limits are 1–100, trades 1–500, default 50.
 - Keep existing ticker endpoints compatible. The prediction artifact may contain duplicate/amended disclosures; do not silently deduplicate economically distinct rows or imply audited totals.
 
 ## Streaming contract and robustness
@@ -104,3 +104,19 @@ Agree exact exported module signatures before editing. Use one integration check
 - Save fresh evidence under `docs/evidence/`: at minimum a member page screenshot, report screenshot, and streamed-answer screenshot; optionally a brief recording. Label fixture-backed evidence explicitly. A live end-to-end claim requires actual database, model, and prediction services.
 
 Acceptance: React production build works in the existing service; all four scoped deliverables are demonstrated; relevant tests pass; partial failures and missing datasets are visibly explained; evidence is fresh and reproducible. Deployment to the shared live service is a separate final action after the implementation is reviewable.
+
+## Designer refinements incorporated for implementation planning
+
+Read `frontend-design-review.md` alongside this design. Its seven pre-build recommendations are included in the implementation plan:
+
+- Use separate `/members` and `/members/:id` screens. Preserve directory and detail state in URL query parameters, do not auto-select a member, and keep financial tabs within Companies.
+- Keep member trades first. Member detail has an optional company-filings Ask disclosure below the table with explicit scope copy; it never inherits the previously viewed company's ticker. Company Ask uses its named company scope.
+- Distinguish “Most recent recorded transaction” from “Snapshot”; do not infer update time from either. Use the review's coverage, amount-range, missing-data, and recovery copy.
+- Add nullable `member_id` to ticker trade rows for safe cross-navigation. Unsupported financial reports must not hide available ticker trades.
+- Use normal-contrast uncertainty badges, keyboard/touch explanations, safe filing links, and expandable numbered passages. Remove legacy lateness claims throughout the migrated interface.
+- Define stopped, interrupted, retry, and no-source states explicitly. Partial text and available context survive failure; a retry replaces an attempt rather than append to it.
+- Verify keyboard focus, 375px page containment, table-region scrolling, reduced motion, and status announcements. Capture actual rendered screens and streaming behavior.
+
+## Switchover constraint
+
+Daniel confirmed on November 29 that nobody currently uses the project and downtime during a necessary switchover is acceptable. Prefer a simple ordered trade-API then frontend deployment with rollback revisions recorded. Do not add a zero-downtime migration architecture. Planning may investigate live service/data access; this planning task does not execute a production deployment.
