@@ -75,7 +75,7 @@ cp "$WORK/gcloud.ok" "$WORK/bin/gcloud"
 # The broad CD path (deploy.yml -> 3_deploy.sh) must keep the same project pinning and 180 s timeouts.
 : > "$LOG"; TAG=abc1234 "$HERE/3_deploy.sh" > /dev/null
 check "3_deploy: every gcloud call names the project" '! grep -v -- "--project capitolgains-512204" "$LOG" | grep -q .'
-check "3_deploy: frontend and llm timeout 180" 'grep "^run deploy frontend-app" "$LOG" | grep -q -- "--timeout 180" && grep "^run deploy llm" "$LOG" | grep -q -- "--timeout 180"'
+check "3_deploy: frontend and llm keep timeout 300 (never below 180)" 'grep "^run deploy frontend-app" "$LOG" | grep -q -- "--timeout 300" && grep "^run deploy llm" "$LOG" | grep -q -- "--timeout 300"'
 
 ( cd "$WORK" && TAG= "$HERE/7_deploy_frontend_upgrade.sh" release >/dev/null 2>&1 ) && { echo "FAIL release without TAG must fail"; fail=1; } || echo "ok   release without TAG refuses"
 exit $fail

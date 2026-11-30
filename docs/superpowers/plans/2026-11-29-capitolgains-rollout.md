@@ -79,7 +79,7 @@ State at preparation (checked 23:00–23:50 ET, read-only, not a release check):
 - Inventory (`dschwartz@g.harvard.edu`, after reauthentication): `frontend-app-00009-pmv` (image tag `415fa47`,
   timeout 300 s), `trade-matcher-api-00013-sfr` (`d740afb`, timeout 60 s), `llm-00006-f2g` (`415fa47`,
   timeout 300 s); each 100% traffic. Timeouts are already >= 180 s for frontend and llm, so the selective
-  script leaves them unchanged; `3_deploy.sh` on the CD path sets them to 180 s explicitly.
+  script leaves them unchanged; `3_deploy.sh` on the CD path pins them at their current 300 s.
 - `trade-matcher-api` scales to zero. Each cold start reports `starting` for ~10 s, loads 3,017 tickers of
   predictions (`tm-20261109-161156`) by ~11 s, then `ok` with the fine-tuned model at ~60 s. Early
   `starting` readings during planning were cold starts, not a fault. The release gate waits up to 5 min.
@@ -89,7 +89,7 @@ State at preparation (checked 23:00–23:50 ET, read-only, not a release check):
 **Release owner: choose exactly one.**
 
 - **A. Merge to main (recommended).** `deploy.yml` is the single owner: it reruns CI, then rebuilds all six
-  images and runs `3_deploy.sh`, which now pins `--project` and sets frontend/llm `--timeout 180`. It needs
+  images and runs `3_deploy.sh`, which now pins `--project` and pins frontend/llm `--timeout 300` (current values, above the 180 s floor). It needs
   no local gcloud session to deploy, but rebuilds llm/model-deploy and redeploys data jobs (unchanged code),
   so expect the longest window. Recording previous revisions for rollback still needs an authenticated
   gcloud session first.

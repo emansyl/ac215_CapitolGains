@@ -15,7 +15,7 @@ gcloud run deploy model-deploy "${COMMON[@]}" --image "$IMAGE_PREFIX/model-deplo
 EMBEDDER_URL=$(gcloud run services describe model-deploy "${DESCRIBE[@]}" --format 'value(status.url)')
 
 gcloud run deploy llm "${COMMON[@]}" --image "$IMAGE_PREFIX/llm:$TAG" \
-  --no-allow-unauthenticated --cpu 4 --memory 4Gi --min-instances 0 --max-instances 2 --concurrency 4 --timeout 180
+  --no-allow-unauthenticated --cpu 4 --memory 4Gi --min-instances 0 --max-instances 2 --concurrency 4 --timeout 300
 LLM_URL=$(gcloud run services describe llm "${DESCRIBE[@]}" --format 'value(status.url)')
 
 # Jobs read/write the bucket as if it were the local ./data folder (Cloud Storage volume mount).
@@ -36,10 +36,10 @@ gcloud run deploy trade-matcher-api "${COMMON[@]}" --image "$IMAGE_PREFIX/trade-
   --set-secrets SEC_USER_AGENT="$SEC_SECRET:latest"
 TRADE_API_URL=$(gcloud run services describe trade-matcher-api "${DESCRIBE[@]}" --format 'value(status.url)')
 
-# 180 s: above the app's 120 s request deadline and the 90 s generation limit, so streamed answers end with
+# 300 s (the current production value, >= the 180 s floor): above the 120 s request deadline and 90 s generation limit, so streams end with
 # the app's own done/error event instead of a platform cut. The llm service above uses the same bound.
 gcloud run deploy frontend-app "${COMMON[@]}" --image "$IMAGE_PREFIX/frontend-app:$TAG" \
-  --allow-unauthenticated --cpu 1 --memory 512Mi --min-instances 0 --max-instances 3 --timeout 180 \
+  --allow-unauthenticated --cpu 1 --memory 512Mi --min-instances 0 --max-instances 3 --timeout 300 \
   --set-secrets DATABASE_URL="$DB_SECRET:latest" --set-cloudsql-instances "$SQL_CONNECTION" \
   --set-env-vars EMBEDDER_URL="$EMBEDDER_URL",LLM_URL="$LLM_URL",TRADE_API_URL="$TRADE_API_URL",USE_GCP_AUTH=1
 echo "Site: $(gcloud run services describe frontend-app "${DESCRIBE[@]}" --format 'value(status.url)')"
