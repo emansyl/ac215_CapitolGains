@@ -151,3 +151,35 @@ Scripts: `start: node server.js`; `dev: vite --host 127.0.0.1`; `dev:server: nod
 Python targeted checks: `uv sync --frozen --extra api --group dev`, then `uv run --no-sync pytest -q tests/test_api.py tests/test_rules.py tests/test_member_index.py tests/test_members.py`. Do not install `--all-extras` or run model training tests to validate member routes.
 
 Official compatibility references consulted: [Vite runtime requirements](https://vite.dev/guide/), [React documentation](https://react.dev/), [Cloud Run request timeout](https://docs.cloud.google.com/run/docs/configuring/request-timeout). Exact package versions above came from `npm view`, not assumptions about latest releases.
+
+## P0/P1 foundation handoff
+
+P1 preserves the existing public UI and JSON behavior until P2. `createApp` only
+mounts handlers explicitly supplied by its caller; it imports no chat or member
+lane modules. A missing optional handler leaves that API route as a JSON 404.
+The CLI supplies the transitional `createReportService(runtime).legacyChat`
+(`{ask}`) and `.legacyMembers` (`{tickerTrades}`) objects. These extra properties
+are compatibility adapters, not the future chat/member factory implementations.
+P2 replaces those two injected objects with the completed lane factories.
+`staticDir` currently points to absolute `public/`; P2 switches it to `dist/`.
+`publicConfig` remains the accepted factory argument, with its HTTP route and SPA
+fallback intentionally deferred to P2 as planned.
+
+`Runtime.pool` is a lazy query facade (`query(...args)`), not an eagerly created
+`pg.Pool`. Services use `pool.query`; callers release resources with
+`runtime.close()`, which is idempotent and prevents reopening. Pool errors log a
+safe event without the original exception. The report service and facade retain
+all original helper signatures; `buildPrompt` and `answerKey` are also direct,
+pure named exports from `server/reports.cjs` and share the same function objects
+as the facade exports. Optional `signal` arguments on report/retrieval/facts
+methods remain additive; bounded chat transport/cancellation belongs to C1/C2.
+
+Shared fixtures live in `src/frontend-app/tests/fixtures/`; its README records
+which content is historical evidence and which is synthetic. The Python raw
+prediction fixture is byte-identical to the frontend prediction input. The
+member lane derives response IDs/version fields; raw inputs do not pretend those
+future response fields have already been generated.
+
+P1 also copies `server/` into the existing frontend Docker image; this minimal
+packaging correction is required by extraction. React build/image changes remain
+P3 work. No CI, dependencies, lane modules, or deployment behavior are changed.
