@@ -10,13 +10,23 @@ cp .env.example .env          # then put your email in SEC_USER_AGENT (SEC requi
 docker compose up --build     # pulls data, chunks + embeds it, starts the app
 ```
 
-Open http://localhost:3000 and ask something like "Who in Congress sold Microsoft stock?". Stop with `Ctrl+C`, or `docker compose down` (add `-v` to also delete the database).
+Open http://localhost:3000. It lands on **House Members**: pick a member to see their recorded trades, or open **Companies** for a ticker's report and ask something like "Who in Congress sold Microsoft stock?" and watch the answer stream in with its sources. The trade-matcher API's interactive docs are at http://localhost:8080/docs. Stop with `Ctrl+C`, or `docker compose down` (add `-v` to also delete the database).
 
 Needs [Docker Desktop](https://www.docker.com/products/docker-desktop/) with about 8 GB of memory. The first run takes about 5-15 minutes, mostly image builds. A clean run from a fresh clone took about 3 minutes on an 18-core Mac, including the data download. Later runs skip finished steps and start in seconds.
 
-## Milestone 4 testing
+## Milestone 4 deliverables
 
-Milestone 4 adds a deterministic system test stack with the real Express app and PostgreSQL, browser checks in Chromium, and coverage gates for the five Python services and Express backend. The [testing guide](docs/TESTING.md) covers the local commands, CI checks, reports, and the status of the rehearsal with real model artifacts.
+MS4 adds the user-facing application on top of the MS2 pipeline and the MS3 model: a React frontend (House Members, per-member trades, company reports, streamed cited answers), CI that builds, lints and tests every commit with a coverage gate, and a system test suite. The design document is **[`docs/ms4/DESIGN.md`](docs/ms4/DESIGN.md)**; the testing write-up is **[`docs/TESTING.md`](docs/TESTING.md)**.
+
+| Deliverable | Where |
+| --- | --- |
+| 1. Application design document: mockups + user flows, solution and technical architecture, data-flow and sequence diagrams, API contract, code organization | [`docs/ms4/DESIGN.md`](docs/ms4/DESIGN.md) |
+| 2. Frontend + API, one command, no manual configuration | [`docker-compose.yml`](docker-compose.yml). UI: **http://localhost:3000** (React, [`src/frontend-app/client`](src/frontend-app/client)); its API: `http://localhost:3000/api/*` (Express, [`src/frontend-app/server`](src/frontend-app/server)); trade-matcher API: **http://localhost:8080/docs** (FastAPI, [`src/trade-matcher`](src/trade-matcher)). Every view has explicit loading, error and empty states; answers stream with Stop/Retry. |
+| Screenshots / demo of the frontend talking to the API end to end | Live deployment captures: [`docs/ms4/evidence/`](docs/ms4/evidence). Fixture-backed captures of every UI state, plus a streaming walkthrough video: [`docs/evidence/frontend-react/`](docs/evidence/frontend-react) |
+| 3. CI: build, lint and tests on every commit / PR | [`.github/workflows/ci.yml`](.github/workflows/ci.yml): on every push to `milestone4` and every PR to `main`. Ruff + ESLint, five pytest suites, Express + Vitest tests, Playwright, `docker compose build`, image smoke test, seeded-stack system tests, one `MS4 CI complete` gate |
+| 4. Unit, integration and system tests, coverage reports in CI, >= 50% on API/backend code | Layers and counts: [`docs/TESTING.md#what-each-layer-covers`](docs/TESTING.md#what-each-layer-covers). Gates: `--cov-fail-under=50` in CI and [`src/frontend-app/.c8rc.json`](src/frontend-app/.c8rc.json). Measured: data-collector 99%, data-processor 64%, trade-matcher 87%, ml-pipeline 56%, model-deploy 100%, Express server 97% |
+| 5. Test documentation: tools, how to run locally | [`docs/TESTING.md`](docs/TESTING.md), `scripts/run_tests.sh [--unit\|--all]`, `scripts/run_system_tests.sh` |
+| Changes since MS3 | [`docs/ms4/README.md`](docs/ms4/README.md) |
 
 ## Milestone 3 deliverables
 
@@ -58,7 +68,7 @@ flowchart LR
     dc["1. data-collector<br/>+ manifest.json"] -->|data/raw/| dp["4. data-processor<br/>10-K Items 1/1A/7, 80-word chunks<br/>+ report numbers (no model)"]
     dp <-->|chunk text / vectors| md["3. model-deploy<br/>bge-small embedder"]
     dp -->|chunks + vectors + data_version,<br/>reports table| db[("2. pgvector<br/>Postgres")]
-    user((Browser)) --> web["6. frontend-app<br/>Node, localhost:3000"]
+    user((Browser)) --> web["6. frontend-app<br/>React + Express, localhost:3000"]
     web <-->|question / vector| md
     web -->|nearest chunks for one ticker,<br/>report numbers| db
     web <-->|prompt / cited answer| llm["5. llm<br/>Gemma 3 1B (Ollama)"]
@@ -71,7 +81,7 @@ flowchart LR
 | 3 | [`model-deploy`](src/model-deploy) | FastAPI service that turns text into 384-number vectors (`BAAI/bge-small-en-v1.5`, no API key) | 2 GB |
 | 4 | [`data-processor`](src/data-processor) | Computes each ticker's report numbers, year-over-year flags and House trades from XBRL and the PTRs (plain Python). Extracts PTR text and Items 1, 1A and 7 of the newest 10-K per company, splits it into 80-word chunks, embeds them, loads pgvector in one transaction, then exits | 1 GB |
 | 5 | [`llm`](src/llm) | Gemma 3 1B (4-bit) served by Ollama on 4 CPUs; writes the answer. Not fine-tuned (that's MS3) | 3 GB |
-| 6 | [`frontend-app`](src/frontend-app) | Report page with real numbers, flags and trades for the 5 tickers, plus the Ask box: retrieve 5 chunks for that ticker, add its exact numbers, then Gemma answers citing them | 512 MB |
+| 6 | [`frontend-app`](src/frontend-app) | React (Vite) client served by an Express API: House Members directory and per-member trades (from the trade-matcher), company reports with computed KPIs, flags and matched trades for the 5 tickers, and the Ask panel: retrieve 5 chunks for the company, add its exact numbers, then Gemma streams an answer citing them (Stop/Retry) | 512 MB |
 
 Startup order comes from `depends_on` conditions. data-processor waits for data-collector to *finish successfully* and for pgvector and model-deploy to be *healthy*. frontend-app waits for data-processor to finish and llm to be healthy.
 
@@ -144,7 +154,7 @@ scripts/run_tests.sh        # Python suites with coverage, JavaScript lint and u
 scripts/run_tests.sh --all  # Also run Express integration and Playwright browser tests
 ```
 
-The default runs 121 Python and 20 JavaScript unit tests. The full suite adds nine Express integration tests and seven Playwright tests, for 157 distinct tests plus an HTTP smoke check. Use Node 22.13+ within 22.x or Node 24+. The system suite also requires Docker Compose. See the [testing guide](docs/TESTING.md) for prerequisites, individual suite commands, and coverage reports.
+This runs pytest with a 50% line-coverage gate for data-collector (15 tests), data-processor (15), trade-matcher (119), ml-pipeline (5) and model-deploy (9), then ESLint, the Express server tests under c8 (73 tests, same gate) and the Vitest UI tests (27). `scripts/run_tests.sh --all` adds the seeded-stack system tests: Docker Compose boots the real frontend image with a seeded pgvector database and deterministic stand-ins for the embedder, LLM and trade-matcher, then 11 HTTP integration tests and 7 Playwright flows run against it. CI runs the same commands plus the fixture-server Playwright flows and the image smoke test. Tools, layers, coverage and reports: [`docs/TESTING.md`](docs/TESTING.md).
 
 Formatting and linting use [Ruff](https://docs.astral.sh/ruff/) through pre-commit. Install the hooks once after cloning, and they run on every commit:
 
@@ -157,7 +167,7 @@ uvx pre-commit run --all-files  # run by hand
 
 The app runs on GCP at **https://frontend-app-64dmk7w5la-uc.a.run.app**: three Cloud Run services (frontend-app public; model-deploy and llm private), two Cloud Run jobs (data-collector, data-processor), raw data in a Cloud Storage bucket, pgvector on Cloud SQL, and secrets in Secret Manager. The same images and code run locally and in the cloud; only the environment variables differ.
 
-CI runs checks and image builds on pushes to `milestone4` and `test/**` and on pull requests targeting `main` or `milestone4`. The **MS4 CI complete** check collects the required job results. The deployment workflow calls CI before deploying changes from `main` to Cloud Run with keyless Workload Identity Federation and tags images with the commit SHA. [CI workflow](.github/workflows/ci.yml) · [Deployment workflow](.github/workflows/deploy.yml) · [Deployment guide](src/deployment/README.md)
+`.github/workflows/ci.yml` runs on every push to `milestone4` and every pull request to `main`: lint, tests with coverage gates, image builds, browser and system tests, summarized in one `MS4 CI complete` check ([`docs/TESTING.md#ci`](docs/TESTING.md#ci)). `.github/workflows/deploy.yml` deploys every merge to `main` to Cloud Run with keyless (Workload Identity Federation) auth, tagging images with the commit SHA. Architecture, scripts, costs and setup: [`src/deployment/README.md`](src/deployment/README.md).
 
 ## Local development without Docker
 
@@ -170,12 +180,14 @@ src/data-collector/   pull_data.py (download + manifest), make_data_doc.py (docs
 src/data-processor/   preprocess.py (extract, 10-K items, chunk, embed, load pgvector), report_data.py (numbers, flags, trades)
 src/model-deploy/     embedding API (FastAPI + fastembed)
 src/llm/              Gemma 3 1B on Ollama (answers now; fine-tuning target in MS3)
-src/frontend-app/     Express server (report, search, ask, matched-trades APIs) + static report page
+src/frontend-app/     React (Vite) client in client/, Express API in server/*.cjs (report, search, ask + streaming, members, trades),
+                      tests/ (node:test, Vitest, HTTP integration), e2e/ (Playwright + fixture server)
 src/trade-matcher/    MS3: trade row -> ticker model (extract, dataset, baseline, train, eval, predict) + FastAPI service
 src/ml-pipeline/      MS3: Vertex AI pipeline (KFP) + Vertex AI training job submitter
 src/deployment/       Cloud Run + Cloud SQL deploy scripts, CI/CD setup, hosting notes
-docs/                 DATA.md, RAG_EXAMPLE.md, mockup.png, evidence/, ms3/ (MS3 write-up, API, monitoring)
-scripts/              run_tests.sh, setup_data.sh
+docs/                 DATA.md, RAG_EXAMPLE.md, TESTING.md, mockup.png, evidence/, ms3/ (write-up, API, monitoring), ms4/ (design doc, evidence)
+scripts/              run_tests.sh, run_system_tests.sh, setup_data.sh
+docker-compose.ci.yml seeded test stack for the system tests (see docs/TESTING.md)
 data/                 pulled data (gitignored, see data/README.md)
 TODO.md               next steps
 ```

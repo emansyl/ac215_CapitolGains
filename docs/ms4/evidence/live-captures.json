@@ -1,0 +1,36 @@
+{
+  "label": "LIVE Cloud Run deployment, real data (not fixtures).",
+  "base_url": "https://frontend-app-64dmk7w5la-uc.a.run.app",
+  "shots": [
+    {
+      "file": "live-members-directory.png",
+      "url": "https://frontend-app-64dmk7w5la-uc.a.run.app/members",
+      "note": "Live deployment: House Members directory (root redirects to /members).",
+      "captured": "2026-11-30T15:10:50.207Z"
+    },
+    {
+      "file": "live-member-detail.png",
+      "url": "https://frontend-app-64dmk7w5la-uc.a.run.app/members/m_1ae20f4c8c2cc3a40b27e606ec0f68624e9d188880a063506b6db41815e61371",
+      "note": "Live deployment: one member's recorded trades with filters, uncertainty flags and filing links.",
+      "captured": "2026-11-30T15:10:50.991Z"
+    },
+    {
+      "file": "live-company-report.png",
+      "url": "https://frontend-app-64dmk7w5la-uc.a.run.app/companies/MSFT",
+      "note": "Live deployment: MSFT company report (KPIs computed from XBRL), matched ticker trades, Ask panel.",
+      "captured": "2026-11-30T15:10:52.885Z"
+    },
+    {
+      "file": "live-ask-sources.png",
+      "url": "https://frontend-app-64dmk7w5la-uc.a.run.app/companies/MSFT",
+      "note": "Live deployment: sources and computed trade facts arrive before the generated text.",
+      "captured": "2026-11-30T15:11:04.953Z"
+    },
+    {
+      "file": "live-ask-complete.png",
+      "url": "https://frontend-app-64dmk7w5la-uc.a.run.app/companies/MSFT",
+      "note": "Live deployment: completed streamed answer from Gemma 3 1B with [F]/[n] citations.",
+      "captured": "2026-11-30T15:11:52.075Z"
+    }
+  ]
+}
