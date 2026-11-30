@@ -30,6 +30,7 @@ from trade_matcher import storage
 from trade_matcher.logging_setup import request_log, setup_logging
 from trade_matcher.member_index import (
     DIRECTORY_SORTS,
+    KIND_KEYS,
     PredictionSnapshot,
     activity_summary,
     build_snapshot,
@@ -209,6 +210,11 @@ def _ticker(value):
     return value
 
 
+def _kind(kind):
+    if kind is not None and kind not in KIND_KEYS:
+        raise HTTPException(422, "invalid kind")
+
+
 def _paging(offset, version):
     if (offset > 0 and version is None) or (version is not None and not re.fullmatch(r"sha256:[0-9a-f]{64}", version)):
         raise HTTPException(422, "valid snapshot version required")
@@ -256,8 +262,7 @@ def member_trades(
         raise HTTPException(422, "invalid member ID")
     if ticker is not None:
         ticker = _ticker(ticker)
-    if kind is not None and kind not in {"buy", "sell", "exchange"}:
-        raise HTTPException(422, "invalid kind")
+    _kind(kind)
     _paging(offset, version)
     snapshot = ready_snapshot()
     conflict = _conflict(snapshot, version)
@@ -307,11 +312,13 @@ def trades(
     request: Request,
     limit: int = Query(50, ge=1, le=500),
     include_unsure: bool = True,
+    kind: str | None = None,
     offset: int = Query(0, ge=0),
     version: str | None = None,
 ):
-    _params(request, {"limit", "include_unsure", "offset", "version"})
+    _params(request, {"limit", "include_unsure", "kind", "offset", "version"})
     ticker = _ticker(ticker)
+    _kind(kind)
     _paging(offset, version)
     snapshot = state.snapshot
     if snapshot is None:
@@ -330,6 +337,6 @@ def trades(
     conflict = _conflict(snapshot, version)
     if conflict:
         return conflict
-    result = ticker_trade_page(snapshot, ticker, include_unsure=include_unsure, limit=limit, offset=offset)
+    result = ticker_trade_page(snapshot, ticker, include_unsure=include_unsure, kind=kind, limit=limit, offset=offset)
     request.state.log = {"ticker": ticker, "count": result["count"]}
     return result

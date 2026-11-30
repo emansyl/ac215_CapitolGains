@@ -23,6 +23,15 @@ export function TypeBadge({txnType}){
   return <span className={`badge badge-${kind}`} title={kind==='unclear'?'Type not reliably extracted from the filing. Check the original filing.':undefined}><span className="swatch" aria-hidden="true"/>{label}</span>;
 }
 
+// Instant type filter: All / Buys / Sells / Exchanges / Type unclear. Value '' means all.
+const FILTER_LABEL={'':'All',buy:'Buys',sell:'Sells',exchange:'Exchanges',unclear:'Type unclear'};
+export function KindFilter({kind,onChange,name='kind'}){
+  return <fieldset className="segmented kind-filter"><legend>Show</legend>{['',...KINDS].map(k=><label key={k||'all'}><input type="radio" name={name} value={k} checked={kind===k} onChange={()=>onChange(k)}/>{k&&<span className={`swatch swatch-${k}`} aria-hidden="true"/>}{FILTER_LABEL[k]}</label>)}</fieldset>;
+}
+export function TradesSummary({total,kind}){
+  return <p role="status" className="trades-summary"><strong>{fmt(total)}</strong> recorded {total===1?'trade':'trades'} found{kind?<> <span className="muted">({FILTER_LABEL[kind].toLowerCase()} only)</span></>:''}{total>1?<span className="muted"> · newest first</span>:''}</p>;
+}
+
 export function Legend(){
   return <ul className="legend" aria-label="Legend">{KINDS.map(k=><li key={k}><span className={`swatch swatch-${k}`} aria-hidden="true"/>{KIND_LABEL[k]}</li>)}</ul>;
 }

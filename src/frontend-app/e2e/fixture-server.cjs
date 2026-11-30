@@ -96,7 +96,7 @@ function createTradeUpstream(state) {
     if (!mine.length) return res.status(404).json({detail: 'unknown member'});
     const member = {id: req.params.id, name: mine[0].member, state_district: mine[0].state_district};
     const t = req.query.ticker, k = req.query.kind;
-    const list = mine.filter(r => (!t || (r.ticker || '').toUpperCase() === t) && (!k || KIND[r.txn_type] === k)).sort(byDate);
+    const list = mine.filter(r => (!t || (r.ticker || '').toUpperCase() === t) && (!k || (KIND[r.txn_type] || 'unclear') === k)).sort(byDate);
     const {_slice, ...body} = page(req, list, {member});
     res.json({trades: _slice.map(strip), ...body});
   });
@@ -122,7 +122,7 @@ function createTradeUpstream(state) {
       undated: scope.filter(r => !r.trade_date).length, predictions_version: 'fixture://synthetic/predictions.jsonl', snapshot_version: state.version});
   });
   app.get('/trades/:ticker', (req, res) => {
-    const list = rows.filter(r => r.ticker === req.params.ticker && (req.query.include_unsure !== 'false' || !r.unsure)).sort(byDate);
+    const list = rows.filter(r => r.ticker === req.params.ticker && (req.query.include_unsure !== 'false' || !r.unsure) && (!req.query.kind || (KIND[r.txn_type] || 'unclear') === req.query.kind)).sort(byDate);
     const {_slice, ...body} = page(req, list, {ticker: req.params.ticker, include_unsure: req.query.include_unsure !== 'false'});
     res.json({count: list.length, trades: _slice.map(strip), ...body});
   });

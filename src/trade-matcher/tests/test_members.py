@@ -5,7 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from trade_matcher import api
-from trade_matcher.member_index import directory_page, member_id_for
+from trade_matcher.member_index import directory_page, kind_of, member_id_for
 
 FIXTURE = Path(__file__).parents[2] / "frontend-app/tests/fixtures/predictions.jsonl"
 
@@ -203,3 +203,15 @@ def test_directory_sort_param(client):
     counts = [m["trade_count"] for m in client.get("/members?sort=trades").json()["members"]]
     assert counts == sorted(counts, reverse=True)
     assert client.get("/members?sort=bogus").status_code == 422
+
+
+def test_kind_filter_includes_unclear_and_ticker_scope(client):
+    api.load_predictions(str(FIXTURE))
+    every = client.get("/trades/NVDA?limit=500").json()
+    by_kind = {k: client.get(f"/trades/NVDA?kind={k}&limit=500").json() for k in ("buy", "sell", "exchange", "unclear")}
+    assert sum(p["total"] for p in by_kind.values()) == every["total"]
+    for k, p in by_kind.items():
+        assert all(kind_of(r["txn_type"]) == k for r in p["trades"])
+    mid = member_id_for("Synthetic Alex Example", "ZZ-01")
+    assert client.get(f"/members/{mid}/trades?kind=unclear").status_code == 200
+    assert client.get("/trades/NVDA?kind=other").status_code == 422

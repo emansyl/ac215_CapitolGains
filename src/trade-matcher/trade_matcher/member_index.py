@@ -223,12 +223,15 @@ def member_trade_page(snapshot, member_id, *, ticker, kind, limit, offset):
     rows = [
         r
         for r in snapshot.by_member[member_id]
-        if (ticker is None or _ticker_key(r["ticker"]) == ticker)
-        and (kind is None or _KINDS.get(r["txn_type"]) == kind)
+        if (ticker is None or _ticker_key(r["ticker"]) == ticker) and (kind is None or kind_of(r["txn_type"]) == kind)
     ]
     return {"member": _copy(snapshot.members[member_id]), **_page(snapshot, rows, limit, offset, "trades")}
 
 
-def ticker_trade_page(snapshot, ticker, *, include_unsure, limit, offset):
-    rows = [r for r in snapshot.by_ticker.get(ticker, ()) if include_unsure or not r["unsure"]]
+def ticker_trade_page(snapshot, ticker, *, include_unsure, limit, offset, kind=None):
+    rows = [
+        r
+        for r in snapshot.by_ticker.get(ticker, ())
+        if (include_unsure or not r["unsure"]) and (kind is None or kind_of(r["txn_type"]) == kind)
+    ]
     return {"ticker": ticker, "count": len(rows), **_page(snapshot, rows, limit, offset, "trades")}

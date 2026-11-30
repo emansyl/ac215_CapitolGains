@@ -22,7 +22,7 @@ function failure(status) {
   return Object.assign(new Error(message), {status, code, retryable});
 }
 function validate(req, type) {
-  const extra = {directory: ['query', 'sort'], member: ['ticker', 'kind'], ticker: ['include_unsure'], activity: ['member_id', 'ticker']}[type];
+  const extra = {directory: ['query', 'sort'], member: ['ticker', 'kind'], ticker: ['include_unsure', 'kind'], activity: ['member_id', 'ticker']}[type];
   const allowed = new Set([...(type === 'activity' ? [] : ['limit', 'offset']), 'version', ...extra]);
   const input = new URL(req.originalUrl, 'http://local.invalid').searchParams;
   const params = new URLSearchParams();
@@ -49,7 +49,7 @@ function validate(req, type) {
     if (!TICKER.test(ticker)) throw failure(422);
     params.set('ticker', ticker);
   }
-  if (params.has('kind') && !['buy', 'sell', 'exchange'].includes(params.get('kind'))) throw failure(422);
+  if (params.has('kind') && !['buy', 'sell', 'exchange', 'unclear'].includes(params.get('kind'))) throw failure(422);
   if (params.has('include_unsure') && !['true', 'false'].includes(params.get('include_unsure'))) throw failure(422);
   let path = type === 'activity' ? '/activity' : '/members';
   if (type === 'member') {
