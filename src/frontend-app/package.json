@@ -3,9 +3,36 @@
   "version": "0.1.0",
   "private": true,
   "main": "server.js",
-  "scripts": { "start": "node server.js", "test": "node --test" },
+  "scripts": {
+    "start": "node server.js",
+    "test": "npm run test:server && npm run test:ui",
+    "dev": "vite --host 127.0.0.1",
+    "dev:server": "node --watch server.js",
+    "build": "vite build",
+    "test:server": "node --test tests/*.test.js",
+    "test:ui": "vitest run",
+    "test:e2e": "playwright test",
+    "evidence": "node e2e/capture-evidence.mjs"
+  },
   "dependencies": {
     "express": "4.21.2",
-    "pg": "8.13.1"
+    "pg": "8.13.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-router-dom": "7.18.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/jest-dom": "8.0.0",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.13",
+    "@vitejs/plugin-react": "6.3.0",
+    "jsdom": "31.0.1",
+    "vite": "8.4.0",
+    "vitest": "5.1.2"
+  },
+  "engines": {
+    "node": ">=22.22.2 <23"
   }
 }

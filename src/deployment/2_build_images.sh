@@ -9,7 +9,7 @@ SERVICES=(${SERVICES_OVERRIDE:-data-collector data-processor model-deploy llm fr
 
 ids=()
 for service in "${SERVICES[@]}"; do
-  id=$(gcloud builds submit "../$service" --tag "$IMAGE_PREFIX/$service:$TAG" --timeout=40m --async --format='value(id)' \
+  id=$(gcloud builds submit "../$service" --project "$PROJECT_ID" --tag "$IMAGE_PREFIX/$service:$TAG" --timeout=40m --async --format='value(id)' \
     --gcs-source-staging-dir "gs://${PROJECT_ID}_cloudbuild/source")  # explicit, so a non-owner deployer can stage source
   echo "== submitted $service:$TAG  build $id"
   ids+=("$id")
@@ -19,8 +19,8 @@ done
 failed=0; finished=()
 while [ "${#finished[@]}" -lt "${#ids[@]}" ]; do
   for i in "${!ids[@]}"; do
-    [[ " ${finished[*]} " == *" $i "* ]] && continue
-    status=$(gcloud builds describe "${ids[$i]}" --format='value(status)' 2>/dev/null) || status=""  # a transient API error is not a failed build
+    [[ " ${finished[*]:-} " == *" $i "* ]] && continue
+    status=$(gcloud builds describe "${ids[$i]}" --project "$PROJECT_ID" --format='value(status)' 2>/dev/null) || status=""  # a transient API error is not a failed build
     case "$status" in
       QUEUED|WORKING|PENDING|STATUS_UNKNOWN|"") ;;
       SUCCESS) echo "== ${SERVICES[$i]}: SUCCESS"; finished+=("$i") ;;
@@ -29,5 +29,5 @@ while [ "${#finished[@]}" -lt "${#ids[@]}" ]; do
   done
   [ "${#finished[@]}" -lt "${#ids[@]}" ] && sleep 20
 done
-[ "$failed" -eq 0 ] || { echo "Some builds failed; see: gcloud builds list --limit 5"; exit 1; }
+[ "$failed" -eq 0 ] || { echo "Some builds failed; see: gcloud builds list --project $PROJECT_ID --limit 5"; exit 1; }
 echo "Images pushed with tag $TAG. Next: TAG=$TAG ./3_deploy.sh"

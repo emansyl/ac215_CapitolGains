@@ -7,3 +7,7 @@ tests/
 data/
 logs/
 .env
+dist/
+e2e/
+test-results/
+playwright-report/

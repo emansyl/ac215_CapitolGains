@@ -1,0 +1,2 @@
+import React from 'react';
+export function Pagination({data,onPage}){return <nav className="pagination" aria-label="Results pages"><button disabled={data.offset===0||!data.snapshot_version} onClick={()=>onPage(Math.max(0,data.offset-data.limit),data.snapshot_version)}>Previous</button><span role="status">{data.total?data.offset+1:0}–{data.offset+data.returned} of {data.total} results</span><button disabled={!data.has_more||!data.snapshot_version} onClick={()=>onPage(data.offset+data.limit,data.snapshot_version)}>Next</button></nav>;}
