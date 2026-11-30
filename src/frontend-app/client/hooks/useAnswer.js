@@ -43,7 +43,7 @@ export function useAnswer(){
       else if(event==='error')dispatch({type:'error',id,error:data});
     }}).catch(error=>{
       if(attempt.current.id!==id||controller.signal.aborted)return;
-      dispatch({type:'error',id,error:{code:error?.code||'interrupted',message:error?.message||'Connection interrupted. Partial answer shown.',retryable:!(error?.status>=400&&error?.status<500),status:error?.status}});
+      dispatch({type:'error',id,error:{code:error?.code||'interrupted',message:error?.message||'Connection interrupted. Partial answer shown.',retryable:typeof error?.details?.retryable==='boolean'?error.details.retryable:!(error?.status>=400&&error?.status<500),status:error?.status}});
     }).finally(()=>{if(attempt.current.id===id)attempt.current.controller=null;});
   },[abortCurrent]);
 

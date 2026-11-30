@@ -183,3 +183,28 @@ future response fields have already been generated.
 P1 also copies `server/` into the existing frontend Docker image; this minimal
 packaging correction is required by extraction. React build/image changes remain
 P3 work. No CI, dependencies, lane modules, or deployment behavior are changed.
+
+## P2 integration reconciliation (coordinator, November 29, 2026)
+
+Recorded at integration of `feat/member-data@ca13336`, `feat/robust-streaming-chat@69e55be`,
+`feat/capitolgains-react@3071c1c`. Each item is an explicit decision, not a silent divergence.
+
+- **Ticker BFF default limit stays 200**, not 50. The member lane matched the legacy
+  `/api/trades/:ticker` handler (`?limit=200`) so non-UI callers keep the same row count. The React
+  client always passes `limit=50` explicitly, so paged UI behavior is unchanged. Member and directory
+  defaults remain 50.
+- **Member proxy keeps its local transport** (`requestPage`) instead of `server/upstream.cjs#requestJson`.
+  It needs status-specific mapping (409 with `snapshot_version`, 404/422/503 passthrough) that
+  `requestJson` deliberately collapses to `upstream_error`. Both enforce one deadline over auth, fetch
+  and body and never forward upstream error text. Consolidation is deferred, not required.
+- **Supported companies:** the React picker now matches the server's report/Ask scope
+  (`AAPL, AMZN, JPM, MSFT, NVDA`); the lane's `GOOGL` entry was a mismatch. Company pages for tickers
+  outside that set (reachable from trade rows) keep trades and hide Ask with an explanation, because
+  `/api/ask/stream` correctly returns 422 `unsupported_scope` for them.
+- **`/api/ask` empty-question body** now follows the typed contract
+  `{error,code:'invalid_input',retryable:false}`; `/api/search` keeps its legacy `{error}` body.
+- **Browser retry flag:** pre-stream HTTP errors use the server's `retryable` boolean when present and
+  fall back to status class only when absent.
+- **`/api/config`** serializes only `{demo_data:boolean}` from the injected `publicConfig`; extra keys are
+  dropped. Unknown extensionless HTML page visits receive the app shell with status 404 so React renders
+  its "Page not found" view; unknown `/api/*` and missing files (`/assets/*.js`, `*.map`) are JSON 404.
