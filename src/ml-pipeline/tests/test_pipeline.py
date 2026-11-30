@@ -41,6 +41,9 @@ def test_train_step_gets_8_cpus_and_32g(tmp_path):
     assert train["container"]["resources"]["cpuLimit"] == 8
     assert train["container"]["resources"]["memoryLimit"] == 32
     assert "--wandb-secret" in train["container"]["args"]
+    # W&B and serving.json record the code version from these (they were "local" before).
+    env = {v["name"]: v["value"] for v in train["container"]["env"]}
+    assert env == {"GIT_SHA": "abc123", "IMAGE_TAG": "abc123"}
 
 
 def test_layout_keeps_runs_separate_and_one_production_pointer():

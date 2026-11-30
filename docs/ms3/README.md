@@ -45,7 +45,7 @@ Code: [`src/trade-matcher`](../../src/trade-matcher), [`src/ml-pipeline`](../../
    uv run python run_vertex.py train --tag <image tag> --wait      # n1-standard-8; add --gpu for 1x NVIDIA L4
    ```
    Or from GitHub: set `what: train` in [`run_request.yaml`](../../src/ml-pipeline/run_request.yaml), bump `request_id`, and push to `milestone3`.
-5. **Rerun exactly:** a W&B run's config holds the YAML, `base_revision`, `seed`, `git_sha`, `image_tag` and `dataset_version`. Check out the SHA, use the same image tag, and point `data_dir` at that run's `gs://capitolgains-512204-models/trade-matcher/pipeline/<run>/dataset`.
+5. **Rerun exactly:** a W&B run's config holds the YAML, `base_revision`, `seed`, `git_sha`, `image_tag` and `dataset_version`. Check out the SHA, use the same image tag, and point `data_dir` at that run's `gs://capitolgains-512204-models/trade-matcher/pipeline/<run>/dataset`. Pipeline runs from before the `GIT_SHA` fix record `"local"`; their commits are listed under [Which code trained each model](#which-code-trained-each-model).
 
 **Multi-GPU:** not needed. LoRA on a 0.5B model trains 2.2M parameters in ~4 minutes on one laptop GPU, and the whole model fits in 2 GB. The Vertex job takes `--gpu`, and `accelerate` is installed for data-parallel runs if we move to a larger base model.
 
@@ -84,9 +84,9 @@ Bucket layout:
 
 Each run writes to its own `pipeline/<run>/` folder, so nothing from an earlier run is overwritten. Caching is off for `pull-ptr-corpus`, `extract-trades`, `train` and `batch-predict`, because those must see new filings or produce a new model. `build-dataset` and `promote` could be cached, but their inputs include the run folder, so in practice every step runs every time.
 
-## The production run (2026-11-08)
+## The production runs (2026-11-08 and 2026-11-09)
 
-The model the live API serves was trained by the Vertex AI pipeline, launched from GitHub Actions by pushing `run_request.yaml`. All six steps succeeded in 1 h 54 min ([`vertex_pipeline_run.json`](evidence/vertex_pipeline_run.json)):
+Both production models were trained by the Vertex AI pipeline, launched from GitHub Actions by pushing `run_request.yaml`. The first run, on 11-08, succeeded in all six steps in 1 h 54 min ([`vertex_pipeline_run.json`](evidence/vertex_pipeline_run.json)):
 
 | Step | Minutes | Result |
 | --- | --- | --- |
@@ -99,7 +99,20 @@ The model the live API serves was trained by the Vertex AI pipeline, launched fr
 
 Test results: F1 **0.840**, sure coverage **90.6%** at **98.0%** sure accuracy, 9.7% wrong tickers. The rule baseline on the same rows scores F1 0.871, sure coverage 36%, accuracy 97.5% on those. This matches the laptop run (0.840 / 91% / 97.7%), so training reproduces across machines.
 
-After the pipeline, the workflow rolls the API, and `/health` reports `"backend": "finetuned", "model_version": "tm-20261108-202831"`. One fix was needed: by default Cloud Run throttles CPU between requests, which stalled the model loading in the background thread. The service now runs with `--no-cpu-throttling` ([`3_deploy.sh`](../../src/deployment/3_deploy.sh)). It still scales to zero when idle.
+After the pipeline, the workflow rolled the API, and `/health` reported `"backend": "finetuned", "model_version": "tm-20261108-202831"`. One fix was needed: by default Cloud Run throttles CPU between requests, which stalled the model loading in the background thread. The service now runs with `--no-cpu-throttling` ([`3_deploy.sh`](../../src/deployment/3_deploy.sh)). It still scales to zero when idle.
+
+**The model served now is the 11-09 run, `tm-20261109-161156`.** It reran the same pipeline after int8 serving was added (commit `af75132`), on the same dataset `90193f3f7f83`, and scored the same test F1 (0.840). `promote` moved `production.json` to it, so `/health` and `/model` report this version, with W&B run [`jni13x0a`](https://forge.coreweave.com/wandb/sreyach-harvard-university/capitolgains-trade-matcher/runs/jni13x0a) ([`live_api_int8_curl.txt`](evidence/live_api_int8_curl.txt)). Its GitHub Actions run shows as cancelled because it stopped waiting; the Vertex pipeline itself finished, since its batch predictions (`pipeline/tm-20261109-161156/trade_matches.jsonl`) are what the API serves.
+
+### Which code trained each model
+
+Both runs record `git_sha: "local"` and `image_tag: "local"` in W&B and `serving.json`, because the pipeline's train step did not pass those values to the container. (The standalone `run_vertex.py train` job always did.) This is fixed in [`pipeline.py`](../../src/ml-pipeline/pipeline.py): the train step now gets `GIT_SHA` and `IMAGE_TAG` from the image tag, and [`test_pipeline.py`](../../src/ml-pipeline/tests/test_pipeline.py) checks it. For the two runs before the fix, the code is the commit that launched them, which is also their image tag, since images are tagged with the commit's short SHA:
+
+| Run | Launched from (= image tag) | W&B run | Dataset |
+| --- | --- | --- | --- |
+| `tm-20261108-202831` | `96cccf5` | `p4hbmkuo` | `90193f3f7f83` |
+| `tm-20261109-161156` (served) | `af75132` | `jni13x0a` | `90193f3f7f83` |
+
+To rerun the served model exactly: `git checkout af75132`, use the image `trade-matcher:af75132`, and set `data_dir` to `gs://capitolgains-512204-models/trade-matcher/pipeline/tm-20261109-161156/dataset` (step 5 of [Reproduce a training run](#reproduce-a-training-run)).
 
 ## Data versions: identified vs. preserved, reused vs. refreshed
 
