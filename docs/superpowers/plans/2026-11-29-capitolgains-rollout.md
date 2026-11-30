@@ -71,3 +71,45 @@ gcloud run services update-traffic trade-matcher-api --project capitolgains-5122
 For previously split traffic restore that exact mapping instead. Re-run health/report/ticker checks after rollback. No DB migration means no destructive rollback command is necessary. Revision rollback can still pick up new mutable pointer contents at cold start; keep pointers unchanged and record resolved URIs for this release.
 
 Delivery notes must retain actual limitations: observed filers only, disclosed amount ranges, no verified legal lateness calculation, incomplete/OCR records, bounded chat summary samples, no member/date-aware conversational filtering, and fixture versus live verification boundaries.
+
+## Prepared release procedure (integration, November 29, 2026)
+
+State at preparation (checked 23:00 ET, not a release check): public `frontend-app` `/health` and
+`/api/report/NVDA` returned 200; `trade-matcher-api` was cold-starting (`status:"starting"`,
+`predictions_version:null`) and has no `/members` route yet (404, expected before release). Local gcloud
+still needs interactive reauthentication (`gcloud auth login`). Docker Desktop was unpaused and the image
+built and passed `scripts/image-smoke.sh` locally.
+
+**Release owner: choose exactly one.**
+
+- **A. Merge to main (recommended).** `deploy.yml` is the single owner: it reruns CI, then rebuilds all six
+  images and runs `3_deploy.sh`, which now pins `--project` and sets frontend/llm `--timeout 180`. It needs
+  no local gcloud session to deploy, but rebuilds llm/model-deploy and redeploys data jobs (unchanged code),
+  so expect the longest window. Recording previous revisions for rollback still needs an authenticated
+  gcloud session first.
+- **B. Selective script from the integration commit.** `7_deploy_frontend_upgrade.sh` builds only
+  `frontend-app` and `trade-matcher`. Use it only if main will not be merged immediately afterwards, or
+  the merge's CD run would redeploy everything again.
+
+Exact steps (A):
+
+1. `gcloud auth login` (interactive, Daniel).
+2. `cd src/deployment && ./7_deploy_frontend_upgrade.sh inventory` and keep `releases/previous.env`.
+3. Confirm no `Deploy` workflow is running: `gh run list --workflow deploy.yml --limit 3`.
+4. Push `feat/frontend-member-streaming`, open the PR, wait for all CI jobs (incl. `playwright` and
+   `deploy script checks`) to pass, then merge. Watch `gh run watch` on the Deploy run.
+5. Live checks (bounded): `/health`; `/` lands on `/members`; a direct `/members/<id>` from `/api/members`;
+   `/api/unknown` JSON 404; `/api/trades/NVDA` has `snapshot_version`; `/api/report/NVDA` has
+   `data_version`; `/api/config` is `{"demo_data":false}`. Then one novel supported question with
+   `curl --no-buffer -X POST .../api/ask/stream` recording first-context, first-delta and done times and
+   `cached:false`; then Stop a second answer in the browser.
+
+Exact steps (B): steps 1–3, then `TAG=$(git rev-parse --short HEAD) ./7_deploy_frontend_upgrade.sh release`
+from the tested commit (it gates the frontend on a loaded `/members` snapshot and runs the automated
+checks), then step 5's streaming and Stop checks.
+
+**Rollback** (either path), on the criteria above: `./7_deploy_frontend_upgrade.sh rollback` routes 100% of
+`frontend-app`, then `trade-matcher-api`, to the revisions in `releases/previous.env`, restores a lowered
+llm timeout, and re-checks health/report/trades. If traffic was split before, restore the recorded
+`*_TRAFFIC` map by hand. After rollback on path A, also revert the merge on main so the next CD run does not
+redeploy the bad build. No database or pointer changes exist, so nothing else needs undoing.

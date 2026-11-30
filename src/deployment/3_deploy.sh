@@ -7,15 +7,16 @@
 set -euo pipefail
 cd "$(dirname "$0")" && source config.sh
 TAG="${TAG:?Set TAG to the image tag printed by 2_build_images.sh}"
-COMMON=(--region "$REGION" --service-account "$RUNTIME_SA")
+COMMON=(--project "$PROJECT_ID" --region "$REGION" --service-account "$RUNTIME_SA")
+DESCRIBE=(--project "$PROJECT_ID" --region "$REGION")  # never rely on the ambient gcloud project
 
 gcloud run deploy model-deploy "${COMMON[@]}" --image "$IMAGE_PREFIX/model-deploy:$TAG" \
   --no-allow-unauthenticated --cpu 1 --memory 2Gi --min-instances 0 --max-instances 2
-EMBEDDER_URL=$(gcloud run services describe model-deploy --region "$REGION" --format 'value(status.url)')
+EMBEDDER_URL=$(gcloud run services describe model-deploy "${DESCRIBE[@]}" --format 'value(status.url)')
 
 gcloud run deploy llm "${COMMON[@]}" --image "$IMAGE_PREFIX/llm:$TAG" \
-  --no-allow-unauthenticated --cpu 4 --memory 4Gi --min-instances 0 --max-instances 2 --concurrency 4
-LLM_URL=$(gcloud run services describe llm --region "$REGION" --format 'value(status.url)')
+  --no-allow-unauthenticated --cpu 4 --memory 4Gi --min-instances 0 --max-instances 2 --concurrency 4 --timeout 180
+LLM_URL=$(gcloud run services describe llm "${DESCRIBE[@]}" --format 'value(status.url)')
 
 # Jobs read/write the bucket as if it were the local ./data folder (Cloud Storage volume mount).
 DATA_MOUNT=(--add-volume name=data,type=cloud-storage,bucket="$BUCKET" --add-volume-mount volume=data,mount-path=/app/data)
@@ -33,11 +34,13 @@ gcloud run deploy trade-matcher-api "${COMMON[@]}" --image "$IMAGE_PREFIX/trade-
   --allow-unauthenticated --cpu 2 --memory 4Gi --min-instances 0 --max-instances 2 --concurrency 8 --cpu-boost --no-cpu-throttling \
   --timeout 60 --set-env-vars MODEL_URI="gs://$MODEL_BUCKET/trade-matcher/production.json",PREDICTIONS_URI="gs://$MODEL_BUCKET/trade-matcher/predictions/latest.txt",MATCHER_BACKEND=finetuned,IMAGE_TAG="$TAG" \
   --set-secrets SEC_USER_AGENT="$SEC_SECRET:latest"
-TRADE_API_URL=$(gcloud run services describe trade-matcher-api --region "$REGION" --format 'value(status.url)')
+TRADE_API_URL=$(gcloud run services describe trade-matcher-api "${DESCRIBE[@]}" --format 'value(status.url)')
 
+# 180 s: above the app's 120 s request deadline and the 90 s generation limit, so streamed answers end with
+# the app's own done/error event instead of a platform cut. The llm service above uses the same bound.
 gcloud run deploy frontend-app "${COMMON[@]}" --image "$IMAGE_PREFIX/frontend-app:$TAG" \
-  --allow-unauthenticated --cpu 1 --memory 512Mi --min-instances 0 --max-instances 3 \
+  --allow-unauthenticated --cpu 1 --memory 512Mi --min-instances 0 --max-instances 3 --timeout 180 \
   --set-secrets DATABASE_URL="$DB_SECRET:latest" --set-cloudsql-instances "$SQL_CONNECTION" \
   --set-env-vars EMBEDDER_URL="$EMBEDDER_URL",LLM_URL="$LLM_URL",TRADE_API_URL="$TRADE_API_URL",USE_GCP_AUTH=1
-echo "Site: $(gcloud run services describe frontend-app --region "$REGION" --format 'value(status.url)')"
+echo "Site: $(gcloud run services describe frontend-app "${DESCRIBE[@]}" --format 'value(status.url)')"
 echo "Load data with ./4_run_pipeline.sh"

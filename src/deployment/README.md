@@ -51,6 +51,24 @@ One-time setup, after `1_setup_gcp.sh`:
 
 GitHub authenticates to GCP with Workload Identity Federation: the workflow's OIDC token is exchanged for a short-lived token for `capitolgains-deployer@...`, and only tokens issued for this repository are accepted. There is no service account key to leak or rotate. The deployer account can deploy Cloud Run and submit builds, nothing else. For a reviewed-deploy gate, create a `production` environment in the repo settings and add a required reviewer; the deploy job already targets it.
 
+## Selective frontend + member API release (`7_deploy_frontend_upgrade.sh`)
+
+Rebuilds and redeploys only `trade-matcher-api` and `frontend-app` (plus raising the `llm` request timeout to 180 s
+if it is lower). It never rebuilds llm/model-deploy, never redeploys jobs, and never replaces env vars, secrets or
+the Cloud SQL attachment. Every call passes `--project`/`--region`, so the ambient gcloud project does not matter.
+
+```bash
+gcloud auth login                                    # interactive; required once the session expires
+./7_deploy_frontend_upgrade.sh inventory             # read-only; writes releases/previous.env (no env values)
+TAG=$(git rev-parse --short HEAD) ./7_deploy_frontend_upgrade.sh release
+./7_deploy_frontend_upgrade.sh rollback              # frontend first, then API, to the recorded revisions
+```
+
+`release` waits (bounded, 5 min) for `/members` to report a loaded snapshot before switching the frontend, then
+checks deep links, API 404, report, members, trades and `demo_data:false`. Use it **or** a merge to main, never both
+at once: `deploy.yml` rebuilds everything. `bash tests/test_selective_deploy.sh` checks both scripts with a fake gcloud.
+Full procedure: `docs/superpowers/plans/2026-11-29-capitolgains-rollout.md`.
+
 ## Affordable options
 
 Sizes for our data: 4,653 chunks x (384-float vector + ~500 characters of text) plus the HNSW index is roughly **20-30 MB**. Even 100 companies with only the newest 10-K each stays under 0.5 GB.

@@ -96,6 +96,15 @@ jobs:
             src/frontend-app/playwright-report
             src/frontend-app/test-results
 
+  deploy-scripts:
+    # Fake gcloud/curl record every call: explicit project/region, selective services only, no env replacement.
+    name: deploy script checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: bash -n src/deployment/*.sh
+      - run: bash src/deployment/tests/test_selective_deploy.sh
+
   docker-build:
     # Proves every Dockerfile still builds. The llm and trade-matcher images are skipped here: they bake in model
     # weights (the 4 GB Ollama image + Gemma, and Qwen2.5-0.5B), which is slow and tight on a hosted runner.
