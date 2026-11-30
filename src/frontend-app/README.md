@@ -1,37 +1,65 @@
 # frontend-app
 
-Node/Express web app at http://localhost:3000: the report page from the MS1 sketch, with real numbers and trades, plus the Ask box.
+The web app at http://localhost:3000: a React 19 (Vite) client served by an Express API in one container. Two views:
+
+- **House Members** (`/members`, the landing page): every member found in the loaded PTR predictions, searchable, paged. `/members/:id` lists that member's recorded trades with ticker and buy/sell filters, uncertainty ("Ticker match uncertain") and scanned-form markers, and a link to the original filing. Data comes from the MS3 trade-matcher through the member proxy.
+- **Companies** (`/companies/:ticker`): the report for one of the 5 example stocks (KPIs, 5-year trends and year-over-year flags computed in Python from SEC XBRL), the trades the trade-matcher matched to the ticker, and the **Ask** panel, which streams a cited answer.
+
+Every load has an explicit loading, error (with Try again) and empty state. Filters and paging live in the URL, so Back restores them, and a changed prediction snapshot resets paging with a notice.
+
+## Layout
+
+```
+client/            React app: App.jsx (routes), features/{members,companies,ask}, components/, hooks/, api/
+server.js          production composition: runtime + report service + chat + member proxy + static dist
+server/            app.cjs (routes, static, 404s), reports.cjs (retrieval, facts, trade stats), chat.cjs (ask + SSE stream),
+                   ollama-stream.cjs, member-proxy.cjs, answer-cache.cjs, upstream.cjs (deadlines, cancellation), runtime.cjs
+tests/             node:test server tests (*.test.js), Vitest UI tests (ui/), HTTP integration tests (integration/),
+                   seeded-stack Playwright flows (e2e/system.spec.js), fixtures/ (seed.sql, downstream.js, report.json, ...)
+e2e/               fixture-server.cjs (real createApp + fake upstreams), Playwright flows, capture-evidence.mjs
+```
+
+## API
 
 | Endpoint | What it does |
 | --- | --- |
-| `GET /` | Report page (`public/`): KPI cards, 5-year trend, year-over-year flags, sources and House trades for one ticker (AAPL by default; search any of the 5). Financials and Congress tabs show the full tables. The AI summary and Risks tab are next (`TODO.md`). |
-| `GET /api/report/:ticker` | The ticker's row from the `reports` table, computed by data-processor in plain Python. 404 with the list of tickers for anything else. |
-| `POST /api/search` `{"query", "ticker"?}` | Embed the question (model-deploy), return the closest chunks from pgvector by cosine distance for the companies in the question (see below) |
-| `POST /api/ask` `{"query", "ticker"?}` | Same retrieval, plus the ticker's exact numbers as `[F]` (and its House trades if the question is about trading). For a trade question, code computes stats over every trade the MS3 trade-matcher matched to the ticker (only sales for "who sold", only purchases for "who bought"): count, date range, total range, largest bracket and who traded in it, and the most active members. Code writes that as the first lines of the answer (`trade_summary`), and the model adds what the passages say. If the trade-matcher is down, it uses the MS2 trade list as before. Then the `llm` service (Gemma 3 1B, temperature 0, fixed seed, stored by prompt hash) writes a 2-3 sentence answer citing `[F]` and [1]-[5]. If the LLM is down it still returns the passages. |
+| `GET /health` | `{"status":"ok"}` without touching the database or models |
+| `GET /api/config` | `{"demo_data": false}` in production; the fixture server sets it true so demo captures carry a visible marker |
+| `GET /api/report/:ticker` | The ticker's row from the `reports` table (KPIs, series, flags, sources, MS2 trades), computed by data-processor. 404 with the list of supported tickers for anything else |
+| `POST /api/search` `{"query", "ticker"?}` | Embed the question (model-deploy), return the closest chunks from pgvector by cosine distance for the companies in the question |
+| `POST /api/ask` `{"query", "ticker"?}` | Same retrieval, plus the company's exact numbers as `[F]` and, for a trade question, statistics computed in code over every trade the trade-matcher matched to the ticker (`trade_summary`). Then Gemma 3 1B (temperature 0, fixed seed) writes 2-3 sentences citing `[F]` and `[1]`-`[5]`. Answers are stored by a hash of the exact prompt, so repeats are identical (`"cached": true`). If the LLM is down, the passages and facts still come back with a typed error |
+| `POST /api/ask/stream` | The same, as server-sent events: `status` (retrieving), `context` (passages, facts, trade summary), `status` (generating), `delta` per chunk of text, then `done` or `error`. Closing the connection cancels the model call; only complete answers are cached |
+| `GET /api/members?query=&limit=&offset=&version=` | Member directory from the trade-matcher (`/members`), validated and proxied; 409 with the new `snapshot_version` if the snapshot changed |
+| `GET /api/members/:id/trades?ticker=&kind=&limit=&offset=&version=` | One member's trades (`/members/{id}/trades`); 404 for a member not in the loaded snapshot |
+| `GET /api/trades/:ticker?limit=&include_unsure=` | Every trade the model matched to the ticker (`/trades/{ticker}`); 503 while the trade-matcher has no predictions loaded |
 
-**Which companies:** every ticker or company name in the question ("Who sold Microsoft stock?" → MSFT; "Compare Apple and Microsoft" → AAPL + MSFT), otherwise the report open on the page, otherwise all five. Retrieval only searches those companies' 10-K chunks and the House reports that list their tickers, so a question about NVIDIA can't be answered from Microsoft's 10-K. With several companies, each gets its own share of the results.
+Errors are JSON `{"error", "code", "retryable"}`. Unknown `/api/*` routes and missing assets are 404s; unknown page paths get the app's own "Page not found" view with a real 404 status.
 
-**Deterministic answers:** answers are stored in the `answers` table under a SHA-256 of the exact prompt and model, and repeats return the stored answer (`"cached": true`). Temperature 0 alone wasn't enough: Ollama answered the same prompt differently the second time it saw it.
+**Which companies:** every ticker or company name in the question ("Who sold Microsoft stock?" → MSFT; "Compare Apple and Microsoft" → AAPL + MSFT), otherwise the company page's ticker, otherwise all five. Questions naming a company outside the supported five get a 422 (`unsupported_scope`). Retrieval only searches those companies' 10-K chunks and the House reports that list their tickers.
 
-Each response includes `data_version`, the data snapshot the chunks came from. Every request is one line in `logs/frontend-app.log`.
+Questions are trimmed and capped at 500 characters. Database text and model output are rendered as text nodes only; filing links are checked to be `http(s)`.
 
-Questions are trimmed and capped at 500 characters. Database text and model output are put on the page with `textContent`, never `innerHTML`.
+On Cloud Run (`USE_GCP_AUTH=1`) the server adds a Google identity token to calls to the private model-deploy and llm services. Locally no token is used. Each request is one line in `logs/frontend-app.log`.
 
-On Cloud Run (`USE_GCP_AUTH=1`) it adds a Google identity token to calls to the private model-deploy and llm services. Locally no token is used.
-
-## Run alone
+## Run
 
 ```bash
-docker compose up --build frontend-app   # starts everything it depends on
+docker compose up --build frontend-app   # starts everything it depends on; UI at http://localhost:3000
 curl -s localhost:3000/api/ask -H 'Content-Type: application/json' -d '{"query":"Who in Congress sold Microsoft stock?"}'
 ```
+
+Without Docker, for client work: `npm ci`, then `npm run dev:server` (Express on :3000, needs `DATABASE_URL`, `EMBEDDER_URL`, `LLM_URL`, `TRADE_API_URL`) and `npm run dev` (Vite on :5173, proxies `/api` to :3000). `npm run build` writes `dist/`, which `server.js` serves.
 
 ## Tests
 
 ```bash
-cd src/frontend-app && npm install && npm test
-# no local Node? run them in Docker:
-docker run --rm -v "$PWD":/src:ro node:22-slim sh -c "cp -r /src /app && cd /app && npm ci && npm test"
+npm ci
+npm run lint              # ESLint: server, client (JSX), tests, e2e
+npm run test:coverage     # 73 node:test server tests under c8 (50% line gate); npm run test:server for the tests alone
+npm run test:ui           # 27 Vitest + Testing Library component tests
+npm run build && npm run test:e2e        # 14 Playwright flows against e2e/fixture-server.cjs (npx playwright install chromium once)
+../../scripts/run_system_tests.sh --all  # seeded Compose stack: 11 HTTP integration tests + 7 Playwright flows
+npm run evidence          # fixture-backed screenshots + video into docs/evidence/frontend-react/
 ```
 
-Covers question trimming and the 500-character cap, prompt numbering for citations, the `[F]` facts block, picking the tickers from the question, merging per-company results, the answer key, adding trades only to trading questions, and that both endpoints reject an empty question with a 400.
+What each layer covers, and how CI reports it: [`docs/TESTING.md`](../../docs/TESTING.md).
