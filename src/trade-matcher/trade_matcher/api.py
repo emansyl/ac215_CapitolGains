@@ -13,13 +13,13 @@ timing out. Config is env vars only (no rebuild to switch models): MODEL_URI, PR
 
 import hashlib
 import json
-import re
-from pathlib import Path
 import logging
 import os
+import re
 import threading
 import time
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
@@ -27,10 +27,14 @@ from pydantic import BaseModel, Field
 
 from trade_matcher import storage
 from trade_matcher.logging_setup import request_log, setup_logging
-from trade_matcher.predict import TradeMatcher
 from trade_matcher.member_index import (
-    PredictionSnapshot, build_snapshot, directory_page, member_trade_page, ticker_trade_page,
+    PredictionSnapshot,
+    build_snapshot,
+    directory_page,
+    member_trade_page,
+    ticker_trade_page,
 )
+from trade_matcher.predict import TradeMatcher
 
 log = logging.getLogger("trade-matcher-api")
 
@@ -58,11 +62,13 @@ state = State()
 def load(model_uri: str | None, predictions_uri: str | None, backend: str):
     """Prediction browsing and matcher readiness have independent failure and latency domains:
     predictions load on their own thread so a slow or hung download never delays /match."""
+
     def predictions():
         try:
             load_predictions(predictions_uri)
         except Exception:
             log.exception("prediction startup load failed")
+
     loader = threading.Thread(target=predictions, daemon=True) if predictions_uri else None
     if loader:
         loader.start()
@@ -86,6 +92,7 @@ def load_predictions(uri: str):
     # Hash actual bytes, including line endings; text-mode reads normalize CRLF.
     if storage.is_gcs(uri):
         from google.cloud import storage as gcs
+
         bucket, _, name = uri.removeprefix("gs://").partition("/")
         content = gcs.Client().bucket(bucket).blob(name).download_as_bytes()
     else:
@@ -206,12 +213,19 @@ def _paging(offset, version):
 
 def _conflict(snapshot, version):
     if version is not None and version != snapshot.snapshot_version:
-        return JSONResponse({"detail": "prediction snapshot changed", "snapshot_version": snapshot.snapshot_version}, status_code=409)
+        return JSONResponse(
+            {"detail": "prediction snapshot changed", "snapshot_version": snapshot.snapshot_version}, status_code=409
+        )
 
 
 @app.get("/members")
-def members(request: Request, query: str = "", limit: int = Query(50, ge=1, le=100),
-            offset: int = Query(0, ge=0), version: str | None = None):
+def members(
+    request: Request,
+    query: str = "",
+    limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    version: str | None = None,
+):
     _params(request, {"query", "limit", "offset", "version"})
     query = query.strip()
     if len(query) > 100:
@@ -222,8 +236,15 @@ def members(request: Request, query: str = "", limit: int = Query(50, ge=1, le=1
 
 
 @app.get("/members/{member_id}/trades")
-def member_trades(member_id: str, request: Request, ticker: str | None = None, kind: str | None = None,
-                  limit: int = Query(50, ge=1, le=500), offset: int = Query(0, ge=0), version: str | None = None):
+def member_trades(
+    member_id: str,
+    request: Request,
+    ticker: str | None = None,
+    kind: str | None = None,
+    limit: int = Query(50, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+    version: str | None = None,
+):
     _params(request, {"ticker", "kind", "limit", "offset", "version"})
     if not re.fullmatch(r"m_[0-9a-f]{64}", member_id):
         raise HTTPException(422, "invalid member ID")
@@ -242,15 +263,31 @@ def member_trades(member_id: str, request: Request, ticker: str | None = None, k
 
 
 @app.get("/trades/{ticker}")
-def trades(ticker: str, request: Request, limit: int = Query(50, ge=1, le=500), include_unsure: bool = True,
-           offset: int = Query(0, ge=0), version: str | None = None):
+def trades(
+    ticker: str,
+    request: Request,
+    limit: int = Query(50, ge=1, le=500),
+    include_unsure: bool = True,
+    offset: int = Query(0, ge=0),
+    version: str | None = None,
+):
     _params(request, {"limit", "include_unsure", "offset", "version"})
     ticker = _ticker(ticker)
     _paging(offset, version)
     snapshot = state.snapshot
     if snapshot is None:
-        return {"ticker": ticker, "count": 0, "total": 0, "returned": 0, "has_more": False,
-                "limit": limit, "offset": offset, "predictions_version": None, "snapshot_version": None, "trades": []}
+        return {
+            "ticker": ticker,
+            "count": 0,
+            "total": 0,
+            "returned": 0,
+            "has_more": False,
+            "limit": limit,
+            "offset": offset,
+            "predictions_version": None,
+            "snapshot_version": None,
+            "trades": [],
+        }
     conflict = _conflict(snapshot, version)
     if conflict:
         return conflict

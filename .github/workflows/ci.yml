@@ -128,4 +128,3 @@ jobs:
       - run: docker build -t frontend-app:ci src/frontend-app
       - name: Check routes, deep links, assets and API errors
         run: src/frontend-app/scripts/image-smoke.sh frontend-app:ci 3000
-
