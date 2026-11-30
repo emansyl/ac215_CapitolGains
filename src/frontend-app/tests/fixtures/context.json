@@ -1,0 +1,22 @@
+{
+  "query": "How did NVIDIA revenue change?",
+  "tickers": [
+    "NVDA"
+  ],
+  "data_version": "139f9cc7e3db",
+  "model": "gemma3:1b",
+  "facts": "Synthetic test prose; not a live retrieved fact.",
+  "trade_summary": null,
+  "results": [
+    {
+      "doc_type": "10-K",
+      "ticker": "NVDA",
+      "source": "synthetic/nvda.txt",
+      "source_url": "https://example.invalid/synthetic-source",
+      "section": "Item 7",
+      "content": "Synthetic retrieval passage for deterministic tests.",
+      "data_version": "139f9cc7e3db",
+      "similarity": 0.8
+    }
+  ]
+}

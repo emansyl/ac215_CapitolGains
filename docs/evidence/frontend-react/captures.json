@@ -1,0 +1,149 @@
+{
+  "label": "FIXTURE-BACKED demo data (synthetic members, historical NVDA report fixture).",
+  "shots": [
+    {
+      "file": "desktop-members-directory.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "url": "/members",
+      "note": "Root redirects to House Members; directory of synthetic disclosure groups, page 1 of 2."
+    },
+    {
+      "file": "desktop-member-detail.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "url": "/members/m_e9b3a609a6f9e5760a29f054eec184b8e5cd5d58cd80403b3023b4eb5c7104ce",
+      "note": "Member detail: recorded trades incl. an exact duplicate disclosure kept as two rows, partial sale, unknown owner."
+    },
+    {
+      "file": "desktop-company-report.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "url": "/companies/NVDA",
+      "note": "NVDA company report (historical report fixture, data_version 139f9cc7e3db) with matched trades and Ask."
+    },
+    {
+      "file": "desktop-ask-sources-before-answer.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "url": "/companies/NVDA",
+      "note": "Sources and computed facts are visible before any generated text arrives."
+    },
+    {
+      "file": "desktop-ask-streaming.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "url": "/companies/NVDA",
+      "note": "Answer streaming token by token; Stop available."
+    },
+    {
+      "file": "desktop-ask-complete.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "url": "/companies/NVDA",
+      "note": "Completed answer with [F]/[1] citations linked to computed facts and source passage."
+    },
+    {
+      "file": "desktop-ask-stopped.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "url": "/companies/NVDA",
+      "note": "Stop keeps partial text and sources: \"Stopped. This answer is incomplete.\" Retry offered."
+    },
+    {
+      "file": "desktop-ask-interrupted.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "url": "/companies/NVDA",
+      "note": "Server socket severed mid-answer: interruption message, partial text, Retry."
+    },
+    {
+      "file": "desktop-member-ask-no-sources.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "url": "/members/m_e9b3a609a6f9e5760a29f054eec184b8e5cd5d58cd80403b3023b4eb5c7104ce",
+      "note": "Member-page Ask: scope disclaimer; no-sources terminal state without generation."
+    },
+    {
+      "file": "desktop-member-not-found.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "url": "/members/m_0000000000000000000000000000000000000000000000000000000000000000",
+      "note": "Valid-format unknown member ID: explicit not-available state."
+    },
+    {
+      "file": "desktop-trades-unavailable.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "url": "/members",
+      "note": "Trade service unavailable (503): error with Try again, no false empty state."
+    },
+    {
+      "file": "desktop-snapshot-changed.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "url": "/members",
+      "note": "Snapshot replaced while on page 2: 409 -> reset to page 1 with announcement."
+    },
+    {
+      "file": "desktop-company-trades-only.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "url": "/companies/TSLA?tab=trades",
+      "note": "Ticker outside report coverage: trades kept, report-unavailable copy, Ask hidden with reason."
+    },
+    {
+      "file": "mobile-375-member-detail.png",
+      "viewport": {
+        "width": 375,
+        "height": 812
+      },
+      "url": "/members/m_e9b3a609a6f9e5760a29f054eec184b8e5cd5d58cd80403b3023b4eb5c7104ce",
+      "note": "375px member detail; no horizontal page scroll (scrollWidth<=innerWidth: true); table scrolls in its own region."
+    },
+    {
+      "file": "mobile-375-members-directory.png",
+      "viewport": {
+        "width": 375,
+        "height": 812
+      },
+      "url": "/members",
+      "note": "375px directory."
+    },
+    {
+      "file": "mobile-375-company-report.png",
+      "viewport": {
+        "width": 375,
+        "height": 812
+      },
+      "url": "/companies/NVDA",
+      "note": "375px company report."
+    }
+  ]
+}

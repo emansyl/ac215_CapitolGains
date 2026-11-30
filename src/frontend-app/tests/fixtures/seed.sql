@@ -1,4 +1,5 @@
--- Synthetic MS4 test data. Never load this into a production database.
+-- Synthetic MS4 test data for docker-compose.ci.yml. Never load this into a production database.
+-- Same tables and report JSON shape as data-processor writes (see src/data-processor/report_data.py).
 CREATE EXTENSION IF NOT EXISTS vector;
 CREATE TABLE reports (
     ticker TEXT PRIMARY KEY, company TEXT, report JSONB, facts TEXT, trades TEXT, data_version TEXT
@@ -26,7 +27,8 @@ INSERT INTO reports
 SELECT ticker, company,
     jsonb_build_object(
         'ticker', ticker, 'company', company, 'fiscal_year', 'FY2025', 'series', series,
-        'kpis', '[{"label":"Revenue","fy":"FY2025","value":"$110.0B","series":[100,110],"change":"+10%"}]'::jsonb,
+        'kpis', '[{"key":"revenue","label":"Revenue","fy":"FY2025","value":"$110.0B","series":[100,110],"change":"+10%"},
+                  {"key":"net_margin","label":"Net margin","fy":"FY2025","value":"21.0%","series":[20,21],"change":"+1.0 pts"}]'::jsonb,
         'flags', '[]'::jsonb,
         'labels', '{"revenue":"Revenue","net_income":"Net income","net_margin":"Net margin","operating_cash_flow":"Operating cash flow","eps_diluted":"Diluted EPS"}'::jsonb,
         'sources', jsonb_build_object('xbrl', 'https://example.test/' || ticker || '/facts', 'ten_k', 'https://example.test/' || ticker || '/10k'),

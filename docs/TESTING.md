@@ -1,87 +1,115 @@
-# Milestone 4 testing
+# Testing
 
-Run these commands from the repository root.
+How CapitolGains is tested, how to run each layer locally, and how CI reports it. Milestone 4 deliverable 5 (test documentation); the coverage gate is deliverable 4.
 
-| Command | Checks |
-| --- | --- |
-| `scripts/run_tests.sh` or `scripts/run_tests.sh --unit` | Five Python test suites with coverage, then JavaScript lint and unit tests |
-| `scripts/run_tests.sh --all` | Unit checks, followed by the full system suite |
-| `scripts/run_system_tests.sh --all` | Seeded-report HTTP smoke check, JavaScript lint, 29 Express unit and integration tests with coverage, and seven Playwright Chromium tests. This is the default for the system script. |
-| `scripts/run_system_tests.sh --integration` | Seeded-report HTTP smoke check, JavaScript lint, and 29 Express unit and integration tests with coverage |
-| `scripts/run_system_tests.sh --smoke` | Start the test stack and verify that `GET /api/report/AAPL` returns the seeded data version over HTTP |
+## Tools
 
-## Requirements
+| Layer | Tool | Where |
+| --- | --- | --- |
+| Python unit + integration tests, coverage | [pytest](https://docs.pytest.org) + pytest-cov, run with `uv` | `src/<service>/tests/` for data-collector, data-processor, trade-matcher, ml-pipeline, model-deploy |
+| Python lint + format | [Ruff](https://docs.astral.sh/ruff/) via pre-commit (also trailing whitespace, YAML, large files) | `ruff.toml`, `.pre-commit-config.yaml` |
+| Express server tests, coverage | Node's built-in `node --test` + [c8](https://github.com/bcoe/c8) | `src/frontend-app/tests/*.test.js`, `.c8rc.json` |
+| React component tests | [Vitest](https://vitest.dev) + Testing Library (jsdom) | `src/frontend-app/tests/ui/` |
+| JavaScript lint | [ESLint](https://eslint.org) (correctness rules only; server, client JSX, tests, e2e) | `src/frontend-app/eslint.config.cjs` |
+| Browser flows against fixtures | [Playwright](https://playwright.dev) (Chromium) against `e2e/fixture-server.cjs` | `src/frontend-app/e2e/*.spec.mjs`, `playwright.config.mjs` |
+| System tests against the real stack | Docker Compose + `node --test` over HTTP + Playwright | `docker-compose.ci.yml`, `src/frontend-app/tests/integration/`, `tests/e2e/system.spec.js`, `playwright.system.config.cjs` |
+| Deploy scripts | bash syntax check + a fake `gcloud` that records every call | `src/deployment/tests/test_selective_deploy.sh` |
+| Image smoke test | `curl` against the built frontend image, no database or model | `src/frontend-app/scripts/image-smoke.sh` |
 
-- Python 3.12 or newer and `uv` for the Python suites. CI explicitly selects Python 3.12.
-- Node.js 22.13 or newer within 22.x, or Node.js 24 or newer, with `npm`. CI uses Node 22. If your current shell uses Node 23, select a supported version for that shell using your Node version manager.
-- A running Docker engine with Docker Compose supporting `docker compose up --wait` for the system script and `scripts/run_tests.sh --all`.
-- Access to package registries for the initial dependency installs, container registries for test images, and the Playwright Chromium download for browser tests. The tests use fixtures and require no SEC contact, cloud credentials, or W&B secrets.
+## What each layer covers
 
-## Running one service
+| Layer | Tests | What it proves |
+| --- | ---: | --- |
+| **Unit (Python)** data-collector, data-processor, trade-matcher, ml-pipeline, model-deploy | see table below | Manifest and snapshot hashing, SEC HTML cleaning, 10-K sectioning and chunking, report numbers and flags from XBRL, PTR extraction (including OCR rows), the rule baseline and model matching, dataset splits, the trade-matcher FastAPI validation and error paths (422/503), the KFP pipeline spec, the embedding API without loading weights |
+| **Unit (Express server)** `tests/*.test.js` | 73 | Question cleaning, prompt building and citation numbering, ticker detection, per-company result merging, trade statistics and summaries, the streaming chat handlers (SSE framing, cancellation, cache), the member proxy (parameter validation, upstream error mapping), app wiring with isolated instances |
+| **Unit (React)** `tests/ui/` | 27 | Member directory, member detail, company page, Ask panel: loading, error, empty and conflict states, URL-backed filters and paging, streaming answer rendering, Stop/Retry |
+| **Integration (HTTP, real Postgres)** `tests/integration/routes.test.js` | 11 | The containerized app against a seeded pgvector database and a deterministic stand-in for the embedder, LLM and trade-matcher: report lookup, filtered retrieval, Ask with the answer cache, the SSE stream, trade statistics by question type, member routes, and every fallback (trade-matcher down, LLM down, embedder down, database error, bad input) |
+| **System (browser, fixture server)** `e2e/*.spec.mjs` | 14 | User flows in Chromium through the production `createApp` with fake upstreams: members → trades → company → Back, deep links, paging and snapshot rotation, streamed answers, Stop/Retry, interruption, hostile input, 375 px layout |
+| **System (browser, seeded stack)** `tests/e2e/system.spec.js` | 7 | The same UI against the real image, real Postgres and the HTTP fixture: directory, member → ticker → report with seeded numbers, streamed Ask with computed trade facts, LLM/retrieval/trade-service outages, report-less ticker, 404 page |
+| **Smoke** `image-smoke.sh` | 19 checks | The built image starts, serves the app shell and deep links, caches assets immutably, keeps API 404s JSON, rejects bad input, ships no source maps or Vite |
 
-Run this from any of the five Python service directories under `src/`: `data-collector`, `data-processor`, `trade-matcher`, `ml-pipeline`, or `model-deploy`.
+## Coverage gate
 
-```bash
-uv sync --frozen --all-extras
-uv run --frozen pytest -q --cov=. --cov-fail-under=50 \
-  --cov-report=term-missing --cov-report=xml --cov-report=html --junitxml=test-results.xml
-```
+Every pytest run uses `--cov-fail-under=50`, and the Express server tests run under c8 with `"lines": 50` in `.c8rc.json`, so a drop below 50% line coverage fails the job. The gate applies to API and backend code (the MS4 threshold); the React client and training notebooks are tested but not gated. Coverage measures service source only: `tests/`, fixtures, `e2e/`, `client/` and configs are excluded.
 
-For frontend lint and JavaScript unit tests, run this from the repository root.
+Measured on this branch (local run, 2026-11-30):
 
-```bash
-cd src/frontend-app
-npm ci
-npm run lint
-npm run test:unit
-```
-
-Use the system script for integration and browser tests. It starts the fixture stack and sets the local database and service URLs those suites require.
-
-## System test stack
-
-The [test Compose file](../docker-compose.ci.yml) starts the real containerized Express app and a PostgreSQL database with pgvector and synthetic seed data. A Node service supplies deterministic HTTP responses for embeddings, LLM answers, and matched trades, including errors used by the tests. The integration suite exercises Express handlers with the fixture database and downstream service. Playwright navigates the running app in Chromium and lets browser requests reach its real `/api` routes.
-
-Each run creates its own Compose project, binds services to temporary loopback ports, and stores the fixture database in memory. On exit, the script collects logs and removes resources belonging to that project.
-
-## Coverage and test counts
-
-Each Python suite and the Express backend have a 50% line coverage threshold. Reports measure service source code and exclude tests and fixtures. The JavaScript coverage report measures backend JavaScript at the frontend service root and under `lib/` using c8; browser scripts and test/configuration files are excluded. Browser checks exercise the UI and HTTP flows.
-
-| Suite | Tests | Line coverage from a local full run |
+| Suite | Tests | Line coverage |
 | --- | ---: | ---: |
-| Data collector | 15 | 98.52% |
-| Data processor | 15 | 63.56% |
-| Trade matcher | 77 | 84.44% |
-| ML pipeline | 5 | 56.25% |
-| Embedding API (`model-deploy`) | 9 | 100.00% |
-| Express | 20 unit + 9 integration | 97.40% |
-| Playwright Chromium | 7 | — |
+| data-collector | 15 | 99% |
+| data-processor | 15 | 64% |
+| trade-matcher | 119 | 87% |
+| ml-pipeline | 5 | 56% |
+| model-deploy | 9 | 100% |
+| frontend-app (Express server, c8) | 73 | 96.9% |
 
-The full suite covers 157 distinct tests. The system script reruns the 20 Express unit tests with the nine integration tests to produce the combined coverage report. The HTTP smoke check runs separately.
+Known gaps: `server.js` lines 34-40 (the `SIGTERM` shutdown path), `runtime.cjs` file logging, and the legacy `reports.cjs` log branches. Model quality is not a coverage question: the trade-matcher's F1 and uncertainty metrics are evaluated with real weights in [`docs/ms3/README.md`](ms3/README.md).
 
-Coverage and fixture results describe software behavior. Model quality requires evaluation with real weights and representative data, such as the trade-matcher evaluation documented in the [Milestone 3 write-up](ms3/README.md). The Milestone 4 rehearsal with real model artifacts was explicitly deferred. It requires local trained artifacts or refreshed Google Cloud authentication to retrieve the private weights. Fixture-backed CI is not evidence that this real-model rehearsal passed.
+## Run the tests locally
 
-## CI and reports
+Requirements: Python 3.12+ with [`uv`](https://docs.astral.sh/uv/), Node.js 22.13+ (22.x) or 24+ with npm, and Docker with Compose for the system tests. The tests use fixtures only: no SEC contact, cloud credentials, model weights or W&B key.
 
-[GitHub Actions CI](../.github/workflows/ci.yml) runs on pushes to `milestone4` and `test/**`, on pull requests targeting `main` or `milestone4`, and on manual dispatch. The workflow uses read-only repository access and exposes the **MS4 CI complete** gate, which requires pre-commit, all Python jobs, JavaScript unit checks, image builds, the frontend image smoke check, and the system/browser job to succeed. The [deployment workflow](../.github/workflows/deploy.yml) calls CI before deployment from `main`. Pushes to test branches run checks only.
+Everything that CI runs without Docker (five pytest suites with the gate, ESLint, server tests under c8, Vitest):
 
-CI keeps these artifacts for seven days. The same report paths are available after running the corresponding checks locally.
+```bash
+scripts/run_tests.sh
+```
 
-| Artifact | Paths and contents |
-| --- | --- |
-| `coverage-<service>` | Each Python service's `coverage.xml`, `htmlcov/`, and JUnit `test-results.xml` |
-| `ms4-system-tests` | `src/frontend-app/coverage/`, Express JUnit `src/frontend-app/test-results.xml`, Playwright HTML `src/frontend-app/playwright-report/`, Playwright JUnit and failure traces under `src/frontend-app/test-results/`, and container and cleanup logs under `.test-artifacts/` |
+Add the seeded-stack system tests (Compose + integration over HTTP + Playwright):
+
+```bash
+scripts/run_tests.sh --all
+```
+
+One Python service:
+
+```bash
+cd src/trade-matcher && uv sync --frozen --all-extras
+uv run --frozen pytest -q --cov=. --cov-fail-under=50 --cov-report=term-missing
+```
+
+Frontend, by layer (from `src/frontend-app`, after `npm ci`):
+
+```bash
+npm run lint              # ESLint
+npm run test:coverage     # Express server tests under c8 (50% gate); npm run test:server for the tests alone
+npm run test:ui           # Vitest + Testing Library
+npm run build && npm run test:e2e   # Playwright against e2e/fixture-server.cjs (npx playwright install chromium once)
+```
+
+The seeded stack on its own:
+
+```bash
+scripts/run_system_tests.sh --smoke         # start the stack, check one seeded report over HTTP
+scripts/run_system_tests.sh --integration   # ...plus tests/integration/routes.test.js
+scripts/run_system_tests.sh --all           # ...plus tests/e2e/system.spec.js in Chromium (default)
+```
+
+Each run creates its own Compose project (`ms4-ci-<pid>`), binds the containers to random loopback ports, keeps the fixture database in memory, and removes everything on exit. Container logs land in `.test-artifacts/<project>/containers.log`.
+
+The seeded stack ([`docker-compose.ci.yml`](../docker-compose.ci.yml)) is three containers: the real `frontend-app` image, `pgvector/pgvector:0.8.0-pg17` loaded from [`tests/fixtures/seed.sql`](../src/frontend-app/tests/fixtures/seed.sql) (three fictional companies, one 10-K chunk each, `data_version` `ms4-fixture-v1`), and [`tests/fixtures/downstream.js`](../src/frontend-app/tests/fixtures/downstream.js), which answers as the embedder (`/embed`), Ollama (`/api/chat`, streamed NDJSON) and the trade-matcher (`/trades/:ticker`, `/members`, `/members/:id/trades`) with four fictional House members. `POST /__control` switches its failure modes, which is how the outage tests work.
+
+## CI
+
+[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on every push to `milestone4` and `test/**`, on every pull request to `main` or `milestone4`, and on demand. [`deploy.yml`](../.github/workflows/deploy.yml) calls the same workflow before deploying from `main`.
+
+| Job | Runs | Reports |
+| --- | --- | --- |
+| `pre-commit (ruff)` | Ruff lint + format, whitespace, YAML | job log |
+| `pytest (<service>)` × 5 | `uv run pytest --cov-fail-under=50 --junitxml` | coverage % in the run summary; `coverage-<service>` artifact: `coverage.xml`, `htmlcov/`, JUnit |
+| `node --test (frontend-app)` | ESLint, server tests under c8, Vitest, `vite build` | coverage % in the run summary; `coverage-frontend-app` artifact |
+| `playwright (frontend-app)` | 14 fixture-server flows in Chromium | `playwright-report` artifact on failure |
+| `deploy script checks` | bash syntax, fake-gcloud deploy script tests | job log |
+| `docker compose build` | builds the four non-model images | job log |
+| `frontend image smoke test` | `image-smoke.sh` against the built image | job log |
+| `seeded stack system tests` | `scripts/run_system_tests.sh --all` | `ms4-system-tests` artifact: Playwright HTML + JUnit, traces, container logs |
+| `MS4 CI complete` | fails unless every job above succeeded | the one check name for branch protection |
+
+Making `MS4 CI complete` a required check on `milestone4` and `main` is a repository setting; the workflow cannot set it.
 
 ## Troubleshooting
 
-- **Docker is unavailable.** Start Docker Desktop or your Docker engine. Confirm that `docker info` and `docker compose version` succeed. For startup or cleanup failures, check the printed artifact directory for `containers.log` and `cleanup.log`.
-- **Chromium is unavailable.** The full system script installs Chromium. If Linux reports missing browser libraries, run `npm ci` and `npx playwright install --with-deps chromium` from `src/frontend-app`, then rerun the system script.
-
-## Merge requirements and permissions
-
-The workflow publishes a stable **MS4 CI complete** result. A repository admin must make this check required on `milestone4` to block merges when checks fail; adding the workflow does not change branch protection automatically. The CI code uses `contents: read`, and regular tests do not need cloud or production secrets. Pushing workflow-file changes requires a Git credential permitted to update workflows.
-
-## Failure-gate verification
-
-Local negative controls confirmed that an undefined JavaScript variable fails ESLint, an intentionally failing Node test exits nonzero, and setting the JS or Python coverage threshold to 100% rejects the measured coverage. The browser suite also caught the stale Congress empty-state message before the application fix. These checks verify failure propagation, not just the successful path. Generated reports and controls remain outside committed application data.
+- **Docker is unavailable.** Start Docker Desktop and confirm `docker info` works; `run_system_tests.sh` exits before starting anything otherwise.
+- **Chromium is missing.** `cd src/frontend-app && npx playwright install chromium` (on Linux add `--with-deps`).
+- **Node version.** The scripts refuse Node 23 and anything below 22.13. `src/frontend-app/.nvmrc` says 22.
+- **Stale stack.** If a run was killed, `docker compose -p <project> -f docker-compose.ci.yml down -v` removes it; the project name is printed as "System test artifacts: .test-artifacts/<project>".

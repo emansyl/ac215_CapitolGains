@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
-# Real Express/Postgres integration and browser checks with deterministic HTTP dependencies.
+# System tests against the seeded Compose stack (docker-compose.ci.yml): the real frontend image, a seeded pgvector
+# Postgres and a deterministic stand-in for the embedder, LLM and trade-matcher (src/frontend-app/tests/fixtures/).
+#   --smoke        start the stack and check one seeded report over HTTP
+#   --integration  ...plus the Express integration tests over HTTP (tests/integration/)
+#   --all          ...plus the Playwright Chromium system flows (tests/e2e/system.spec.js); the default
 set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 MODE="${1:---all}"
@@ -34,10 +38,10 @@ node -e 'fetch(process.env.TEST_BASE_URL + "/api/report/AAPL").then(async r => {
 if [ "$MODE" != "--smoke" ]; then
   cd "$ROOT_DIR/src/frontend-app"
   npm ci
-  npm run lint
-  npm run test:coverage
+  npm run test:integration
   if [ "$MODE" = "--all" ]; then
-    npx playwright install chromium
-    npm run test:e2e
+    # CI installs Chromium (with system deps) before calling this script; locally, install it on first use.
+    if [ -z "${CI:-}" ] && [ -z "${PLAYWRIGHT_SKIP_BROWSER_INSTALL:-}" ]; then npx playwright install chromium; fi
+    npm run test:e2e:system
   fi
 fi

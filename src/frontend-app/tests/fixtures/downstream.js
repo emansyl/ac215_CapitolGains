@@ -1,18 +1,66 @@
-// Test-only stand-ins for HTTP dependencies. Never included in the production image.
+// Test-only stand-in for frontend-app's HTTP dependencies, started by docker-compose.ci.yml. Never in the
+// production image. It answers as:
+//   - model-deploy:   POST /embed                      -> fixed 384-number vectors
+//   - llm (Ollama):   POST /api/chat                   -> NDJSON stream of word chunks, then done:true
+//   - trade-matcher:  GET /trades/:ticker, /members, /members/:id/trades (same shapes as trade_matcher/api.py)
+// POST /__control switches failure modes (embedStatus, llmStatus, tradeStatus, predictionsReady, delayMs);
+// GET /__state reads counters (generations).
 const http = require("node:http");
+const crypto = require("node:crypto");
 
-const defaults = () => ({ embedStatus: 200, llmStatus: 200, tradeStatus: 200, predictionsReady: true, delayMs: 0, generations: 0 });
+const SNAPSHOT = "sha256:" + "f".repeat(64);
+const PREDICTIONS = "ms4-fixture-v1";
+const ANSWER = "Synthetic fixture answer: revenue increased from $100B to $110B [F] [1].";
+const defaults = () => ({ embedStatus: 200, llmStatus: 200, tradeStatus: 200, predictionsReady: true, delayMs: 0, tokenDelayMs: 15, generations: 0 });
 let state = defaults();
-const trade = (member, txn_type, extra = {}) => ({
-  member, txn_type, trade_date: "2026-02-10", notification_date: "2026-02-20", days_to_disclose: 10,
-  amount_range: "$1,001 - $15,000", filing_url: "https://example.test/fixture-ptr", unsure: false, method: "explicit", ...extra,
-});
-const trades = {
-  AAPL: [trade("Fixture Buyer", "P")],
-  MSFT: [trade("Fixture Member One", "S"), trade("Fixture Member Two", "S (partial)"),
-    trade("Fixture Buyer", "P"), trade("Fixture Scanned Member", null, { amount_range: null, ocr: true, unsure: true })],
-  NVDA: [],
-};
+
+const sha = (s) => crypto.createHash("sha256").update(s).digest("hex");
+const norm = (s) => (s ? String(s).toLowerCase().trim() : null);
+const memberId = (name, district) => "m_" + sha(JSON.stringify(["v1", norm(name), norm(district)]));
+
+// Four fictional members; districts ZZ-* do not exist.
+const DISTRICT = { "Fixture Buyer": "ZZ-03", "Fixture Member One": "ZZ-01", "Fixture Member Two": "ZZ-02", "Fixture Scanned Member": null };
+let ordinal = 0;
+function trade(member, ticker, txn_type, extra = {}) {
+  const row = {
+    member, state_district: DISTRICT[member], member_id: memberId(member, DISTRICT[member]), ticker,
+    asset_text: `${ticker} fixture common stock`, txn_type, trade_date: "2026-02-10", notification_date: "2026-02-20",
+    days_to_disclose: 10, amount_range: "$1,001 - $15,000", owner: "Self", filing_url: "https://example.test/fixture-ptr",
+    unsure: false, ocr: false, method: "explicit", ...extra,
+  };
+  row.row_id = "r_" + sha(JSON.stringify(row) + "#" + ordinal++);
+  return row;
+}
+// MSFT: 2 sales, 1 purchase, 1 scanned row without a type; AAPL: 1 purchase; NVDA: none.
+const ROWS = [
+  trade("Fixture Buyer", "AAPL", "P", { trade_date: "2026-03-01" }),
+  trade("Fixture Member One", "MSFT", "S"),
+  trade("Fixture Member Two", "MSFT", "S (partial)", { trade_date: "2026-01-20" }),
+  trade("Fixture Buyer", "MSFT", "P", { trade_date: "2026-02-01" }),
+  trade("Fixture Scanned Member", "MSFT", null, { amount_range: null, owner: null, ocr: true, unsure: true, method: "model" }),
+];
+const KIND = { P: "buy", S: "sell", "S (partial)": "sell", E: "exchange" };
+const byDate = (a, b) => (b.trade_date || "").localeCompare(a.trade_date || "") || a.row_id.localeCompare(b.row_id);
+
+function page(url, items, extra = {}) {
+  const limit = Number(url.searchParams.get("limit") || 50), offset = Number(url.searchParams.get("offset") || 0);
+  const slice = items.slice(offset, offset + limit);
+  const ready = state.predictionsReady;
+  return {
+    ...extra, total: items.length, returned: slice.length, has_more: offset + slice.length < items.length, limit, offset,
+    predictions_version: ready ? PREDICTIONS : null, snapshot_version: ready ? SNAPSHOT : null, slice,
+  };
+}
+function members() {
+  const groups = new Map();
+  for (const r of ROWS) {
+    const g = groups.get(r.member_id) || { id: r.member_id, name: r.member, state_district: r.state_district, trade_count: 0, latest_trade_date: null };
+    g.trade_count++;
+    if (r.trade_date && (!g.latest_trade_date || r.trade_date > g.latest_trade_date)) g.latest_trade_date = r.trade_date;
+    groups.set(r.member_id, g);
+  }
+  return [...groups.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
 
 const server = http.createServer(async (req, res) => {
   const send = (status, body) => {
@@ -26,7 +74,8 @@ const server = http.createServer(async (req, res) => {
       if (raw.length > 1000000) return send(413, { error: "fixture request too large" });
     }
     const body = raw ? JSON.parse(raw) : {};
-    const path = new URL(req.url, "http://fixture").pathname;
+    const url = new URL(req.url, "http://fixture");
+    const path = url.pathname;
     if (path === "/health") return send(200, { status: "ok", fixture: true });
     if (path === "/__control" && req.method === "POST") {
       state = { ...defaults(), ...body };
@@ -34,22 +83,59 @@ const server = http.createServer(async (req, res) => {
     }
     if (path === "/__state") return send(200, state);
     if (state.delayMs) await new Promise((resolve) => setTimeout(resolve, state.delayMs));
+
     if (path === "/embed" && req.method === "POST") {
       return send(state.embedStatus, state.embedStatus === 200
         ? { vectors: body.texts.map(() => [1, ...Array(383).fill(0)]) } : { error: "fixture embedder unavailable" });
     }
+
     if (path === "/api/chat" && req.method === "POST") {
       state.generations++;
-      return send(state.llmStatus, state.llmStatus === 200
-        ? { message: { content: "Synthetic fixture answer: revenue increased from $100B to $110B [F] [1]." } }
-        : { error: "fixture LLM unavailable" });
+      if (state.llmStatus !== 200) return send(state.llmStatus, { error: "fixture LLM unavailable" });
+      // Like `ollama /api/chat` with stream:true: one JSON object per line, the last with done:true.
+      res.writeHead(200, { "Content-Type": "application/x-ndjson" });
+      const words = ANSWER.split(/(?<= )/);
+      let i = 0;
+      const timer = setInterval(() => {
+        if (i < words.length) {
+          res.write(JSON.stringify({ model: "gemma3:1b", message: { role: "assistant", content: words[i++] }, done: false }) + "\n");
+        } else {
+          clearInterval(timer);
+          res.end(JSON.stringify({ model: "gemma3:1b", message: { role: "assistant", content: "" }, done: true }) + "\n");
+        }
+      }, state.tokenDelayMs);
+      res.on("close", () => clearInterval(timer));
+      return;
+    }
+
+    // trade-matcher API
+    if (path.startsWith("/trades/") || path === "/members" || path.startsWith("/members/")) {
+      if (state.tradeStatus !== 200) return send(state.tradeStatus, { detail: "fixture matcher unavailable" });
+      const version = url.searchParams.get("version");
+      if (version && version !== SNAPSHOT) return send(409, { detail: "prediction snapshot changed", snapshot_version: SNAPSHOT });
     }
     if (path.startsWith("/trades/")) {
-      const ticker = path.split("/").pop().toUpperCase();
-      const rows = trades[ticker] || [];
-      return send(state.tradeStatus, state.tradeStatus === 200
-        ? { ticker, count: rows.length, trades: rows, predictions_version: state.predictionsReady ? "ms4-fixture-v1" : null }
-        : { error: "fixture matcher unavailable" });
+      const ticker = decodeURIComponent(path.split("/")[2] || "").toUpperCase();
+      const includeUnsure = url.searchParams.get("include_unsure") !== "false";
+      const rows = ROWS.filter((r) => r.ticker === ticker && (includeUnsure || !r.unsure)).sort(byDate);
+      const { slice, ...rest } = page(url, rows, { ticker, include_unsure: includeUnsure });
+      return send(200, { count: rows.length, trades: slice, ...rest });
+    }
+    if (path === "/members") {
+      const q = norm(url.searchParams.get("query") || "") || "";
+      const list = members().filter((m) => !q || m.name.toLowerCase().includes(q));
+      const { slice, ...rest } = page(url, list);
+      return send(200, { members: slice, ...rest });
+    }
+    const member = path.match(/^\/members\/([^/]+)\/trades$/);
+    if (member) {
+      const id = decodeURIComponent(member[1]);
+      const mine = ROWS.filter((r) => r.member_id === id);
+      if (!mine.length) return send(404, { detail: "member unavailable in this snapshot" });
+      const t = url.searchParams.get("ticker"), k = url.searchParams.get("kind");
+      const rows = mine.filter((r) => (!t || r.ticker === t.toUpperCase()) && (!k || KIND[r.txn_type] === k)).sort(byDate);
+      const { slice, ...rest } = page(url, rows, { member: { id, name: mine[0].member, state_district: mine[0].state_district } });
+      return send(200, { trades: slice, ...rest });
     }
     return send(404, { error: "unknown fixture endpoint" });
   } catch {

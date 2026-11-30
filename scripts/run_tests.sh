@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Run the unit suites, with optional system and browser checks.
+# Run the unit suites (--unit, the default), or everything including the seeded-stack system and browser tests (--all).
+# Same commands as CI (.github/workflows/ci.yml); see docs/TESTING.md.
 set -euo pipefail
 
 mode="${1:---unit}"
@@ -48,10 +49,11 @@ echo "== frontend-app"
 (
   cd frontend-app
   npm ci
-  npm run lint
-  npm run test:unit
+  npm run lint           # ESLint: server, client (JSX), tests, e2e
+  npm run test:coverage  # Express server tests under c8, 50% line gate
+  npm run test:ui        # Vitest + Testing Library component tests
 )
 
 if [ "$mode" = "--all" ]; then
-  "$root_dir/scripts/run_system_tests.sh"
+  "$root_dir/scripts/run_system_tests.sh" --all
 fi
