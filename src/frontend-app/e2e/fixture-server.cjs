@@ -46,7 +46,7 @@ function buildRows() {
     }
   }
   // Hostile row: markup in names/asset text and a javascript: filing URL must render inert.
-  rows.push({member: 'Synthetic <img src=x onerror=alert(1)> Hostile', state_district: 'ZZ-99', ticker: 'NVDA', txn_type: 'P',
+  rows.push({member: 'Synthetic <img src=x onerror=alert(1)> Hostile', state_district: 'ZZ-99', ticker: null, txn_type: 'P',
     trade_date: '2026-03-03', amount_range: '$1,001 - $15,000', owner: null, ocr: false, unsure: false,
     asset_text: '<script>alert(1)</script> NVDA', notification_date: null, filing_url: 'javascript:alert(1)'});
   const seen = new Map();

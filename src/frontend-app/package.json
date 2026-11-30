@@ -11,7 +11,8 @@
     "build": "vite build",
     "test:server": "node --test tests/*.test.js",
     "test:ui": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "evidence": "node e2e/capture-evidence.mjs"
   },
   "dependencies": {
     "express": "4.21.2",

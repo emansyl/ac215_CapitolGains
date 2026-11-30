@@ -1,0 +1,196 @@
+{
+  "label": "FIXTURE-BACKED: real createApp + chat handlers over HTTP; fake Ollama NDJSON upstream (90 ms/token). Not a live model.",
+  "http": {
+    "status": 200,
+    "content_type": "text/event-stream; charset=utf-8",
+    "cache_control": "no-cache, no-transform"
+  },
+  "first_context_ms": 2,
+  "first_delta_ms": 95,
+  "done_ms": 2999,
+  "delta_count": 32,
+  "events": [
+    {
+      "ms": 2,
+      "event": "status",
+      "stage": "retrieving"
+    },
+    {
+      "ms": 2,
+      "event": "context",
+      "sources": 1,
+      "data_version": "139f9cc7e3db"
+    },
+    {
+      "ms": 2,
+      "event": "status",
+      "stage": "generating"
+    },
+    {
+      "ms": 95,
+      "event": "delta",
+      "text": "NVIDIA "
+    },
+    {
+      "ms": 185,
+      "event": "delta",
+      "text": "revenue "
+    },
+    {
+      "ms": 276,
+      "event": "delta",
+      "text": "grew "
+    },
+    {
+      "ms": 367,
+      "event": "delta",
+      "text": "from "
+    },
+    {
+      "ms": 459,
+      "event": "delta",
+      "text": "$26.9B "
+    },
+    {
+      "ms": 550,
+      "event": "delta",
+      "text": "in "
+    },
+    {
+      "ms": 644,
+      "event": "delta",
+      "text": "FY2022 "
+    },
+    {
+      "ms": 732,
+      "event": "delta",
+      "text": "to "
+    },
+    {
+      "ms": 825,
+      "event": "delta",
+      "text": "$215.9B "
+    },
+    {
+      "ms": 913,
+      "event": "delta",
+      "text": "in "
+    },
+    {
+      "ms": 1003,
+      "event": "delta",
+      "text": "FY2026 "
+    },
+    {
+      "ms": 1094,
+      "event": "delta",
+      "text": "[F]. "
+    },
+    {
+      "ms": 1184,
+      "event": "delta",
+      "text": "The "
+    },
+    {
+      "ms": 1275,
+      "event": "delta",
+      "text": "10-K "
+    },
+    {
+      "ms": 1365,
+      "event": "delta",
+      "text": "attributes "
+    },
+    {
+      "ms": 1456,
+      "event": "delta",
+      "text": "growth "
+    },
+    {
+      "ms": 1547,
+      "event": "delta",
+      "text": "to "
+    },
+    {
+      "ms": 1636,
+      "event": "delta",
+      "text": "data "
+    },
+    {
+      "ms": 1728,
+      "event": "delta",
+      "text": "center "
+    },
+    {
+      "ms": 1819,
+      "event": "delta",
+      "text": "demand "
+    },
+    {
+      "ms": 1910,
+      "event": "delta",
+      "text": "[1]. "
+    },
+    {
+      "ms": 1999,
+      "event": "delta",
+      "text": "Figures "
+    },
+    {
+      "ms": 2090,
+      "event": "delta",
+      "text": "are "
+    },
+    {
+      "ms": 2181,
+      "event": "delta",
+      "text": "from "
+    },
+    {
+      "ms": 2274,
+      "event": "delta",
+      "text": "the "
+    },
+    {
+      "ms": 2364,
+      "event": "delta",
+      "text": "computed "
+    },
+    {
+      "ms": 2454,
+      "event": "delta",
+      "text": "facts "
+    },
+    {
+      "ms": 2544,
+      "event": "delta",
+      "text": "and "
+    },
+    {
+      "ms": 2635,
+      "event": "delta",
+      "text": "the "
+    },
+    {
+      "ms": 2726,
+      "event": "delta",
+      "text": "cited "
+    },
+    {
+      "ms": 2817,
+      "event": "delta",
+      "text": "filing "
+    },
+    {
+      "ms": 2909,
+      "event": "delta",
+      "text": "passage."
+    },
+    {
+      "ms": 2999,
+      "event": "done",
+      "cached": false,
+      "answer_chars": 187
+    }
+  ]
+}
