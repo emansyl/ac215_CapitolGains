@@ -36,7 +36,7 @@ function createApp({reports, chat, members, logger, staticDir, publicConfig = {d
  }
  // Unknown extensionless page visits get the app's own "Page not found" view with a real 404 status.
  app.use((req,res) => {
-  const page = staticDir && req.method === 'GET' && !path.extname(req.path) && req.accepts(['json','html']) === 'html';
+  const page = staticDir && ['GET','HEAD'].includes(req.method) && !path.extname(req.path) && req.accepts(['json','html']) === 'html';
   const indexFile = page && path.join(path.resolve(staticDir), 'index.html');
   if (page && fs.existsSync(indexFile)) return res.status(404).set('Cache-Control','no-cache').sendFile(indexFile);
   notFound(res);

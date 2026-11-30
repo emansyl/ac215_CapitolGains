@@ -1,7 +1,7 @@
 # React frontend evidence (November 29, 2026)
 
 **Everything in this folder is fixture-backed demo data, not live production.** Each screenshot shows the
-`Demo data · fixture-backed` badge, which only appears when the server is built with
+`Demo data · fixture-backed` badge (pinned bottom-left, so it stays in scrolled frames), which only appears when the server is built with
 `publicConfig.demo_data: true` (the test harness). Production always serves `demo_data: false`.
 
 ## What produced it
@@ -16,8 +16,8 @@
     questions). Answers are canned text, not model output.
 - **NVDA report:** the historical report fixture `tests/fixtures/report.json` (data_version `139f9cc7e3db`,
   copied from `docs/evidence/report_NVDA.json`). Other tickers have no fixture report.
-- **Browser:** Chromium (Playwright 1.65.1), Node 22.22.0, captured at commit `ac55d48` plus the
-  evidence-only edits in the commit that added this README.
+- **Browser:** Chromium (Playwright 1.65.1), Node 22.22.0, captured from the commit that last changed
+  this folder (`git log -1 -- docs/evidence/frontend-react`).
 
 ## Reproduce
 

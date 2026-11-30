@@ -161,3 +161,22 @@ test('runtime lazily owns one bounded pool and closes it once',()=>{
  await runtime.close();await runtime.close();assert.equal(ended,1);await assert.rejects(runtime.pool.query('three'),/closed/);})();`;
  const result=spawnSync(process.execPath,['-e',script],{encoding:'utf8'});assert.equal(result.status,0,result.stderr);
 });
+test('client company picker matches server report and Ask scope',()=>{
+ const fs=require('node:fs');
+ const page=fs.readFileSync(path.join(__dirname,'../client/features/companies/CompanyPage.jsx'),'utf8');
+ const client=JSON.parse(page.match(/export const companies=(\[[^\]]*\])/)[1].replace(/'/g,'"'));
+ const chat=fs.readFileSync(path.join(__dirname,'../server/chat.cjs'),'utf8');
+ const aliases=Object.keys(eval('('+chat.match(/const ALIASES=(\{[^;]*\});/)[1]+')'));
+ const reports=fs.readFileSync(path.join(__dirname,'../server/reports.cjs'),'utf8');
+ const names=Object.keys(eval('('+reports.match(/const COMPANY_NAMES = (\{[^;]*\});/)[1]+')'));
+ assert.deepEqual([...client].sort(),[...aliases].sort());
+ assert.deepEqual([...client].sort(),[...names].sort());
+});
+test('HEAD on an unknown page gets the HTML 404 like GET',async()=>{
+ const fs=require('node:fs'),os=require('node:os');
+ const dist=fs.mkdtempSync(path.join(os.tmpdir(),'cg-dist-'));fs.writeFileSync(path.join(dist,'index.html'),'<!doctype html>');
+ await withApp(createApp({staticDir:dist}),async request=>{
+  const r=await request('/nope',{method:'HEAD',headers:{Accept:'text/html'}});assert.equal(r.status,404);assert.match(r.headers.get('content-type'),/html/);
+ });
+ fs.rmSync(dist,{recursive:true,force:true});
+});

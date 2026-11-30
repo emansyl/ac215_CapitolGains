@@ -65,6 +65,8 @@ test('direct deep links load built assets; unknown API stays JSON 404', async ({
 test('trade-only company keeps trades, explains missing report, hides Ask', async ({page}) => {
   await page.goto('/companies/TSLA?tab=trades');
   await expect(page.getByRole('heading', {name: 'Financial report unavailable for this ticker'})).toBeVisible();
+  await expect(page.getByRole('heading', {level: 1})).toHaveText('TSLA trades');
+  await expect(page.getByRole('navigation', {name: 'Company sections'})).toHaveCount(0);
   await expect(page.locator('table tbody tr').first()).toBeVisible();
   await expect(page.getByText(/questions are unavailable here/)).toBeVisible();
   await expect(page.getByRole('button', {name: 'Ask'})).toHaveCount(0);
@@ -118,13 +120,15 @@ test.describe('375px mobile', () => {
   test.use({viewport: {width: 375, height: 812}, isMobile: true, hasTouch: true});
   test('member detail fits without page scroll; uncertainty and filings reachable; keyboard focus', async ({page}) => {
     await page.goto('/members?query=Synthetic%20Alex');
-    await page.locator('ul.members h2 a').first().click();
+    // This disclosure group (no district) has an uncertain ticker match.
+    await page.locator('ul.members li', {hasText: 'District not reported'}).locator('h2 a').click();
     await expect(page.getByText(/recorded trades? found/)).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await expect(page.getByRole('region', {name: 'Recorded trades'})).toBeVisible();
     await expect(page.getByRole('link', {name: /View filing for/}).first()).toBeAttached();
-    const uncertain = page.getByText('Ticker match uncertain').first();
-    if (await uncertain.count()) { await uncertain.click(); await expect(page.getByText('The extracted asset may not match').first()).toBeVisible(); }
+    await page.getByRole('region', {name: 'Recorded trades'}).evaluate(el => { el.scrollLeft = el.scrollWidth; });
+    await page.getByText('Ticker match uncertain').first().click();
+    await expect(page.getByText('The extracted asset may not match').first()).toBeVisible();
     await page.getByLabel('Ticker').focus();
     await expect(page.getByLabel('Ticker')).toBeFocused();
     for (const path of ['/members', '/companies/NVDA']) {
