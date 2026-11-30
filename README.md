@@ -56,7 +56,7 @@ The trade-matcher is a fine-tuned small LLM, plus a retrieval shortlist, that ma
 | Logs from a full run | [`docs/evidence/logs/`](docs/evidence/logs) |
 | Mock-up + working app | MS1 sketch [`docs/mockup.png`](docs/mockup.png); app [`docs/evidence/app_report_page.png`](docs/evidence/app_report_page.png), [`app_financials.png`](docs/evidence/app_financials.png), [`app_ask_answer.png`](docs/evidence/app_ask_answer.png) |
 | Slides | [`docs/slides/CapitolGains_MS2.pptx`](docs/slides/CapitolGains_MS2.pptx) (speaker notes included) |
-| Tests | `scripts/run_tests.sh` (118 tests across 5 services); CI runs them on every pull request ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) |
+| Tests | See the [current testing guide](docs/TESTING.md) for automated suites, coverage, and CI checks. |
 | Cloud deployment | Live at **https://frontend-app-64dmk7w5la-uc.a.run.app** (Cloud Run + Cloud SQL, deployed 2026-10-20 with data snapshot `139f9cc7e3db`). Scripts and architecture: [`src/deployment/`](src/deployment); automatic deploy on merge to `main`: [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) |
 
 ## Pipeline
@@ -150,7 +150,8 @@ Still being decided: how much of the 10-K summary to make deterministic (e.g. pa
 ## Tests and code style
 
 ```bash
-scripts/run_tests.sh
+scripts/run_tests.sh        # Python suites with coverage, JavaScript lint and unit tests
+scripts/run_tests.sh --all  # Also run Express integration and Playwright browser tests
 ```
 
 This runs pytest with a 50% line-coverage gate for data-collector (15 tests), data-processor (15), trade-matcher (119), ml-pipeline (5) and model-deploy (9), then ESLint, the Express server tests under c8 (73 tests, same gate) and the Vitest UI tests (27). `scripts/run_tests.sh --all` adds the seeded-stack system tests: Docker Compose boots the real frontend image with a seeded pgvector database and deterministic stand-ins for the embedder, LLM and trade-matcher, then 11 HTTP integration tests and 7 Playwright flows run against it. CI runs the same commands plus the fixture-server Playwright flows and the image smoke test. Tools, layers, coverage and reports: [`docs/TESTING.md`](docs/TESTING.md).
