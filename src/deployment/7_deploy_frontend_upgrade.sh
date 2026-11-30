@@ -33,6 +33,10 @@ inventory() {
     echo "FRONTEND_URL=$(field frontend-app status.url)"
     echo "TRADE_API_URL=$(field trade-matcher-api status.url)"
   } > "$STATE.tmp"
+  # A failed describe (auth, wrong account, missing service) leaves empty values: never let that overwrite state.
+  if grep -qE '^(FRONTEND_APP|TRADE_MATCHER_API|LLM)_REVISION=$' "$STATE.tmp"; then
+    rm -f "$STATE.tmp"; echo "!! Inventory incomplete (check gcloud account/permissions); $STATE left unchanged."; exit 1
+  fi
   mv "$STATE.tmp" "$STATE"
   cat "$STATE"
 }

@@ -61,6 +61,17 @@ check "rollback restores recorded revisions, frontend first" '[ "$(grep "update-
 check "rollback restores llm timeout below 180" 'grep -q "^run services update llm .* --timeout 60" "$LOG"'
 check "rollback names project everywhere" '! grep -v -- "--project capitolgains-512204" "$LOG" | grep -q .'
 
+# A describe failure (e.g. wrong account) must not overwrite recorded rollback state.
+cp "$RELEASE_DIR/previous.env" "$WORK/good.env"; cp "$WORK/bin/gcloud" "$WORK/gcloud.ok"
+cat > "$WORK/bin/gcloud" <<'FAKE'
+#!/usr/bin/env bash
+echo "$*" >> "$FAKE_LOG"; echo "PERMISSION_DENIED" >&2; exit 1
+FAKE
+chmod +x "$WORK/bin/gcloud"
+if "$HERE/7_deploy_frontend_upgrade.sh" inventory >/dev/null 2>&1; then echo "FAIL inventory must fail without access"; fail=1; else echo "ok   inventory fails without access"; fi
+check "failed inventory keeps previous state" 'cmp -s "$WORK/good.env" "$RELEASE_DIR/previous.env"'
+cp "$WORK/gcloud.ok" "$WORK/bin/gcloud"
+
 # The broad CD path (deploy.yml -> 3_deploy.sh) must keep the same project pinning and 180 s timeouts.
 : > "$LOG"; TAG=abc1234 "$HERE/3_deploy.sh" > /dev/null
 check "3_deploy: every gcloud call names the project" '! grep -v -- "--project capitolgains-512204" "$LOG" | grep -q .'
