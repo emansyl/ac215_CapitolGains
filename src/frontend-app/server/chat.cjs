@@ -1,6 +1,6 @@
 'use strict';
 const {buildPrompt,answerKey}=require('./reports.cjs');
-const {serviceError,withDeadline,abortable}=require('./upstream.cjs');
+const {serviceError,withDeadline,abortable,bindResponseAbort}=require('./upstream.cjs');
 const DEFAULT_LIMITS={requestMs:120000,generationMs:90000,idleMs:30000,cacheMs:5000,heartbeatMs:10000,maxLineBytes:256*1024,maxOutputBytes:64*1024};
 const ALIASES={AAPL:['apple'],MSFT:['microsoft'],NVDA:['nvidia'],AMZN:['amazon'],JPM:['jpmorgan','jp morgan']};
 function validateAskInput(body) {
@@ -17,6 +17,18 @@ function resolveScope(query,ticker) {
 }
 function createChatService({retrieve,factsForTickers,cache,generate,fetchImpl=globalThis.fetch,authHeaders=async()=>({}),llmUrl,model='gemma3:1b',logger=()=>{},limits={}}) {
  const bounds={...DEFAULT_LIMITS,...limits};
+ if(!generate)generate=async(prompt,{signal,onDelta})=>{
+  const {readOllama}=require('./ollama-stream.cjs');
+  const auth=withDeadline(signal,5000);
+  let headers;
+  try{headers=await abortable(()=>authHeaders(llmUrl,{signal:auth.signal}),auth.signal);}finally{auth.dispose();}
+  const response=await abortable(()=>fetchImpl(`${llmUrl}/api/chat`,{
+   method:'POST',signal,headers:{...headers,'Content-Type':'application/json'},
+   body:JSON.stringify({model,stream:true,options:{temperature:0,seed:215,num_predict:512},messages:[{role:'user',content:prompt}]})
+  }),signal);
+  if(!response.ok){void response.body?.cancel().catch(()=>{});throw serviceError('generation_failed','The answer model is unavailable.');}
+  return readOllama(response.body,{signal,onDelta,idleMs:bounds.idleMs,maxLineBytes:bounds.maxLineBytes,maxOutputBytes:bounds.maxOutputBytes});
+ };
  const log=event=>{try{logger(event);}catch{}};
  async function optionalCache(method,args,signal) {
   const deadline=withDeadline(signal,bounds.cacheMs);
@@ -46,4 +58,53 @@ function createChatService({retrieve,factsForTickers,cache,generate,fetchImpl=gl
  }
  return {prepare,answer};
 }
-module.exports={createChatService,validateAskInput,resolveScope,DEFAULT_LIMITS};
+
+function publicError(error) {
+ const known=['invalid_input','unsupported_scope','no_sources','timeout','generation_failed','upstream_error'];
+ if(known.includes(error?.code))return {code:error.code,message:error.message,retryable:error.retryable};
+ return {code:'upstream_error',message:'The answer service is unavailable.',retryable:true};
+}
+function createChatHandlers({service,limits={}}) {
+ const bounds={...DEFAULT_LIMITS,...limits};
+ function validate(req,res){try{const input=validateAskInput(req.body);resolveScope(input.query,input.ticker);return input;}catch(error){const e=publicError(error);res.status(error.status||400).json({error:e.message,code:e.code,retryable:e.retryable});return null;}}
+ function lifecycle(res){const deadline=withDeadline(undefined,bounds.requestMs);const connection=bindResponseAbort(res);const controller=new AbortController();const abort=()=>controller.abort(connection.signal.aborted?connection.signal.reason:deadline.signal.reason);connection.signal.addEventListener('abort',abort);deadline.signal.addEventListener('abort',abort);return {signal:controller.signal,connection:connection.signal,dispose(){deadline.dispose();connection.dispose();connection.signal.removeEventListener('abort',abort);deadline.signal.removeEventListener('abort',abort);}};}
+ async function ask(req,res){
+  const input=validate(req,res);if(!input)return;
+  const life=lifecycle(res);let context;
+  try{context=await service.prepare(input,{signal:life.signal});const result=await service.answer(context,{signal:life.signal});if(!life.connection.aborted)res.json({...context,...result});}
+  catch(error){if(!life.connection.aborted){const e=publicError(error);if(context)res.json({...context,answer:null,error:e.message,code:e.code,retryable:e.retryable});else res.status(error.status||502).json({error:e.message,code:e.code,retryable:e.retryable});}}
+  finally{life.dispose();}
+ }
+ async function stream(req,res){
+  const input=validate(req,res);if(!input)return;
+  const life=lifecycle(res);let heartbeat,terminal=false;const waiters=new Set();
+  async function drain(){
+   if(!res.writableNeedDrain)return;
+   await new Promise((resolve,reject)=>{
+    // Waiters are tracked so a stream that exits by another path (e.g. a generation deadline) releases them.
+    const release=()=>{cleanup();reject(serviceError('cancelled','The stream ended.',499,false));};
+    const cleanup=()=>{waiters.delete(release);res.removeListener('drain',ready);res.removeListener('error',failed);life.signal.removeEventListener('abort',aborted);};
+    waiters.add(release);
+    const ready=()=>{cleanup();resolve();},failed=()=>{cleanup();reject(serviceError('cancelled','The connection closed.',499,false));},aborted=()=>{cleanup();reject(life.signal.reason);};
+    res.once('drain',ready);res.once('error',failed);life.signal.addEventListener('abort',aborted,{once:true});if(life.signal.aborted)aborted();
+   });
+  }
+  const encode=(event,data)=>`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+  async function send(event,data){life.signal.throwIfAborted();await drain();life.signal.throwIfAborted();if(!res.write(encode(event,data)))await drain();}
+  try{
+   res.set({'Content-Type':'text/event-stream; charset=utf-8','Cache-Control':'no-cache, no-transform','X-Accel-Buffering':'no'});res.flushHeaders();
+   heartbeat=setInterval(()=>{if(!life.signal.aborted&&!res.writableNeedDrain&&!res.writableEnded)res.write(': keepalive\n\n');},bounds.heartbeatMs);
+   await send('status',{stage:'retrieving'});
+   const context=await abortable(()=>service.prepare(input,{signal:life.signal}),life.signal);await send('context',context);
+   if(!context.results.length&&!context.facts)throw serviceError('no_sources','No supporting sources found.',422,false);
+   await send('status',{stage:'generating'});
+   const result=await abortable(()=>service.answer(context,{signal:life.signal,onDelta:text=>send('delta',{text})}),life.signal);
+   // Once done is accepted into the response buffer it is authoritative: end without waiting for drain.
+   life.signal.throwIfAborted();await drain();life.signal.throwIfAborted();terminal=true;res.write(encode('done',result));res.end();
+  }catch(error){
+   if(!terminal&&!life.connection.aborted&&!res.destroyed&&!res.writableEnded){terminal=true;res.end(encode('error',publicError(error)));}
+  }finally{clearInterval(heartbeat);for(const release of [...waiters])release();life.dispose();}
+ }
+ return {ask,stream};
+}
+module.exports={createChatService,createChatHandlers,validateAskInput,resolveScope,DEFAULT_LIMITS};
