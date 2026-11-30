@@ -1,0 +1,57 @@
+import React from 'react';
+import {SourcePassages,sourceAnchor} from './SourcePassages';
+
+export const STATUS_COPY={
+  retrieving:'Retrieving sources…',
+  generating:'Sources ready. Generating answer…',
+  complete:'Answer complete.',
+  stopped:'Stopped. This answer is incomplete.',
+  no_sources:'No matching sources were found for this question.',
+};
+export function statusMessage(answer){
+  if(answer.status==='failed')return answer.error?.code==='interrupted'?'Connection interrupted. Partial answer shown.':`Answer failed: ${answer.error?.message||'Unknown error.'}${answer.text?' Partial answer shown.':''}`;
+  return STATUS_COPY[answer.status]||'';
+}
+
+// Turn [F] and valid [n] markers into in-page anchors; everything else stays plain text.
+function citedText(text,prefix,sourceCount,hasFacts){
+  const parts=[];let last=0;
+  for(const m of text.matchAll(/\[(F|\d{1,3})\]/g)){
+    const key=m[1],n=Number(key);
+    const valid=key==='F'?hasFacts:n>=1&&n<=sourceCount;
+    if(!valid)continue;
+    if(m.index>last)parts.push(text.slice(last,m.index));
+    const target=key==='F'?`${prefix}-facts`:sourceAnchor(prefix,n);
+    parts.push(<a key={m.index} className="cite" href={'#'+target} aria-label={key==='F'?'Computed facts':`Source ${n}`} onClick={()=>openTarget(target)}>[{key}]</a>);
+    last=m.index+m[0].length;
+  }
+  if(last<text.length)parts.push(text.slice(last));
+  return parts;
+}
+function openTarget(id){const el=document.getElementById(id);const details=el?.querySelector('details');if(details)details.open=true;}
+
+export function AnswerResult({answer,onStop,onRetry}){
+  const {context,status,text,question,ticker,id}=answer;
+  const prefix=`ask-${id}`;
+  const scope=context?.tickers?.length?context.tickers.join(', '):ticker||'All available company sources';
+  const canRetry=status==='stopped'||(status==='failed'&&answer.error?.retryable!==false);
+  return <section className="answer card" aria-label="Answer">
+    <p className="question"><span className="muted">Question</span><br/><strong>{question}</strong></p>
+    <p className="muted">Sources: {scope}{context?.data_version?` · Source snapshot ${context.data_version}`:''}</p>
+    <div className="ask-actions">
+      {answer.active&&<button type="button" onClick={onStop}>Stop</button>}
+      {canRetry&&<button type="button" onClick={onRetry}>Retry</button>}
+    </div>
+    {(context?.facts||context?.trade_summary)&&<div id={`${prefix}-facts`} className="facts">
+      <h3>Computed facts</h3>
+      <p className="muted">Deterministic figures from filings and disclosure records, not model-generated.</p>
+      {context.facts&&<p className="prewrap">{context.facts}</p>}
+      {context.trade_summary&&<p className="prewrap">{context.trade_summary}</p>}
+    </div>}
+    {text&&<div className="generated">
+      <h3>Generated answer</h3>
+      <p className="prewrap" data-testid="answer-text">{citedText(text,prefix,context?.results?.length||0,Boolean(context?.facts||context?.trade_summary))}</p>
+    </div>}
+    {context&&<div><h3>Source passages</h3><SourcePassages prefix={prefix} results={context.results}/></div>}
+  </section>;
+}
