@@ -18,7 +18,9 @@ api = ["fastapi>=0.115", "uvicorn[standard]>=0.32"]
 ocr = ["pymupdf>=1.24", "pytesseract>=0.3.13", "opencv-python-headless>=4.10", "numpy>=1.26"]
 
 [dependency-groups]
-dev = ["pytest>=9.1.1", "pytest-cov>=7.0.0", "httpx>=0.28"]
+# Test-only deps stay out of the image (`uv sync --no-dev`); `dev` (the default group) includes them plus mypy.
+test = ["pytest>=9.1.1", "pytest-cov>=7.0.0", "httpx>=0.28", "hypothesis>=6.130"]
+dev = [{ include-group = "test" }, "mypy>=1.15", "types-pyyaml>=6", "types-requests>=2.32"]
 
 [tool.uv]
 default-groups = ["dev"]
@@ -33,7 +35,31 @@ explicit = true
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
-markers = ["slow: trains a tiny model for a few steps (still hermetic, ~10 s)"]
+addopts = "--strict-markers"
+# Lecture 13 test taxonomy: a level (unit | integration | acceptance) and/or a cross-cutting kind (smoke | quality |
+# property | slow). All of them run by default except `realweights` (skipped unless TM_REAL_MODEL_DIR is set).
+markers = [
+    "unit: one function or class in isolation, in memory",
+    "integration: several modules together (CLI steps, API + snapshot loader, files on disk)",
+    "smoke: does it run at all (tiny random model, startup, one request per endpoint)",
+    "acceptance: user stories driven through the HTTP API",
+    "quality: model/data quality gates (golden set thresholds, frozen metrics, promotion gate)",
+    "property: Hypothesis property-based tests",
+    "slow: trains a tiny model for a few steps (still hermetic, ~10 s)",
+    "realweights: needs the real fine-tuned model; set TM_REAL_MODEL_DIR=<run folder> (skipped otherwise)",
+]
+
+[tool.mypy]
+python_version = "3.12"
+ignore_missing_imports = true
+check_untyped_defs = true
+files = ["trade_matcher", "cli.py"]
+
+[[tool.mypy.overrides]]
+# google-cloud-* are namespace packages; whether mypy sees `google.cloud.storage` depends on import order. Treat them
+# as untyped instead of reporting phantom attr-defined errors.
+module = ["google", "google.*"]
+follow_imports = "skip"
 
 [tool.coverage.run]
 omit = ["tests/*"]

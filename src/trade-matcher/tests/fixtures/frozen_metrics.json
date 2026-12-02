@@ -1,0 +1,18 @@
+{
+  "_comment": "Expected evaluate() output on frozen_predictions.jsonl, worked out by hand (12 rows: 8 with a ticker, 4 NONE). If evaluate.py changes on purpose, recompute these by hand and explain the change in the PR.",
+  "n": 12,
+  "accuracy": 0.6667,
+  "precision": 0.625,
+  "recall": 0.625,
+  "f1": 0.625,
+  "none_accuracy": 0.75,
+  "wrong_ticker_rate": 0.25,
+  "unsure_rate": 0.4167,
+  "sure_coverage": 0.5833,
+  "sure_accuracy": 0.8571,
+  "shortlist_recall": 0.625,
+  "pick_accuracy_listed": 0.8,
+  "pick_accuracy_unlisted": 0.3333,
+  "errors_from_retrieval": 0.6667,
+  "errors_from_selection": 0.3333
+}

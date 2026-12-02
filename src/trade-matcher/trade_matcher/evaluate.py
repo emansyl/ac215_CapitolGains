@@ -82,7 +82,8 @@ def failure_breakdown(examples: list[dict], preds: list[str | None], golds: list
     """Retrieval vs selection, on rows with a ticker. Empty if the examples have no shortlist."""
     if not examples or not all("candidates" in ex for ex in examples):
         return {}
-    listed, unlisted = [], []
+    listed: list[bool] = []
+    unlisted: list[bool] = []
     for ex, p, g in zip(examples, preds, golds):
         if g is None:
             continue

@@ -1,5 +1,9 @@
+import pytest
+
 from tests.conftest import make_examples
 from trade_matcher.dataset import NONE, build, label_rows, read_jsonl, split
+
+pytestmark = pytest.mark.unit
 
 
 def trades():

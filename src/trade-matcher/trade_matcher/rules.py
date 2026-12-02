@@ -49,6 +49,16 @@ def mask_ticker(asset_text: str) -> str:
 
 
 def normalize_name(name: str) -> str:
+    """Lowercase company name without security words, legal suffixes or punctuation. Repeated until stable, so it is
+    idempotent: punctuation removal can expose a word the first pass missed ("Class-A" -> "class a", "Foo_Inc" ->
+    "foo inc"). On the real corpus and SEC list the second pass changes nothing; it only fixes those edge cases."""
+    out = _normalize_once(name)
+    while (again := _normalize_once(out)) != out:  # each pass only deletes words, so this ends
+        out = again
+    return out
+
+
+def _normalize_once(name: str) -> str:
     name = SECURITY_WORDS.sub(" ", name.replace("&", " and "))
     name = SUFFIXES.sub(" ", name)
     return " ".join(re.sub(r"[^a-z0-9 ]", " ", name.lower()).split())

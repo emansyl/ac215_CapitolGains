@@ -8,6 +8,7 @@ model before paying for a GPU to see if it *works*).
 
 import math
 import string
+from typing import Any
 
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer, PreTrainedTokenizerFast
@@ -58,6 +59,7 @@ def tiny_model(vocab_size: int, seed: int = 0):
 
 
 def load_base(base_model: str, device: str = "cpu", revision: str | None = None):
+    tok: Any
     if base_model == TINY:
         tok = tiny_tokenizer()
         return tiny_model(len(tok)).to(device), tok
@@ -65,7 +67,7 @@ def load_base(base_model: str, device: str = "cpu", revision: str | None = None)
     if tok.pad_token is None:
         tok.pad_token = tok.eos_token
     dtype = torch.bfloat16 if device == "cuda" else torch.float32
-    model = AutoModelForCausalLM.from_pretrained(base_model, revision=revision, dtype=dtype)
+    model: Any = AutoModelForCausalLM.from_pretrained(base_model, revision=revision, dtype=dtype)
     return model.to(device), tok
 
 
