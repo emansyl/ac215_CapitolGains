@@ -113,7 +113,7 @@ def sections(text):
         end = next((pos for pos, later in headings[i + 1 :] if ITEM_ORDER[later] > ITEM_ORDER[item]), None)
         if end is not None:
             spans[(item, end)] = start  # later headings with the same end overwrite earlier ones
-    best = {}
+    best: dict[str, str] = {}
     for (item, end), start in spans.items():
         if end - start > len(best.get(item, "")):
             best[item] = text[start:end]
@@ -159,6 +159,10 @@ def load_reports(conn, snapshot, files):
         report = report_data.build_report(
             ticker, xbrl, files.get(f"xbrl/{ticker}.json", {}).get("source_url"), trades, ten_k_url
         )
+        problems = report_data.report_problems(report)
+        if problems:
+            log.warning(f"skipping report {ticker}: {'; '.join(problems)}")
+            continue
         conn.execute(
             "INSERT INTO reports VALUES (%s, %s, %s, %s, %s, %s)",
             (
@@ -206,7 +210,7 @@ def main():
 
         # Skip the embedding if this snapshot is already loaded with the current chunking;
         # a new snapshot, a new PROCESSING_VERSION or REFRESH=1 rebuilds.
-        if os.environ.get("REFRESH") != "1" and conn.execute("SELECT to_regclass('chunks')").fetchone()[0]:
+        if os.environ.get("REFRESH") != "1" and (conn.execute("SELECT to_regclass('chunks')").fetchone() or [None])[0]:
             has_version = conn.execute(
                 "SELECT 1 FROM information_schema.columns WHERE table_name = 'chunks' "
                 "AND column_name = 'processing_version'"

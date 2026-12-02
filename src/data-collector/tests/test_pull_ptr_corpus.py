@@ -32,6 +32,7 @@ def index_zip():
     return buf.getvalue()
 
 
+@pytest.mark.unit
 def test_index_keeps_only_ptrs(monkeypatch):
     monkeypatch.setattr(corpus.requests, "get", lambda url, timeout: Resp(index_zip()))
     rows = corpus.ptr_index(2026)
@@ -39,12 +40,14 @@ def test_index_keeps_only_ptrs(monkeypatch):
     assert rows[0]["member"] == "Ann Lee"
 
 
+@pytest.mark.unit
 def test_index_reports_http_errors(monkeypatch):
     monkeypatch.setattr(corpus.requests, "get", lambda url, timeout: Resp(b"Unavailable", 503))
     with pytest.raises(requests.HTTPError, match="HTTP 503"):
         corpus.ptr_index(2026)
 
 
+@pytest.mark.integration
 def test_pull_saves_new_pdfs_and_skips_existing(monkeypatch, tmp_path):
     monkeypatch.setattr(corpus, "CORPUS", tmp_path)
     calls = []
@@ -71,6 +74,7 @@ def test_pull_saves_new_pdfs_and_skips_existing(monkeypatch, tmp_path):
     assert updated_entries[0]["scanned"] is True
 
 
+@pytest.mark.integration
 def test_pull_skips_failed_pdf_and_saves_next_report(monkeypatch, tmp_path, caplog):
     monkeypatch.setattr(corpus, "CORPUS", tmp_path)
     responses = {
@@ -88,6 +92,7 @@ def test_pull_skips_failed_pdf_and_saves_next_report(monkeypatch, tmp_path, capl
     assert "skip 100: HTTP 404" in caplog.text
 
 
+@pytest.mark.smoke
 def test_main_keeps_a_manifest_per_snapshot(monkeypatch, tmp_path):
     monkeypatch.setattr(corpus, "CORPUS", tmp_path)
     monkeypatch.setattr(corpus, "CORPUS_MANIFEST", tmp_path / "corpus_manifest.json")

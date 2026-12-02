@@ -15,15 +15,18 @@ import pull_data
 from pull_data import clean_sec_html, find_tickers, latest_10ks, snapshot_id
 
 
+@pytest.mark.unit
 def test_find_tickers_only_matches_our_tickers_in_parentheses():
     text = "SP Apple Inc. - Common Stock (AAPL) [ST] ... Microsoft Corporation (MSFT) ... Tesla (TSLA) ... AAPL"
     assert find_tickers(text) == ["AAPL", "MSFT"]
 
 
+@pytest.mark.unit
 def test_find_tickers_dedupes():
     assert find_tickers("(NVDA) bought, (NVDA) sold") == ["NVDA"]
 
 
+@pytest.mark.unit
 def test_latest_10ks_skips_amendments_and_keeps_order():
     filings = [
         {"form": "10-Q"},
@@ -35,18 +38,21 @@ def test_latest_10ks_skips_amendments_and_keeps_order():
     assert [f["id"] for f in latest_10ks(filings, n=2)] == [1, 2]
 
 
+@pytest.mark.unit
 def test_snapshot_id_is_stable_and_order_independent():
     a = [{"path": "xbrl/AAPL.json", "sha256": "aa"}, {"path": "10k/AAPL/2025.htm", "sha256": "bb"}]
     assert snapshot_id(a) == snapshot_id(list(reversed(a)))
     assert len(snapshot_id(a)) == 12
 
 
+@pytest.mark.unit
 def test_snapshot_id_changes_when_any_file_changes():
     a = [{"path": "xbrl/AAPL.json", "sha256": "aa"}]
     b = [{"path": "xbrl/AAPL.json", "sha256": "ab"}]
     assert snapshot_id(a) != snapshot_id(b)
 
 
+@pytest.mark.unit
 def test_clean_sec_html_drops_the_rotating_bot_check_script():
     # Two downloads of the same 10-K on different days: only the injected script path differs.
     day1 = '<div>Apple Inc. | 2025 Form 10-K | 58</div><script type="text/javascript"  src="/0aVhYt/d/M/o3xv"></script></body></html>'
@@ -62,6 +68,7 @@ def response(url, content, status=200):
     return response
 
 
+@pytest.mark.unit
 @pytest.mark.parametrize("final_status", [200, 503])
 def test_sec_get_retries_connection_and_http_errors(monkeypatch, final_status):
     url = "https://data.sec.gov/example"
@@ -103,6 +110,7 @@ def raw_data(monkeypatch, tmp_path):
     return data
 
 
+@pytest.mark.integration
 def test_main_refreshes_downloads_and_documents_the_snapshot(monkeypatch, raw_data):
     year = date.today().year
     sec = "https://data.sec.gov"
@@ -204,6 +212,7 @@ def test_main_refreshes_downloads_and_documents_the_snapshot(monkeypatch, raw_da
     assert json.loads(pull_data.MANIFEST.read_text()) == manifest
 
 
+@pytest.mark.integration
 def test_main_leaves_no_manifest_when_download_fails(monkeypatch, raw_data):
     monkeypatch.setattr(pull_data, "COMPANIES", {"AAPL": 320193})
 

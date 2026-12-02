@@ -58,7 +58,7 @@ def build_pipeline(trade_matcher_image: str, collector_image: str):
         )  # fmt: skip
 
     @dsl.container_component
-    def promote(model_uri: str, pointer_uri: str, min_f1: float, decision: dsl.OutputPath(str)):
+    def promote(model_uri: str, pointer_uri: str, min_f1: float, decision: dsl.OutputPath(str)):  # type: ignore[valid-type]
         return dsl.ContainerSpec(
             image=trade_matcher_image,
             args=[

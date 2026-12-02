@@ -4,9 +4,13 @@ Nothing here uses a model. Every number on the report page is computed by this f
 given these numbers to explain, never asked to calculate them.
 """
 
+import logging
+import math
 import re
 from datetime import date, datetime
 from itertools import pairwise
+
+log = logging.getLogger("data-processor")
 
 YEARS = 5  # fiscal years shown on the report page
 DECLINE_FLAG = 0.02  # flag a metric that fell by 2% or more year over year
@@ -53,7 +57,7 @@ def annual_values(xbrl, concept, unit, latest_filing_only=False):
     if latest_filing_only and facts:
         newest = max(f["filed"] for f in facts)
         facts = [f for f in facts if f["filed"] == newest]
-    best = {}
+    best: dict[str, dict] = {}
     for f in facts:
         if not 350 <= _days(f["start"], f["end"]) <= 380:  # skip quarters that 10-Ks also tag
             continue
@@ -144,11 +148,30 @@ def parse_trades(text, tickers):
             "ticker": t,
             "type": TRADE_TYPES[kind],
             "trade_date": traded,
-            "amount": amount.replace(" ", "").replace("-", " - "),
+            "amount": normalize_amount(amount),
         }
         for t, kind, traded, _notified, amount in TRADE_ROW.findall(text)
         if t in tickers
     ]
+
+
+def normalize_amount(amount):
+    """One spelling per amount range: "$1,001 -  $15,000" -> "$1,001 - $15,000", "Over  $50,000,000" ->
+    "Over $50,000,000". (pypdf may split the digits of a number, so all spaces are dropped first.)"""
+    amount = amount.replace(" ", "")
+    return "Over " + amount.removeprefix("Over") if amount.startswith("Over") else amount.replace("-", " - ")
+
+
+AMOUNT = re.compile(r"\$(\d[\d,]*) - \$(\d[\d,]*)|Over \$(\d[\d,]*)")
+
+
+def amount_bounds(amount):
+    """(low, high) dollars of a normalized amount range; high is None for "Over $X". None if it doesn't parse."""
+    m = AMOUNT.fullmatch(amount)
+    if not m:
+        return None
+    low, high, over = (int(g.replace(",", "")) if g else None for g in m.groups())
+    return (over, None) if over is not None else (low, high)
 
 
 def us_date_to_iso(value):
@@ -156,24 +179,80 @@ def us_date_to_iso(value):
 
 
 def build_trades(ptrs, tickers):
-    """ptrs: (text, manifest entry) per PTR. Days to disclose = filing date - trade date (the STOCK Act allows 45)."""
+    """ptrs: (text, manifest entry) per PTR. Days to disclose = filing date - trade date (the STOCK Act allows 45).
+    Rows that fail trade_problems (an impossible date, a trade after its own filing, ...) are logged and left out."""
     trades = []
     for text, meta in ptrs:
         filed = us_date_to_iso(meta["filing_date"])
         for t in parse_trades(text, tickers):
-            traded = us_date_to_iso(t["trade_date"])
-            trades.append(
-                {
-                    **t,
-                    "trade_date": traded,
-                    "filed": filed,
-                    "days_to_disclose": _days(traded, filed),
-                    "member": meta.get("member"),
-                    "doc_id": meta.get("doc_id"),
-                    "source_url": meta.get("source_url"),
-                }
-            )
+            try:
+                traded = us_date_to_iso(t["trade_date"])
+            except ValueError:
+                log.warning(f"skipping trade in PTR {meta.get('doc_id')}: bad trade date {t['trade_date']!r}")
+                continue
+            trade = {
+                **t,
+                "trade_date": traded,
+                "filed": filed,
+                "days_to_disclose": _days(traded, filed),
+                "member": meta.get("member"),
+                "doc_id": meta.get("doc_id"),
+                "source_url": meta.get("source_url"),
+            }
+            problems = trade_problems(trade)
+            if problems:
+                log.warning(f"skipping trade in PTR {meta.get('doc_id')}: {'; '.join(problems)}")
+                continue
+            trades.append(trade)
     return sorted(trades, key=lambda t: t["trade_date"], reverse=True)
+
+
+TICKER = re.compile(r"[A-Z.]{1,6}")
+
+
+def trade_problems(trade):
+    """Why a trade row is clearly invalid (empty list if it's fine). Used before a row reaches the database."""
+    problems = []
+    if not isinstance(trade.get("ticker"), str) or not TICKER.fullmatch(trade["ticker"]):
+        problems.append(f"bad ticker {trade.get('ticker')!r}")
+    if trade.get("type") not in TRADE_TYPES.values():
+        problems.append(f"unknown trade type {trade.get('type')!r}")
+    try:
+        traded, filed = date.fromisoformat(trade["trade_date"]), date.fromisoformat(trade["filed"])
+    except (KeyError, TypeError, ValueError):
+        problems.append("missing or malformed trade/filing date")
+    else:
+        if traded > filed:
+            problems.append(f"traded {traded} after it was filed {filed}")
+        if trade.get("days_to_disclose") != (filed - traded).days:
+            problems.append("days_to_disclose doesn't match the dates")
+    bounds = amount_bounds(trade.get("amount") or "")
+    if bounds is None:
+        problems.append(f"unreadable amount {trade.get('amount')!r}")
+    elif bounds[1] is not None and bounds[0] > bounds[1]:
+        problems.append(f"amount range {trade['amount']} has low > high")
+    return problems
+
+
+def report_problems(report):
+    """Why a report row is clearly invalid (empty list if it's fine): a bad ticker, a series whose fiscal years
+    don't strictly increase or that holds a NaN/inf, or a bad trade. The processor skips such a row with a warning
+    instead of loading it."""
+    problems = []
+    if not isinstance(report.get("ticker"), str) or not TICKER.fullmatch(report["ticker"]):
+        problems.append(f"bad ticker {report.get('ticker')!r}")
+    for key in ("kpis", "series", "flags", "trades", "sources"):
+        if key not in report:
+            problems.append(f"missing {key}")
+    for key, series in report.get("series", {}).items():
+        ends = [p["end"] for p in series]
+        if any(a >= b for a, b in pairwise(ends)):
+            problems.append(f"{key}: fiscal years are not strictly increasing ({', '.join(ends)})")
+        if any(not isinstance(p["value"], int | float) or not math.isfinite(p["value"]) for p in series):
+            problems.append(f"{key}: non-finite value")
+    for trade in report.get("trades", []):
+        problems += [f"trade on {trade.get('trade_date')}: {p}" for p in trade_problems(trade)]
+    return problems
 
 
 def build_report(ticker, xbrl, xbrl_url, trades, ten_k_url=None):
