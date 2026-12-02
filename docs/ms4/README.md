@@ -33,6 +33,15 @@ MS4 turns the pipeline (MS2) and the trade-matcher model (MS3) into a user-facin
 
 - Every `gcloud` call names the project explicitly; `7_deploy_frontend_upgrade.sh` adds inventory, release and rollback for the frontend upgrade; deploy scripts have their own tests with a fake `gcloud`.
 
+**Testing and quality pass (after the MS4 submission, 2026-12-02)**
+
+- Every kind of test from Lecture 13 now exists and runs in CI, each selectable on its own (pytest markers, Playwright projects, `just` recipes): unit, integration, system, smoke, acceptance, plus Hypothesis/fast-check property tests, data and model quality checks, OpenAPI contract tests, axe accessibility and 375/768 px layout checks. See [`../TESTING.md`](../TESTING.md).
+- Coverage gates raised to 70% on every Python service (now 92-100%), React client gated at 60% (97%). mypy on all five services; `pip-audit` and `npm audit` in CI; pre-commit validates configs, lockfiles and blocks secrets.
+- Answer guardrails (`server/guardrails.cjs`): instructions hidden in questions or filings are neutralized; invented citations and "you should buy" sentences are removed; advice questions get a not-investment-advice note. Ask is rate-limited per client.
+- `GET /api/health` (upstream reachability), `GET /api/openapi.json`, security headers (CSP, nosniff, frame and referrer policies), one shared ticker list, one model-name source for generation and the answer cache, typed errors on every route.
+- Deploys run `live-smoke.sh` against the live URL and roll the frontend back automatically if it fails. The promotion gate now fails closed.
+- Bugs found by the new tests are listed in [`../TESTING.md`](../TESTING.md#bugs-these-tests-found).
+
 ## Not in MS4
 
-Kubernetes deployment, scaling, deploy-on-merge to the cluster, automated retraining triggers and the 70% coverage target are Milestone 5. The cloud deployment still runs on Cloud Run as in MS2/MS3.
+Kubernetes deployment, scaling, deploy-on-merge to the cluster and automated retraining triggers are Milestone 5 (the 70% coverage target is already met). The cloud deployment still runs on Cloud Run as in MS2/MS3.

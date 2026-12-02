@@ -1,115 +1,156 @@
 # Testing
 
-How CapitolGains is tested, how to run each layer locally, and how CI reports it. Milestone 4 deliverable 5 (test documentation); the coverage gate is deliverable 4.
+How CapitolGains is tested, how to run each kind of test locally, and how CI reports it. Milestone 4 deliverables 4 (automated tests, coverage in CI) and 5 (test documentation); the 70% line-coverage gate already meets Milestone 5.
 
-## Tools
+The tests follow the taxonomy taught in Lecture 13 (unit, integration, system, smoke, acceptance), plus property-based tests, data and model quality checks, contract tests, accessibility checks, static types and dependency audits. All of them run on a hosted runner with **no SEC access, cloud credentials, W&B key or model weights**: real services are replaced by fixtures, and ML code is tested on a tiny randomly initialized Qwen2 model.
 
-| Layer | Tool | Where |
-| --- | --- | --- |
-| Python unit + integration tests, coverage | [pytest](https://docs.pytest.org) + pytest-cov, run with `uv` | `src/<service>/tests/` for data-collector, data-processor, trade-matcher, ml-pipeline, model-deploy |
-| Python lint + format | [Ruff](https://docs.astral.sh/ruff/) via pre-commit (also trailing whitespace, YAML, large files) | `ruff.toml`, `.pre-commit-config.yaml` |
-| Express server tests, coverage | Node's built-in `node --test` + [c8](https://github.com/bcoe/c8) | `src/frontend-app/tests/*.test.js`, `.c8rc.json` |
-| React component tests | [Vitest](https://vitest.dev) + Testing Library (jsdom) | `src/frontend-app/tests/ui/` |
-| JavaScript lint | [ESLint](https://eslint.org) (correctness rules only; server, client JSX, tests, e2e) | `src/frontend-app/eslint.config.cjs` |
-| Browser flows against fixtures | [Playwright](https://playwright.dev) (Chromium) against `e2e/fixture-server.cjs` | `src/frontend-app/e2e/*.spec.mjs`, `playwright.config.mjs` |
-| System tests against the real stack | Docker Compose + `node --test` over HTTP + Playwright | `docker-compose.ci.yml`, `src/frontend-app/tests/integration/`, `tests/e2e/system.spec.js`, `playwright.system.config.cjs` |
-| Deploy scripts | bash syntax check + a fake `gcloud` that records every call | `src/deployment/tests/test_selective_deploy.sh` |
-| Image smoke test | `curl` against the built frontend image, no database or model | `src/frontend-app/scripts/image-smoke.sh` |
+## At a glance
 
-## What each layer covers
+| Kind (Lecture 13) | What it proves here | Where | Count |
+| --- | --- | --- | ---: |
+| **Unit** | One function or component in isolation: chunking, 10-K sectioning, YoY flags, manifest hashing, rules matching, prompt and citation building, trade statistics, member-proxy validation, React components and hooks | `src/*/tests` (`-m unit`), `src/frontend-app/tests/*.test.js`, `tests/ui/` | 167 Python, 105 Express (the files below included), 40 React |
+| **Property-based** | Invariants over generated inputs (Hypothesis, fast-check): chunking keeps every word in order; masking never leaves a ticker; shortlists are <= 5 and deterministic; validators never throw or 500; citations stay in range; pages concatenate to the full list | `-m property`, `tests/properties.test.js`, `tests/test_properties.py` | 54 Python, 9 JS |
+| **Integration** | Parts together: FastAPI app + loader + snapshot, KFP spec + Vertex submitter, preprocess against a transactional fake Postgres and embedder, the containerized Express app against a real seeded pgvector database | `-m integration`, `tests/integration/routes.test.js` | 91 Python, 11 HTTP |
+| **Quality** (data and model) | Produced artifacts are sane (report rows, chunks, trades, manifests); the rule baseline holds F1 >= 0.90 on a 45-row hand-labelled golden set and never gives a bond, fund or Treasury a confident ticker; frozen-metrics regression; the promotion gate; answer citations, computed numbers and prompt order | `-m quality`, `tests/quality.test.js` | 62 Python, 8 JS |
+| **Contract** | Every Express JSON response (including 400/404/409/413/422/429/503 and each SSE event) validates against `openapi.yaml`; every route is documented; the trade-matcher's OpenAPI surface matches a stored snapshot | `tests/contract.test.js`, `test_acceptance.py::*contract*` | 6 + 1 |
+| **Smoke** | The shortest real run of each job: 5-step LoRA training on the tiny model (`configs/smoke.yaml`), the pipeline compiles to six linked steps, `preprocess.main()` end to end, API startup through its real loader, the built image boots and serves; the live site after every deploy | `-m smoke`, `scripts/image-smoke.sh`, `scripts/live-smoke.sh` | 19 Python, 24 image checks, live checks |
+| **System** | The user's flows in Chromium: against the production `createApp` with fake upstreams, and against the real image + seeded Postgres + HTTP stand-ins; accessibility (axe, WCAG 2.1 AA) and 375/768 px layouts | `e2e/*.spec.mjs`, `tests/e2e/system.spec.js` | 27 + 7 |
+| **Acceptance** | User stories with a promised outcome (below), and answer guardrails; trade-matcher API stories via TestClient | `e2e/acceptance/`, `-m acceptance` | 12 Playwright, 23 Python |
+| **Real weights** (opt-in) | The served fine-tuned model keeps sure-accuracy >= 0.95 and F1 >= 0.80 on the golden set | `-m realweights` with `TM_REAL_MODEL_DIR` | 1 |
+| **Static checks** | mypy on all five Python services; ESLint; Ruff; pre-commit config validation | `just typecheck`, `just lint` | |
+| **Dependency audit** | No known CVEs in shipped dependencies | `pip-audit` x5, `npm audit --omit=dev` | |
 
-| Layer | Tests | What it proves |
-| --- | ---: | --- |
-| **Unit (Python)** data-collector, data-processor, trade-matcher, ml-pipeline, model-deploy | see table below | Manifest and snapshot hashing, SEC HTML cleaning, 10-K sectioning and chunking, report numbers and flags from XBRL, PTR extraction (including OCR rows), the rule baseline and model matching, dataset splits, the trade-matcher FastAPI validation and error paths (422/503), the KFP pipeline spec, the embedding API without loading weights |
-| **Unit (Express server)** `tests/*.test.js` | 73 | Question cleaning, prompt building and citation numbering, ticker detection, per-company result merging, trade statistics and summaries, the streaming chat handlers (SSE framing, cancellation, cache), the member proxy (parameter validation, upstream error mapping), app wiring with isolated instances |
-| **Unit (React)** `tests/ui/` | 27 | Member directory, member detail, company page, Ask panel: loading, error, empty and conflict states, URL-backed filters and paging, streaming answer rendering, Stop/Retry |
-| **Integration (HTTP, real Postgres)** `tests/integration/routes.test.js` | 11 | The containerized app against a seeded pgvector database and a deterministic stand-in for the embedder, LLM and trade-matcher: report lookup, filtered retrieval, Ask with the answer cache, the SSE stream, trade statistics by question type, member routes, and every fallback (trade-matcher down, LLM down, embedder down, database error, bad input) |
-| **System (browser, fixture server)** `e2e/*.spec.mjs` | 14 | User flows in Chromium through the production `createApp` with fake upstreams: members → trades → company → Back, deep links, paging and snapshot rotation, streamed answers, Stop/Retry, interruption, hostile input, 375 px layout |
-| **System (browser, seeded stack)** `tests/e2e/system.spec.js` | 7 | The same UI against the real image, real Postgres and the HTTP fixture: directory, member → ticker → report with seeded numbers, streamed Ask with computed trade facts, LLM/retrieval/trade-service outages, report-less ticker, 404 page |
-| **Smoke** `image-smoke.sh` | 19 checks | The built image starts, serves the app shell and deep links, caches assets immutably, keeps API 404s JSON, rejects bad input, ships no source maps or Vite |
+### Acceptance stories
 
-## Coverage gate
+Each is one Playwright file in `src/frontend-app/e2e/acceptance/`, titled Given / When / Then:
 
-Every pytest run uses `--cov-fail-under=50`, and the Express server tests run under c8 with `"lines": 50` in `.c8rc.json`, so a drop below 50% line coverage fails the job. The gate applies to API and backend code (the MS4 threshold); the React client and training notebooks are tested but not gated. Coverage measures service source only: `tests/`, fixtures, `e2e/`, `client/` and configs are excluded.
+1. **Member lookup.** A voter searches the House Members directory and opens a member: every recorded trade is listed, and each filing link is the disclosure's https URL.
+2. **Company report.** A user opens NVDA: every KPI value and change and the exact year-over-year flags are shown; the trades tab shows only NVDA trades, matching the API count.
+3. **Who sold MSFT.** The computed trade statistics appear before any generated text and match an independent recount; every `[n]`/`[F]` citation opens a real passage; citations the model invented are gone.
+4. **Stop and Retry.** Stop keeps the partial answer, marks it incomplete and cancels the model call upstream; Retry replaces it with one complete answer.
+5. **Backend down.** Trade service, report database, LLM or network down: a clear message and Try again, never a blank page, and recovery once it is back.
+6. **Guardrails.** "Should I buy NVDA?" gets the not-investment-advice note and the model's "you should buy" sentence is removed; an instruction typed into the question, or hidden in a filing passage, is never followed; an off-topic question gets "The sources don't answer this."
 
-Measured on this branch (local run, 2026-11-30):
+The trade-matcher has its own stories in `src/trade-matcher/tests/test_acceptance.py` (a ticker's trades, the member directory and paging, uncertain matches flagged rather than hidden, trade endpoints answering while the model loads, bad input getting a 422 with a clear message).
+
+## Coverage
+
+Gates fail the CI job when line coverage drops below them: **70%** for every Python service (`--cov-fail-under=70`), **50%** for the Express server (`.c8rc.json`), **60%** for the React client (`vitest.config.mjs`). Coverage measures service source only; tests, fixtures and configs are excluded.
+
+Measured on `ms4-testing`, 2026-12-02:
 
 | Suite | Tests | Line coverage |
 | --- | ---: | ---: |
-| data-collector | 15 | 99% |
-| data-processor | 15 | 64% |
-| trade-matcher | 119 | 87% |
-| ml-pipeline | 5 | 56% |
-| model-deploy | 9 | 100% |
-| frontend-app (Express server, c8) | 73 | 96.9% |
+| data-collector | 31 | 99% |
+| data-processor | 86 | 100% |
+| trade-matcher | 202 (+1 opt-in) | 92% |
+| ml-pipeline | 24 | 99% |
+| model-deploy | 11 | 100% |
+| frontend-app Express server (`node --test`, c8) | 105 | 97.8% |
+| frontend-app React client (Vitest, v8) | 40 | 97.2% |
 
-Known gaps: `server.js` lines 34-40 (the `SIGTERM` shutdown path), `runtime.cjs` file logging, and the legacy `reports.cjs` log branches. Model quality is not a coverage question: the trade-matcher's F1 and uncertainty metrics are evaluated with real weights in [`docs/ms3/README.md`](ms3/README.md).
+Python tests per kind (one test can carry two markers in trade-matcher):
+
+| Service | unit | integration | smoke | quality | property | acceptance |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| data-collector | 10 | 4 | 1 | 5 | 11 | 0 |
+| data-processor | 40 | 6 | 2 | 20 | 18 | 0 |
+| trade-matcher | 98 | 76 | 11 | 35 | 21 | 23 |
+| ml-pipeline | 12 | 4 | 4 | 1 | 3 | 0 |
+| model-deploy | 7 | 1 | 1 | 1 | 1 | 0 |
+
+What is not covered, on purpose: live downloads from SEC EDGAR and the House Clerk and real GCS/Vertex calls (faked in tests; exercised by the pipeline runs documented in `docs/ms3/`), `server.js`'s `SIGTERM` path, and real-model quality (the opt-in `realweights` test and the MS3 evaluation). Retrieval *ranking* with the real embedder is not checked in CI because the stand-in embedder returns a constant vector; see `docs/RAG_EXAMPLE.md`.
+
+## Bugs these tests found
+
+Writing the property, quality and type checks turned up real defects, now fixed with regression tests:
+
+- `Over $X` amounts were stored as `Over$X` (`report_data.normalize_amount`).
+- An impossible trade date (`02/30/2026`) crashed the whole processor run; a trade dated after its own filing was accepted. Both are now skipped with a warning (`report_data.build_trades`, `trade_problems`).
+- A House PTR index row with no filing date crashed the House pull (found by mypy; `pull_data.filing_datetime`).
+- `normalize_name` was not idempotent ("Class-A", "Foo_Inc"), so training and serving could normalize the same text differently (Hypothesis).
+- The promotion gate treated an unreadable production pointer as "no model yet" and would promote a weaker model; it now fails closed and falls back to the metrics recorded in the pointer.
+- The answer cache key used a hard-coded model name, so changing the model could serve stale answers; `OLLAMA_MODEL` now feeds both.
+- Citation links' accessible names didn't include their visible text (axe, serious).
+- Known CVEs in `pypdf` and `pillow` (pip-audit); both upgraded.
 
 ## Run the tests locally
 
-Requirements: Python 3.12+ with [`uv`](https://docs.astral.sh/uv/), Node.js 22.13+ (22.x) or 24+ with npm, and Docker with Compose for the system tests. The tests use fixtures only: no SEC contact, cloud credentials, model weights or W&B key.
+Requirements: Python 3.12+ with [`uv`](https://docs.astral.sh/uv/), Node.js 22.13+ (22.x) with npm, Docker with Compose for the system tests, and optionally [`just`](https://just.systems) (`brew install just`, or prefix any recipe with `uvx --from rust-just`).
 
-Everything that CI runs without Docker (five pytest suites with the gate, ESLint, server tests under c8, Vitest):
+One command per kind (`just` lists them all):
 
 ```bash
-scripts/run_tests.sh
+just setup              # uv sync every Python service, npm ci the frontend
+just lint               # every pre-commit hook on every file + ESLint
+just typecheck          # mypy on each Python service
+just test-unit          # pytest -m unit everywhere + Express + React
+just test-property      # Hypothesis
+just test-integration   # pytest -m integration everywhere
+just test-quality       # data/model quality, golden set, promotion gate
+just test-smoke         # smoke tests + the built-image smoke check (needs Docker)
+just test-acceptance    # trade-matcher stories + Playwright user stories
+just test-system        # seeded stack: integration over HTTP + Playwright (needs Docker)
+just coverage           # every suite with the 70% gate
+just check              # lint + typecheck + all hermetic tests
+just live-smoke         # read-only checks against the deployed app
 ```
 
-Add the seeded-stack system tests (Compose + integration over HTTP + Playwright):
+Without `just`, the same commands by hand:
 
 ```bash
-scripts/run_tests.sh --all
-```
-
-One Python service:
-
-```bash
+# one Python service, all tests with the gate, or one kind
 cd src/trade-matcher && uv sync --frozen --all-extras
-uv run --frozen pytest -q --cov=. --cov-fail-under=50 --cov-report=term-missing
+uv run --frozen pytest -q --cov=. --cov-fail-under=70 --cov-report=term-missing
+uv run --frozen pytest -m smoke          # or unit, integration, quality, property, acceptance
+uv run --frozen mypy
+TM_REAL_MODEL_DIR=../../outputs/trade-matcher/rag-v1 uv run --frozen pytest -m realweights   # opt-in
+
+# frontend (from src/frontend-app, after npm ci)
+npm run lint
+npm run test:coverage          # Express server under c8 (50% gate)
+npm run test:ui:coverage       # React client under v8 (60% gate)
+npm run test:contract          # responses vs openapi.yaml
+npm run build
+npx playwright install chromium   # once
+npm run test:e2e:flows         # system flows, axe, responsive
+npm run test:acceptance        # user stories + guardrails
+npm run smoke:live -- https://frontend-app-64dmk7w5la-uc.a.run.app
+
+# seeded stack (from the repo root)
+scripts/run_system_tests.sh --smoke | --integration | --all
 ```
 
-Frontend, by layer (from `src/frontend-app`, after `npm ci`):
+Each seeded-stack run creates its own Compose project (`ms4-ci-<pid>`) on random loopback ports and removes everything on exit; container logs land in `.test-artifacts/<project>/containers.log`. The stack ([`docker-compose.ci.yml`](../docker-compose.ci.yml)) is the real `frontend-app` image, `pgvector/pgvector:0.8.0-pg17` loaded from [`tests/fixtures/seed.sql`](../src/frontend-app/tests/fixtures/seed.sql), and [`tests/fixtures/downstream.js`](../src/frontend-app/tests/fixtures/downstream.js), which answers as the embedder, Ollama and the trade-matcher; `POST /__control` switches its failure modes for the outage tests.
 
-```bash
-npm run lint              # ESLint
-npm run test:coverage     # Express server tests under c8 (50% gate); npm run test:server for the tests alone
-npm run test:ui           # Vitest + Testing Library
-npm run build && npm run test:e2e   # Playwright against e2e/fixture-server.cjs (npx playwright install chromium once)
-```
+## Pre-commit
 
-The seeded stack on its own:
-
-```bash
-scripts/run_system_tests.sh --smoke         # start the stack, check one seeded report over HTTP
-scripts/run_system_tests.sh --integration   # ...plus tests/integration/routes.test.js
-scripts/run_system_tests.sh --all           # ...plus tests/e2e/system.spec.js in Chromium (default)
-```
-
-Each run creates its own Compose project (`ms4-ci-<pid>`), binds the containers to random loopback ports, keeps the fixture database in memory, and removes everything on exit. Container logs land in `.test-artifacts/<project>/containers.log`.
-
-The seeded stack ([`docker-compose.ci.yml`](../docker-compose.ci.yml)) is three containers: the real `frontend-app` image, `pgvector/pgvector:0.8.0-pg17` loaded from [`tests/fixtures/seed.sql`](../src/frontend-app/tests/fixtures/seed.sql) (three fictional companies, one 10-K chunk each, `data_version` `ms4-fixture-v1`), and [`tests/fixtures/downstream.js`](../src/frontend-app/tests/fixtures/downstream.js), which answers as the embedder (`/embed`), Ollama (`/api/chat`, streamed NDJSON) and the trade-matcher (`/trades/:ticker`, `/members`, `/members/:id/trades`) with four fictional House members. `POST /__control` switches its failure modes, which is how the outage tests work.
+`uvx pre-commit install` (or `just hooks`) runs these on every commit, and CI runs them on every file: trailing whitespace, end of file, LF line endings, merge-conflict markers, YAML/JSON/TOML syntax, files over 2 MB, private keys, executables without a shebang, committed `.env` files, Ruff lint + format, `validate-pyproject`, and `uv lock --check` for every service (the lockfile must match `pyproject.toml`). Test-only packages live in each service's `[dependency-groups]` (`test`, `dev`), so `uv sync --no-dev` in the Dockerfiles keeps them out of production images.
 
 ## CI
 
-[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on every push to `milestone4` and `test/**`, on every pull request to `main` or `milestone4`, and on demand. [`deploy.yml`](../.github/workflows/deploy.yml) calls the same workflow before deploying from `main`.
+[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on every push to `milestone4` and `test/**`, every pull request to `main` or `milestone4`, on demand, and from `deploy.yml` before every deploy.
 
 | Job | Runs | Reports |
 | --- | --- | --- |
-| `pre-commit (ruff)` | Ruff lint + format, whitespace, YAML | job log |
-| `pytest (<service>)` × 5 | `uv run pytest --cov-fail-under=50 --junitxml` | coverage % in the run summary; `coverage-<service>` artifact: `coverage.xml`, `htmlcov/`, JUnit |
-| `node --test (frontend-app)` | ESLint, server tests under c8, Vitest, `vite build` | coverage % in the run summary; `coverage-frontend-app` artifact |
-| `playwright (frontend-app)` | 14 fixture-server flows in Chromium | `playwright-report` artifact on failure |
-| `deploy script checks` | bash syntax, fake-gcloud deploy script tests | job log |
+| `pre-commit (ruff)` | every hook above on every file | job log |
+| `pytest (<service>)` x 5 | `pytest --cov-fail-under=70 --junitxml` | coverage % and test counts per kind in the run summary; `coverage-<service>` artifact (XML, HTML, JUnit) |
+| `mypy (<service>)` x 5 | `uv run mypy` | job log |
+| `dependency audit` | `pip-audit` on each service's production deps, `npm audit --omit=dev --audit-level=high` | job log |
+| `node --test (frontend-app)` | ESLint; Express tests (unit, contract, property, quality) under c8; React tests under v8; `vite build` | server and client coverage % in the run summary; `coverage-frontend-app` artifact |
+| `playwright (frontend-app)` | system flows + axe + responsive, then the acceptance stories | acceptance pass count in the run summary; `playwright-report` artifact (HTML, JUnit, traces) |
+| `deploy script checks` | bash syntax, fake-`gcloud` deploy script tests | job log |
 | `docker compose build` | builds the four non-model images | job log |
-| `frontend image smoke test` | `image-smoke.sh` against the built image | job log |
-| `seeded stack system tests` | `scripts/run_system_tests.sh --all` | `ms4-system-tests` artifact: Playwright HTML + JUnit, traces, container logs |
+| `frontend image smoke test` | `image-smoke.sh`: boot, routes, deep links, security headers, `/api/health`, OpenAPI | job log |
+| `seeded stack system tests` | `scripts/run_system_tests.sh --all` | `ms4-system-tests` artifact (Playwright HTML + JUnit, traces, container logs) |
 | `MS4 CI complete` | fails unless every job above succeeded | the one check name for branch protection |
 
-Making `MS4 CI complete` a required check on `milestone4` and `main` is a repository setting; the workflow cannot set it.
+[`deploy.yml`](../.github/workflows/deploy.yml) (every merge to `main`) runs all of the above, builds and deploys to Cloud Run, then runs `live-smoke.sh` against the live URL; if the smoke test fails, frontend traffic is routed back to the revision that was serving before the deploy.
 
 ## Troubleshooting
 
 - **Docker is unavailable.** Start Docker Desktop and confirm `docker info` works; `run_system_tests.sh` exits before starting anything otherwise.
 - **Chromium is missing.** `cd src/frontend-app && npx playwright install chromium` (on Linux add `--with-deps`).
 - **Node version.** The scripts refuse Node 23 and anything below 22.13. `src/frontend-app/.nvmrc` says 22.
-- **Stale stack.** If a run was killed, `docker compose -p <project> -f docker-compose.ci.yml down -v` removes it; the project name is printed as "System test artifacts: .test-artifacts/<project>".
+- **Rate limit in local testing.** The Ask routes allow `ASK_RATE_LIMIT` questions per minute per client (default 10); set `ASK_RATE_LIMIT=0` to turn it off locally. The seeded stack sets 1000.
+- **Stale stack.** If a run was killed, `docker compose -p <project> -f docker-compose.ci.yml down -v` removes it.
