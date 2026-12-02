@@ -500,4 +500,3 @@ flowchart TB
 | Member ids hash name + district, so name variants split one person | Entity resolution against the House roster |
 | Five tickers in the RAG pipeline | Entity detection from the SEC company list; Milestone 5 scales the cluster, not the corpus |
 | Every merge rebuilds every image, including the 4 GB `llm` image | Path-filtered builds (selective release already exists in `7_deploy_frontend_upgrade.sh`) |
-

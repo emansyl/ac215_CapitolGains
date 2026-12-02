@@ -42,6 +42,9 @@ services:
       EMBEDDER_URL: http://downstream:9001
       LLM_URL: http://downstream:9001
       TRADE_API_URL: http://downstream:9001
+      # The suites send far more than 10 questions a minute from one client; keep the limiter on but out of the way.
+      # The limiter itself is tested in tests/rate-limit.test.js and the OpenAPI contract tests.
+      ASK_RATE_LIMIT: "1000"
     ports: ["127.0.0.1::3000"]
     depends_on:
       db: { condition: service_healthy }
