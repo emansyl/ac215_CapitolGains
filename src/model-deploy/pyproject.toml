@@ -17,6 +17,7 @@ markers = [
     "smoke: shortest real run of the service's entrypoint on tiny fixture data",
     "quality: data-quality checks on the artifacts the service produces",
     "property: Hypothesis property-based tests",
+    "acceptance: a user story's promised outcome, end to end (none in this service yet)",
 ]
 addopts = "--strict-markers"
 
