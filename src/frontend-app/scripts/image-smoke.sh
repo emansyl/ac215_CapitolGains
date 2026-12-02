@@ -33,6 +33,11 @@ check "empty query 400 (ask)" 400 "$(code -X POST -H "$J" -d '{"query":"  "}' "$
 check "empty query 400 (stream)" 400 "$(code -X POST -H "$J" -d '{"query":"  "}' "$B/api/ask/stream")"
 check "empty query 400 (search)" 400 "$(code -X POST -H "$J" -d '{"query":"  "}' "$B/api/search")"
 check "members unconfigured 503" 503 "$(code "$B/api/members")"
+check "/api/health 200 while upstreams are down" 200 "$(code "$B/api/health")"
+check "/api/health degraded" degraded "$(curl -s "$B/api/health" | sed -E 's/.*"status":"([a-z]+)".*/\1/')"
+check "/api/openapi.json shipped" 200 "$(code "$B/api/openapi.json")"
+curl -sI -H "$H" "$B/members" | grep -qi '^content-security-policy:' && echo "ok   CSP header" || { echo "FAIL CSP header"; fail=1; }
+curl -sI -H "$H" "$B/members" | grep -qi '^x-content-type-options: nosniff' && echo "ok   nosniff header" || { echo "FAIL nosniff header"; fail=1; }
 check "no source maps shipped" 404 "$(code "$B$ASSET.map")"
 check "no vite in runtime" absent "$(docker exec "$NAME" sh -c 'test -d node_modules/vite && echo present || echo absent')"
 exit $fail
