@@ -12,7 +12,7 @@ test('scope alias boundaries and unsupported comparisons',()=>{
 });
 test('no evidence skips model/cache; facts alone valid',async()=>{
  const forbidden=()=>assert.fail('must not run');const s=service({retrieve:async()=>[],generate:forbidden,cache:{get:forbidden,set:forbidden}});const c=await s.prepare({query:'question'});await assert.rejects(s.answer(c),e=>e.code==='no_sources'&&!e.retryable&&e.context===c);
- const f=service({retrieve:async()=>[],factsForTickers:async()=>({facts:'Revenue 10',summary:null})});assert.equal((await f.answer(await f.prepare({query:'Apple'}))).answer,'Complete [1]');
+ const f=service({retrieve:async()=>[],factsForTickers:async()=>({facts:'Revenue 10',summary:null})});assert.equal((await f.answer(await f.prepare({query:'Apple'}))).answer,"The sources don't answer this."); // its only citation, [1], names no passage: unsupported, dropped by the guardrail
 });
 test('cache failures preserve answer; cache hit skips model',async()=>{
  for(const fail of ['get','set']){const s=service({cache:{get:async()=>{if(fail==='get')throw Error('db');return null;},set:async()=>{if(fail==='set')throw Error('db');}}});assert.deepEqual(await s.answer(await s.prepare({query:'Apple'})),{answer:'Complete [1]',cached:false});}

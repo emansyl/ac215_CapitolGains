@@ -43,6 +43,11 @@ export function AnswerResult({answer,onStop,onRetry}){
       {answer.active&&<button type="button" onClick={onStop}>Stop</button>}
       {canRetry&&<button type="button" onClick={onRetry}>Retry</button>}
     </div>
+    {context?.trade_summary&&<div className="trade-facts" data-testid="trade-summary">
+      <h3>From House disclosures</h3>
+      <p className="muted">Computed from every matched trade report, not model-generated.</p>
+      <p className="prewrap">{context.trade_summary}</p>
+    </div>}
     {text?<div className="generated">
       <h3>Generated answer</h3>
       <p className="prewrap" data-testid="answer-text">{citedText(text,prefix,context?.results?.length||0,hasFacts)}</p>
@@ -54,7 +59,6 @@ export function AnswerResult({answer,onStop,onRetry}){
           <summary>Computed facts</summary>
           <p className="muted">Deterministic figures from filings and disclosure records, not model-generated.</p>
           {context.facts&&<p className="prewrap">{context.facts}</p>}
-          {context.trade_summary&&<p className="prewrap">{context.trade_summary}</p>}
         </details>
       </div>}
       <h4>Source passages</h4>

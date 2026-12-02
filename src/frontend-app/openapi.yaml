@@ -1,0 +1,552 @@
+openapi: 3.1.0
+info:
+  title: CapitolGains web API (frontend-app)
+  version: 0.1.0
+  description: |
+    The Express back end behind the React client. It serves company reports computed from SEC XBRL, retrieval over
+    10-K and House PTR passages, cited answers from a local LLM (JSON or server-sent events), and a validated proxy
+    to the trade-matcher for House members and their trades.
+
+    Every error is JSON `{"error", "code", "retryable"}` (schema `Error`). Upstream error text is never forwarded.
+    Answers are not investment advice: questions asking whether to buy or sell get a fixed note prepended, citations
+    to passages that do not exist are removed, and instructions found in retrieved text are neutralized.
+
+    `tests/contract.test.js` validates live responses from `createApp` against this file.
+servers:
+  - url: https://frontend-app-64dmk7w5la-uc.a.run.app
+    description: Cloud Run (production)
+  - url: http://localhost:3000
+    description: Local Docker Compose
+tags:
+  - name: health
+  - name: reports
+  - name: ask
+  - name: members
+paths:
+  /health:
+    get:
+      tags: [health]
+      summary: Liveness, without touching the database or models
+      operationId: getLiveness
+      responses:
+        '200':
+          description: The process is up.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: {const: ok}
+  /api/health:
+    get:
+      tags: [health]
+      summary: Version and upstream reachability
+      description: |
+        Always 200 while Express is up. `status` is `degraded` when any upstream check fails or times out (4 s each,
+        run in parallel). Results are cached for 15 s and computed once per burst.
+      operationId: getHealth
+      responses:
+        '200':
+          description: Health snapshot.
+          headers:
+            Cache-Control: {schema: {const: no-store}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Health'}
+  /api/config:
+    get:
+      tags: [health]
+      summary: Public client configuration
+      operationId: getConfig
+      responses:
+        '200':
+          description: '`demo_data` is false in production and true only in the fixture harness.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [demo_data]
+                additionalProperties: false
+                properties:
+                  demo_data: {type: boolean}
+  /api/openapi.json:
+    get:
+      tags: [health]
+      summary: This document as JSON
+      operationId: getOpenApi
+      responses:
+        '200':
+          description: The OpenAPI document.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [openapi, info, paths]
+  /api/report/{ticker}:
+    get:
+      tags: [reports]
+      summary: Company report (KPIs, series, year-over-year flags, sources)
+      operationId: getReport
+      parameters:
+        - name: ticker
+          in: path
+          required: true
+          description: One of AAPL, AMZN, JPM, MSFT, NVDA (any case).
+          schema: {type: string, maxLength: 64}
+      responses:
+        '200':
+          description: The report computed by data-processor.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Report'}
+        '404':
+          description: Not a supported ticker (the body lists them) or no report loaded yet.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Error'
+                  - type: object
+                    properties:
+                      tickers: {type: array, items: {type: string}}
+        '400':
+          description: Not a ticker symbol at all (`invalid_ticker`).
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '503':
+          description: The report database is unavailable (`unavailable`, retryable).
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+  /api/search:
+    post:
+      tags: [ask]
+      summary: Retrieve the closest 10-K and PTR passages
+      operationId: search
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AskRequest'}
+      responses:
+        '200':
+          description: Retrieved passages.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [query, tickers, results]
+                properties:
+                  query: {type: string}
+                  tickers: {type: array, items: {type: string}}
+                  data_version: {type: [string, 'null']}
+                  results: {type: array, items: {$ref: '#/components/schemas/Passage'}}
+        '400': {$ref: '#/components/responses/Error'}
+        '413': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /api/ask:
+    post:
+      tags: [ask]
+      summary: Cited answer as one JSON document
+      description: |
+        Retrieval, computed facts (`[F]`) and, for trade questions, statistics computed in code over every matched
+        trade (`trade_summary`), then a 2-3 sentence answer citing `[F]` and `[1]`..`[n]`. If generation fails after
+        retrieval, the passages and facts still come back with `answer: null` and a typed error.
+      operationId: ask
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AskRequest'}
+      responses:
+        '200':
+          description: Context plus the answer (or the context plus a typed error).
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AskResponse'}
+        '400': {$ref: '#/components/responses/Error'}
+        '413': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+        '502': {$ref: '#/components/responses/Error'}
+        '504': {$ref: '#/components/responses/Error'}
+  /api/ask/stream:
+    post:
+      tags: [ask]
+      summary: Cited answer as server-sent events
+      description: |
+        Input is validated before headers are sent, so bad input is an ordinary JSON 400/413/422. Then
+        `text/event-stream` with these events, in order:
+
+        1. `status` `{"stage":"retrieving"}`
+        2. `context` — the `AskContext` object (passages, facts, trade summary), before any generated text
+        3. `status` `{"stage":"generating"}`
+        4. zero or more `delta` `{"text"}` — raw model text as it is generated
+        5. exactly one terminal event: `done` `{"answer","cached"}` (the authoritative answer after guardrails;
+           clients replace the streamed text with it) or `error` `{"code","message","retryable"}`
+
+        A `: keepalive` comment is sent every 10 s. Closing the connection cancels the model call.
+      operationId: askStream
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AskRequest'}
+      responses:
+        '200':
+          description: Event stream.
+          content:
+            text/event-stream:
+              schema: {type: string}
+        '400': {$ref: '#/components/responses/Error'}
+        '413': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+  /api/members:
+    get:
+      tags: [members]
+      summary: House member directory (trade-matcher proxy)
+      operationId: listMembers
+      parameters:
+        - {name: query, in: query, schema: {type: string, maxLength: 100}}
+        - {name: sort, in: query, schema: {enum: [name, recent, trades]}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+        - {$ref: '#/components/parameters/offset'}
+        - {$ref: '#/components/parameters/version'}
+      responses:
+        '200':
+          description: One page of members.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Page'
+                  - type: object
+                    required: [members]
+                    properties:
+                      members: {type: array, items: {$ref: '#/components/schemas/Member'}}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/Error'}
+        '502': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+        '504': {$ref: '#/components/responses/Error'}
+  /api/members/{id}/trades:
+    get:
+      tags: [members]
+      summary: One member's recorded trades
+      operationId: getMemberTrades
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, pattern: '^m_[0-9a-f]{64}$'}
+        - {$ref: '#/components/parameters/ticker'}
+        - {$ref: '#/components/parameters/kind'}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 500, default: 50}}
+        - {$ref: '#/components/parameters/offset'}
+        - {$ref: '#/components/parameters/version'}
+      responses:
+        '200':
+          description: One page of trades.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Page'
+                  - type: object
+                    required: [member, trades]
+                    properties:
+                      member: {$ref: '#/components/schemas/MemberRef'}
+                      trades: {type: array, items: {$ref: '#/components/schemas/Trade'}}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /api/trades/{ticker}:
+    get:
+      tags: [members]
+      summary: Every trade the model matched to a ticker
+      operationId: getTickerTrades
+      parameters:
+        - name: ticker
+          in: path
+          required: true
+          schema: {type: string, pattern: '^[A-Za-z][A-Za-z0-9.\-]{0,9}$'}
+        - {$ref: '#/components/parameters/kind'}
+        - {name: include_unsure, in: query, schema: {enum: ['true', 'false']}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 500, default: 200}}
+        - {$ref: '#/components/parameters/offset'}
+        - {$ref: '#/components/parameters/version'}
+      responses:
+        '200':
+          description: One page of matched trades, newest first.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Page'
+                  - type: object
+                    required: [ticker, count, trades]
+                    properties:
+                      ticker: {type: string}
+                      count: {type: integer, minimum: 0}
+                      predictions_version: {type: [string, 'null']}
+                      trades: {type: array, items: {$ref: '#/components/schemas/Trade'}}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/Error'}
+        '503':
+          description: The trade-matcher is down or has no predictions loaded.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+  /api/activity:
+    get:
+      tags: [members]
+      summary: Trading activity for the House, one member or one ticker
+      operationId: getActivity
+      parameters:
+        - {name: member_id, in: query, schema: {type: string, pattern: '^m_[0-9a-f]{64}$'}}
+        - {$ref: '#/components/parameters/ticker'}
+        - {$ref: '#/components/parameters/version'}
+      responses:
+        '200':
+          description: Totals, monthly counts, top tickers and recent trades.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Activity'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+components:
+  parameters:
+    offset:
+      name: offset
+      in: query
+      description: Requires `version` when greater than 0.
+      schema: {type: integer, minimum: 0, default: 0}
+    version:
+      name: version
+      in: query
+      description: Snapshot the page belongs to; a different current snapshot gives 409.
+      schema: {type: string, pattern: '^sha256:[0-9a-f]{64}$'}
+    ticker:
+      name: ticker
+      in: query
+      schema: {type: string, pattern: '^[A-Za-z][A-Za-z0-9.\-]{0,9}$'}
+    kind:
+      name: kind
+      in: query
+      schema: {enum: [buy, sell, exchange, unclear]}
+  responses:
+    Error:
+      description: Typed error.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    Conflict:
+      description: The trade snapshot changed; restart from the first page of `snapshot_version`.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Error'
+              - type: object
+                properties:
+                  code: {const: snapshot_conflict}
+                  snapshot_version: {type: string, pattern: '^sha256:[0-9a-f]{64}$'}
+  schemas:
+    Error:
+      type: object
+      required: [error, code, retryable]
+      properties:
+        error: {type: string, minLength: 1}
+        code: {type: string, pattern: '^[a-z_]+$'}
+        retryable: {type: boolean}
+    Health:
+      type: object
+      required: [status, version, upstreams, checked_at]
+      properties:
+        status: {enum: [ok, degraded]}
+        version: {type: string}
+        revision: {type: [string, 'null']}
+        checked_at: {type: string, format: date-time}
+        upstreams:
+          type: object
+          additionalProperties:
+            type: object
+            required: [ok, ms]
+            additionalProperties: false
+            properties:
+              ok: {type: boolean}
+              ms: {type: number, minimum: 0}
+    AskRequest:
+      type: object
+      required: [query]
+      properties:
+        query: {type: string, minLength: 1, description: Trimmed and capped at 500 characters.}
+        ticker: {type: string, description: The company page's ticker; must be one of the supported five.}
+    Passage:
+      type: object
+      required: [content]
+      properties:
+        doc_type: {type: string}
+        ticker: {type: [string, 'null']}
+        source: {type: string}
+        source_url: {type: [string, 'null']}
+        section: {type: [string, 'null']}
+        content: {type: string}
+        data_version: {type: [string, 'null']}
+        similarity: {type: number}
+    AskContext:
+      type: object
+      required: [query, tickers, results, model]
+      properties:
+        query: {type: string}
+        tickers: {type: array, items: {enum: [AAPL, AMZN, JPM, MSFT, NVDA]}}
+        data_version: {type: [string, 'null']}
+        model: {type: string}
+        facts: {type: [string, 'null'], description: 'Exact numbers cited as [F].'}
+        trade_summary: {type: [string, 'null'], description: Trade statistics written by code, shown before the answer.}
+        results: {type: array, items: {$ref: '#/components/schemas/Passage'}}
+    AskResponse:
+      allOf:
+        - $ref: '#/components/schemas/AskContext'
+        - oneOf:
+            - type: object
+              required: [answer, cached]
+              properties:
+                answer: {type: string}
+                cached: {type: boolean}
+            - type: object
+              required: [answer, error, code, retryable]
+              properties:
+                answer: {type: 'null'}
+                error: {type: string}
+                code: {type: string}
+                retryable: {type: boolean}
+    Report:
+      type: object
+      required: [ticker, company, fiscal_year, kpis, series, flags, sources, data_version]
+      properties:
+        ticker: {type: string}
+        company: {type: string}
+        fiscal_year: {type: string}
+        data_version: {type: string}
+        kpis:
+          type: array
+          items:
+            type: object
+            required: [key, label, fy]
+            properties:
+              key: {type: string}
+              label: {type: string}
+              fy: {type: string}
+              value: {type: [string, 'null']}
+              change: {type: [string, 'null']}
+        series:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: object
+              required: [fy]
+              properties:
+                fy: {type: string}
+                end: {type: string}
+                value: {type: [number, 'null']}
+        labels: {type: object, additionalProperties: {type: string}}
+        flags: {type: array, items: {type: string}}
+        sources:
+          type: object
+          properties:
+            xbrl: {type: string}
+            ten_k: {type: string}
+        trades: {type: array, items: {type: object}}
+    Page:
+      type: object
+      required: [total, returned, has_more, limit, offset, snapshot_version]
+      properties:
+        total: {type: integer, minimum: 0}
+        returned: {type: integer, minimum: 0}
+        has_more: {type: boolean}
+        limit: {type: integer, minimum: 1}
+        offset: {type: integer, minimum: 0}
+        snapshot_version: {type: [string, 'null']}
+        predictions_version: {type: [string, 'null']}
+    MemberRef:
+      type: object
+      required: [id, name]
+      properties:
+        id: {type: string, pattern: '^m_[0-9a-f]{64}$'}
+        name: {type: string}
+        state_district: {type: [string, 'null']}
+    Member:
+      allOf:
+        - $ref: '#/components/schemas/MemberRef'
+        - type: object
+          required: [trade_count]
+          properties:
+            trade_count: {type: integer, minimum: 0}
+            latest_trade_date: {type: [string, 'null']}
+            buy_count: {type: integer, minimum: 0}
+            sell_count: {type: integer, minimum: 0}
+            exchange_count: {type: integer, minimum: 0}
+            unclear_count: {type: integer, minimum: 0}
+    Trade:
+      type: object
+      required: [row_id]
+      properties:
+        row_id: {type: string}
+        member_id: {type: [string, 'null']}
+        member: {type: [string, 'null']}
+        state_district: {type: [string, 'null']}
+        ticker: {type: [string, 'null']}
+        asset_text: {type: [string, 'null']}
+        txn_type: {type: [string, 'null']}
+        trade_date: {type: [string, 'null']}
+        amount_range: {type: [string, 'null']}
+        owner: {type: [string, 'null']}
+        filing_url: {type: [string, 'null']}
+        unsure: {type: boolean}
+        ocr: {type: boolean}
+    Activity:
+      type: object
+      required: [totals, window, monthly, top_tickers, recent]
+      properties:
+        totals:
+          type: object
+          required: [trades, buy, sell, exchange, unclear]
+          properties:
+            trades: {type: integer, minimum: 0}
+            members: {type: integer, minimum: 0}
+            buy: {type: integer, minimum: 0}
+            sell: {type: integer, minimum: 0}
+            exchange: {type: integer, minimum: 0}
+            unclear: {type: integer, minimum: 0}
+        window:
+          type: object
+          required: [from, to]
+          properties:
+            from: {type: string}
+            to: {type: string}
+        monthly:
+          type: array
+          items:
+            type: object
+            required: [month, buy, sell, exchange, unclear]
+            properties:
+              month: {type: string, pattern: '^\d{4}-\d{2}$'}
+              buy: {type: integer, minimum: 0}
+              sell: {type: integer, minimum: 0}
+              exchange: {type: integer, minimum: 0}
+              unclear: {type: integer, minimum: 0}
+        top_tickers:
+          type: array
+          items:
+            type: object
+            required: [ticker, total]
+            properties:
+              ticker: {type: string}
+              total: {type: integer, minimum: 0}
+        recent: {type: array, items: {$ref: '#/components/schemas/Trade'}}

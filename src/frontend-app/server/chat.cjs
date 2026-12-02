@@ -1,6 +1,8 @@
 'use strict';
 const {buildPrompt,answerKey}=require('./reports.cjs');
 const {serviceError,withDeadline,abortable,bindResponseAbort}=require('./upstream.cjs');
+const {applyAnswerGuardrails}=require('./guardrails.cjs');
+const {DEFAULT_MODEL}=require('./runtime.cjs');
 const DEFAULT_LIMITS={requestMs:120000,generationMs:90000,idleMs:30000,cacheMs:5000,heartbeatMs:10000,maxLineBytes:256*1024,maxOutputBytes:64*1024};
 const ALIASES={AAPL:['apple'],MSFT:['microsoft'],NVDA:['nvidia'],AMZN:['amazon'],JPM:['jpmorgan','jp morgan']};
 function validateAskInput(body) {
@@ -15,7 +17,7 @@ function resolveScope(query,ticker) {
  const tickers=Object.entries(ALIASES).filter(([symbol,names])=>[symbol,...names].some(name=>new RegExp(`\\b${name}\\b`,'i').test(query))).map(([symbol])=>symbol);
  return {tickers:tickers.length?tickers:ticker?[ticker]:[]};
 }
-function createChatService({retrieve,factsForTickers,cache,generate,fetchImpl=globalThis.fetch,authHeaders=async()=>({}),llmUrl,model='gemma3:1b',logger=()=>{},limits={}}) {
+function createChatService({retrieve,factsForTickers,cache,generate,fetchImpl=globalThis.fetch,authHeaders=async()=>({}),llmUrl,model=DEFAULT_MODEL,logger=()=>{},limits={}}) {
  const bounds={...DEFAULT_LIMITS,...limits};
  if(!generate)generate=async(prompt,{signal,onDelta})=>{
   const {readOllama}=require('./ollama-stream.cjs');
@@ -44,16 +46,18 @@ function createChatService({retrieve,factsForTickers,cache,generate,fetchImpl=gl
  async function answer(context,{signal,onDelta=async()=>{}}={}) {
   signal?.throwIfAborted();
   if(!context.results.length&&!context.facts)throw Object.assign(serviceError('no_sources','No supporting sources found.',422,false),{context});
-  const prompt=buildPrompt(context.query,context.results,context.facts),key=answerKey(prompt);
+  const prompt=buildPrompt(context.query,context.results,context.facts),key=answerKey(prompt,model);
   const cached=await optionalCache('get',[key],signal);
-  if(typeof cached==='string'&&cached.trim()){await abortable(()=>onDelta(cached),signal);return {answer:cached,cached:true};}
+  // Guardrails run on every answer served (fresh or cached); the cache keeps the raw model text.
+  const guard=raw=>applyAnswerGuardrails({answer:raw,query:context.query,results:context.results,facts:context.facts,tradeSummary:context.trade_summary}).answer;
+  if(typeof cached==='string'&&cached.trim()){await abortable(()=>onDelta(cached),signal);return {answer:guard(cached),cached:true};}
   const deadline=withDeadline(signal,bounds.generationMs);
   try {
    const raw=await abortable(()=>generate(prompt,{signal:deadline.signal,onDelta}),deadline.signal);
    if(typeof raw!=='string'||Buffer.byteLength(raw)>bounds.maxOutputBytes)throw serviceError('generation_failed','Invalid model output.');
    const answer=raw.replace(/\*\*/g,'').trim();
    if(!answer)throw serviceError('generation_failed','The model returned an empty answer.');
-   signal?.throwIfAborted();await optionalCache('set',[key,answer],signal);signal?.throwIfAborted();return {answer,cached:false};
+   signal?.throwIfAborted();await optionalCache('set',[key,answer],signal);signal?.throwIfAborted();return {answer:guard(answer),cached:false};
   }finally{deadline.dispose();}
  }
  return {prepare,answer};

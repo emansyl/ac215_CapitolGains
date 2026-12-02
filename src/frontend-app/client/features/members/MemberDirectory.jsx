@@ -6,9 +6,11 @@ import {AsyncState} from '../../components/AsyncState';
 import {Pagination} from '../../components/Pagination';
 import {MixBar,fmt,shortDate} from '../../components/TradeViz';
 import {ActivityPanel} from '../activity/ActivityPanel';
+import {useDocumentTitle} from '../../hooks/useDocumentTitle';
 const SORTS=[['recent','Most recent'],['trades','Most trades'],['name','Name']];
 export function MemberDirectory(){
  const url=usePageQuery('directory'),location=useLocation(),query=url.params.get('query')||'',sort=url.params.get('sort')||'recent';
+ useDocumentTitle(query?`House Members matching “${query}”`:'House Members');
  const [input,setInput]=useState(query);useEffect(()=>setInput(query),[query]);
  const resource=usePagedResource('members:'+url.params.toString(),({signal})=>listMembers({query,sort,offset:url.offset,version:url.version,limit:50},{signal}),url);
  return <>

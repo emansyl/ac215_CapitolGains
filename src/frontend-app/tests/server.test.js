@@ -41,10 +41,10 @@ for (const path of ["/api/search", "/api/ask"]) {
         body: JSON.stringify({ query: "   " }),
       });
       assert.strictEqual(resp.status, 400);
-      // /api/ask now uses the chat contract's typed error shape; /api/search keeps the legacy body.
+      // Both routes use the typed error shape {error, code, retryable} (openapi.yaml#/components/schemas/Error).
       assert.deepStrictEqual(await resp.json(), path === "/api/ask"
         ? { error: "Enter a question and a valid ticker.", code: "invalid_input", retryable: false }
-        : { error: "Type a question first." });
+        : { error: "Type a question first.", code: "invalid_input", retryable: false });
     } finally {
       server.close();
     }
@@ -91,6 +91,29 @@ test("answerKey changes with the prompt, so new data or a new question never reu
   assert.strictEqual(answerKey("same prompt"), answerKey("same prompt"));
   assert.notStrictEqual(answerKey("Revenue: FY2025 $1.0B."), answerKey("Revenue: FY2025 $1.1B."));
   assert.match(answerKey("x"), /^[0-9a-f]{64}$/);
+});
+
+test("the model name has one source (OLLAMA_MODEL) and is part of the cache key, so a new model never reuses old answers", async () => {
+  const { answerKey } = require("../server");
+  const { createRuntime, DEFAULT_MODEL } = require("../server/runtime.cjs");
+  const { createChatService } = require("../server/chat.cjs");
+  const { createAnswerCache } = require("../server/answer-cache.cjs");
+  assert.strictEqual(createRuntime({ env: {} }).config.model, DEFAULT_MODEL);
+  assert.strictEqual(createRuntime({ env: { OLLAMA_MODEL: "llama3.2:3b" } }).config.model, "llama3.2:3b");
+  assert.strictEqual(answerKey("same prompt"), answerKey("same prompt", DEFAULT_MODEL));
+  assert.notStrictEqual(answerKey("same prompt", "gemma3:1b"), answerKey("same prompt", "llama3.2:3b"));
+  // The chat service looks the answer up under its own model's key and stores rows tagged with that model.
+  const keys = [], inserts = [];
+  const pool = { query: async ({ text, values }) => { if (text.startsWith("INSERT")) inserts.push(values); return { rows: [] }; } };
+  for (const model of ["gemma3:1b", "llama3.2:3b"]) {
+    const service = createChatService({ model, retrieve: async () => [{ content: "Evidence", source: "s", doc_type: "10-K" }],
+      factsForTickers: async () => ({ facts: null, summary: null }), generate: async () => "Answer [1]",
+      cache: { get: async (key, options) => { keys.push(key); return createAnswerCache({ pool, model }).get(key, options); },
+        set: (key, answer, options) => createAnswerCache({ pool, model }).set(key, answer, options) } });
+    await service.answer(await service.prepare({ query: "Apple revenue" }));
+  }
+  assert.strictEqual(new Set(keys).size, 2);
+  assert.deepStrictEqual(inserts.map((v) => v[1]), ["gemma3:1b", "llama3.2:3b"]);
 });
 
 // --- Trade questions: stats from the trade-matcher (MS3) ---------------------------------------------------------
