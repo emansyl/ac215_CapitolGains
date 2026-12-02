@@ -2,17 +2,32 @@
 name = "data-collector"
 version = "0.1.0"
 requires-python = ">=3.11"
-dependencies = ["requests", "pypdf"]
+dependencies = ["requests", "pypdf>=6.21.4"]
 
 [dependency-groups]
-dev = [
-    "pytest>=9.1.1",
-    "pytest-cov>=7.0.0",
-]
+# Test-only tools stay out of the image: the Dockerfile runs `uv sync --no-dev`.
+test = ["pytest>=9.1.1", "pytest-cov>=7.0.0", "hypothesis>=6.100"]
+dev = [{ include-group = "test" }, "mypy>=1.13"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
+markers = [
+    "unit: one function or class in isolation, no I/O beyond tmp_path",
+    "integration: several parts of the service working together (fakes for network/DB)",
+    "smoke: shortest real run of the service's entrypoint on tiny fixture data",
+    "quality: data-quality checks on the artifacts the service produces",
+    "property: Hypothesis property-based tests",
+    "acceptance: a user story's promised outcome, end to end (none in this service yet)",
+]
+addopts = "--strict-markers"
 
 [tool.coverage.run]
 source = ["."]
 omit = ["tests/*", ".venv/*"]
+
+[tool.mypy]
+python_version = "3.12"
+ignore_missing_imports = true
+check_untyped_defs = true
+files = ["."]
+exclude = ["^tests/", "^\\.venv/"]

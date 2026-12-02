@@ -13,7 +13,7 @@ const rules = {
 };
 
 module.exports = [
-  { ignores: ["node_modules/**", "coverage/**", "dist/**", "playwright-report/**", "test-results/**", ".test-artifacts/**"] },
+  { ignores: ["node_modules/**", "coverage/**", "dist/**", "playwright-report/**", "test-results/**", "coverage-ui/**", ".test-artifacts/**"] },
   {
     // Express server, Node test files and fixtures: CommonJS.
     files: ["**/*.js", "**/*.cjs"],

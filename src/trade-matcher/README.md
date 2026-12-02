@@ -59,4 +59,24 @@ Every path can be local or `gs://`. `configs/smoke.yaml` runs 5 steps on a tiny 
 | `trade_matcher/predict.py` | Serving matcher: explicit ticker, then type rules, then model, then baseline fallback; batch prediction |
 | `trade_matcher/api.py`, `logging_setup.py` | FastAPI service and structured JSON logs for Cloud Logging |
 | `monitoring/` | Cloud Monitoring dashboard and 5xx alert definitions |
-| `tests/` | 77 hermetic tests: no network, no downloads, no Tesseract (OCR tests use synthetic word boxes). Uses a fixture company list and a tiny random Qwen2 model with a character tokenizer. |
+| `tests/` | ~200 hermetic tests: no network, no downloads, no Tesseract (OCR tests use synthetic word boxes). Uses fixture company lists and a tiny random Qwen2 model with a character tokenizer. See [Tests](#tests). |
+
+## Tests
+
+`uv sync --frozen --all-extras && uv run pytest` runs everything except the real-weights test (~25 s, 92% line coverage). Each test is tagged with the Lecture 13 taxonomy (markers in `pyproject.toml`, `--strict-markers`):
+
+| Marker | What | Run |
+| --- | --- | --- |
+| `unit` | one function in isolation (rules, prompt, metrics, extract, member index) | `uv run pytest -m unit` |
+| `integration` | modules together: CLI steps, API + snapshot loader, gs:// paths against an in-memory fake | `uv run pytest -m integration` |
+| `smoke` | does it run: the real startup path (`smoke_test.sh` calls in-process), the tiny random model | `uv run pytest -m smoke` |
+| `acceptance` | user stories through the HTTP API, plus the OpenAPI contract snapshot | `uv run pytest -m acceptance` |
+| `quality` | golden-set thresholds for the rule baseline, frozen metric values, the promotion gate | `uv run pytest -m quality` |
+| `property` | Hypothesis invariants (masking, normalization, amounts, shortlist, metrics, IDs, paging) | `uv run pytest -m property` |
+| `slow` | two tiny training runs (~10 s) | `uv run pytest -m "not slow"` to skip |
+| `realweights` | the real fine-tuned model on the golden set: sure-accuracy >= 0.95, F1 >= 0.80 | `TM_REAL_MODEL_DIR=../../outputs/trade-matcher/rag-v1 uv run pytest -m realweights` |
+
+- Golden set: `tests/fixtures/golden_set.jsonl` (45 hand-labeled rows) over a 637-row slice of the SEC list. Rule baseline: F1 0.941, sure-accuracy 1.00; the guards in `tests/test_quality.py` sit just below. rag-v1 (int8): F1 0.943, sure-accuracy 0.977 at 96% coverage.
+- API contract: `tests/fixtures/openapi_contract.json`. After an intended API change: `TM_UPDATE_CONTRACT=1 uv run pytest tests/test_acceptance.py -k contract`, then review the diff.
+- Hypothesis runs derandomized (100 examples) so CI can't flake; `HYPOTHESIS_PROFILE=dev` explores 1,000 random examples.
+- Types: `uv run mypy` (config in `pyproject.toml`).

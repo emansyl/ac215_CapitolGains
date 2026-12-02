@@ -2,6 +2,8 @@ import pytest
 
 from trade_matcher.rules import explicit_ticker, mask_ticker
 
+pytestmark = pytest.mark.unit
+
 
 @pytest.mark.parametrize(
     "text, ticker",

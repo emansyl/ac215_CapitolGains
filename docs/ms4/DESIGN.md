@@ -13,6 +13,10 @@ Contents:
 5. [Sequence diagrams](#5-sequence-diagrams)
 6. [API contract summary](#6-api-contract-summary)
 7. [Code organization](#7-code-organization)
+8. [Testing and quality architecture](#8-testing-and-quality-architecture)
+9. [Key design decisions and tradeoffs](#9-key-design-decisions-and-tradeoffs)
+10. [Security and answer guardrails](#10-security-and-answer-guardrails)
+11. [Known limitations and next steps](#11-known-limitations-and-next-steps)
 
 ## 1. UI mockups and user flows
 
@@ -392,8 +396,9 @@ src/
 │   ├── cli.py                    extract | dataset | baseline | train | promote | predict | serve
 │   ├── configs/                  qwen05b_lora.yaml, smoke.yaml
 │   ├── monitoring/               dashboard.json, alert_5xx.json
-│   ├── tests/                    pytest: test_api, test_member_index, test_members, test_extract, test_dataset,
-│   │                             test_rules, test_prompt_evaluate, test_model_train, test_cli; fixtures/
+│   ├── tests/                    pytest by marker (unit, integration, smoke, quality, property, acceptance):
+│   │                             test_api, test_acceptance, test_quality, test_properties, test_smoke, test_cloud_paths,
+│   │                             test_model_train, ...; fixtures/ (golden_set.jsonl, openapi_contract.json, ...)
 │   ├── smoke_test.sh, Dockerfile, pyproject.toml, uv.lock, README.md
 ├── ml-pipeline/                  Vertex AI (Python, uv)
 │   ├── pipeline.py               KFP v2: pull-ptr-corpus -> extract-trades -> build-dataset -> train -> promote -> batch-predict
@@ -404,7 +409,7 @@ src/
 │   └── tests/                    test_pull_data.py, test_pull_ptr_corpus.py
 ├── data-processor/               preprocess.py (extract, chunk, embed, load), report_data.py (numbers, flags, trades)
 │   └── tests/                    test_preprocess.py, test_report_data.py
-├── model-deploy/                 app.py: FastAPI embedder (no tests; exercised by data-processor and CI compose build)
+├── model-deploy/                 app.py: FastAPI embedder; tests/ (app factory, no weights loaded)
 ├── llm/                          Dockerfile: Ollama + gemma3:1b baked in (no code)
 └── deployment/                   1_setup_gcp.sh .. 7_deploy_frontend_upgrade.sh, config.sh, teardown.sh
     └── tests/test_selective_deploy.sh
@@ -426,3 +431,72 @@ docker-compose.yml                The seven local containers
 **Separation of concerns.** The browser code (`client/`) only speaks to same-origin `/api/*`. The back end (`server/`) owns retrieval, prompt construction, trade statistics, caching, streaming and the proxy to the trade-matcher, and is the only place credentials or private service URLs appear. The data science code (`trade-matcher/trade_matcher/`, `ml-pipeline/`) is independent of the web app: the same container runs extraction, dataset building, training, evaluation, promotion, batch prediction and the API, and the web app consumes only its HTTP interface. `data-collector` and `data-processor` are one-shot jobs with no runtime coupling to the web app beyond the database tables they write.
 
 **Where tests live.** Each service keeps its tests next to its code and CI runs them per service on every pull request (`ci.yml`): pytest with coverage for `data-collector`, `data-processor`, `trade-matcher` and `ml-pipeline`; `node --test` for the Express modules and Vitest for the React components in `frontend-app`; Playwright browser flows against the fixture server; `bash -n` and `test_selective_deploy.sh` for the deploy scripts; a `docker compose build` of the small images; and an HTTP smoke test of the built frontend image.
+
+## 8. Testing and quality architecture
+
+Tests follow the taxonomy from Lecture 13 (unit, integration, system, smoke, acceptance) plus property-based tests, data and model quality checks, type checking and dependency audits. Every Python test carries a pytest marker (`--strict-markers`), so each kind runs on its own (`just test-unit`, `just test-smoke`, `just test-acceptance`, ...) and CI prints the counts per kind. Counts, coverage and commands are in [`docs/TESTING.md`](../TESTING.md).
+
+```mermaid
+flowchart TB
+    subgraph commit["Every commit (pre-commit hook, also CI lint job)"]
+        pc["whitespace, EOF, merge markers, YAML/JSON/TOML, private keys, .env files,<br/>ruff lint + format, validate-pyproject, uv.lock matches pyproject"]
+    end
+    subgraph ci["Every push to milestone4 / PR to main (ci.yml)"]
+        u["unit<br/>pytest x5, node --test, Vitest"]
+        p["property<br/>Hypothesis, fast-check"]
+        q["quality<br/>data checks, golden-set thresholds,<br/>promotion gate, RAG citation checks"]
+        i["integration<br/>FastAPI TestClient, Express + fakes,<br/>seeded Postgres over HTTP"]
+        sm["smoke<br/>5-step training, KFP compile,<br/>app boot, image boot"]
+        sy["system<br/>Playwright on the seeded stack"]
+        a["acceptance<br/>user stories + guardrails in Chromium,<br/>trade-matcher API stories, OpenAPI contracts"]
+        t["mypy x5, ESLint"]
+        sec["pip-audit x5, npm audit"]
+        cov["coverage gates: Python 70%, Express 50% (c8)"]
+    end
+    subgraph cd["Every merge to main (deploy.yml)"]
+        d["same CI, then Cloud Build + Cloud Run"] --> ls["post-deploy smoke on the live URL"]
+        ls -->|fails| rb["traffic back to the previous revision"]
+    end
+    commit --> ci --> cd
+```
+
+**What "acceptance" means here.** A user story with a promised outcome, checked end to end, for example: *a voter opens a member and sees every trade with a filing link*; *a user asks who sold MSFT and gets computed facts first, then a streamed answer whose every citation opens a real passage*; *an advice-seeking or prompt-injection question gets a sourced, non-advice answer*. These run in Chromium against the fixture server (`e2e/acceptance/`) and as FastAPI stories in `src/trade-matcher/tests/test_acceptance.py`.
+
+**ML-specific tests.** Following the lecture: a tiny random-weight Qwen2 model is a pytest fixture, so masking, packing, generation and int8 quantization are tested in seconds with no download; the smoke config trains for 5 steps end to end before any Vertex job; a 45-row hand-labelled golden set holds the rule baseline to F1 >= 0.90 and must never give a confident ticker to a bond, fund or Treasury; an opt-in `realweights` test holds the served model to sure-accuracy >= 0.95 and F1 >= 0.80; the promotion gate only moves `production.json` when a candidate beats the served model, and fails closed when the pointer can't be read.
+
+## 9. Key design decisions and tradeoffs
+
+| Decision | Why | Cost we accepted |
+| --- | --- | --- |
+| Numbers come from code, prose from the model | The 1B model dropped trades and mixed up years when given lists; XBRL numbers and trade statistics are exact in Python/JS | Answers read more templated; comparisons across companies still need a code path |
+| Server-sent events, not WebSockets | One-way stream over plain HTTP; works through Cloud Run and proxies; `fetch` + `AbortController` gives Stop for free | No client-to-server messages mid-stream (not needed) |
+| Express as a backend-for-frontend | Browser talks to one origin; private service URLs and identity tokens stay server-side; one place to validate and map errors | One more hop per request |
+| Answers cached by prompt hash | Temperature 0 alone was not deterministic; the same question with the same passages must give the same answer for demos and tests | Cache never expires; new data or a new model changes the key instead |
+| Small local models (bge-small, Gemma 3 1B, Qwen2.5-0.5B + LoRA) | No API keys, runs on CPU, cheap on Cloud Run, reproducible | Lower answer quality than a hosted frontier model |
+| Fine-tuned trade-matcher with a retrieval shortlist | The shortlist turned a 0.28-F1 free-text model into 0.84 F1 by making it choose among 5 SEC candidates | Errors are dominated by shortlist misses (89%), which the model can't fix |
+| Uncertain matches flagged, not hidden | A wrong ticker is the worst error for a voter or journalist; "(?)" keeps recall while being honest | The UI has more visual noise |
+| Content-hashed prediction snapshot + 409 | Paging must never mix two prediction files after a retrain | A reset to page 1 when the snapshot changes |
+| Fixtures instead of real services in CI | Hermetic tests run on a hosted runner with no SEC, GCP, W&B or model weights, and are deterministic | Ranking quality and real-model quality are checked separately (golden set, `realweights`, MS3 eval) |
+| Cloud Run before Kubernetes | Scale to zero keeps the class budget low (about $10/month) | Cold starts; Kubernetes with scaling is the Milestone 5 deliverable |
+
+## 10. Security and answer guardrails
+
+- **Input validation at the edge.** Express validates every parameter (ticker format, member id `m_<64 hex>`, `sha256:` snapshot versions, limits, offsets, question length) and returns typed JSON errors `{error, code, retryable}`; the trade-matcher validates again (422). Property-based tests feed arbitrary input to these validators and assert they never throw or return a 500.
+- **SQL.** Every query is parameterized (`pg` placeholders); no string-built SQL.
+- **Prompt injection.** Retrieved passages and the question are data, not instructions: instruction-like phrases are neutralized before the prompt is built, and the system rules at the top of every prompt say so (`server/guardrails.cjs`).
+- **Answer guardrails.** After generation, citations that point to passages that don't exist are removed, sentences supported only by such citations are dropped, sentences telling the reader to trade are dropped, and advice-seeking questions get a fixed "not investment advice" note. The stored answer stays raw, so the rules can change without purging the cache.
+- **Abuse limits.** Question size and stream duration are bounded; the Ask routes are rate-limited per client (429 with `Retry-After`).
+- **Secrets.** None in the repo: pre-commit blocks private keys and `.env` files; deploys use Workload Identity Federation (no service-account keys); private Cloud Run services (`llm`, `model-deploy`) need an identity token that only Express holds; the W&B key lives in Secret Manager.
+- **Supply chain.** Lockfiles everywhere (`uv.lock`, `package-lock.json`), GitHub Actions pinned to commit SHAs, `pip-audit` and `npm audit` in CI, test-only packages kept out of production images (`uv sync --no-dev`, `npm ci --omit=dev`).
+
+## 11. Known limitations and next steps
+
+| Limitation | Next step |
+| --- | --- |
+| Citations are checked for existence, not for whether the passage supports the sentence | NLI or LLM-as-judge faithfulness check on a labelled question set (the acceptance idea from Lecture 13) |
+| CI's fake embedder returns a constant vector, so retrieval *ranking* isn't tested in CI | Nightly golden-query retrieval test with the real embedder |
+| `trade-matcher-api` is deployed `--allow-unauthenticated` (it repeats Express's validation and serves public disclosures) | Make it private like `llm`; Express already sends identity tokens |
+| Workload Identity trusts the repository, not only `main`; the `production` environment reviewer is the guard | Add `assertion.ref == 'refs/heads/main'` to the provider condition |
+| Member ids hash name + district, so name variants split one person | Entity resolution against the House roster |
+| Five tickers in the RAG pipeline | Entity detection from the SEC company list; Milestone 5 scales the cluster, not the corpus |
+| Every merge rebuilds every image, including the 4 GB `llm` image | Path-filtered builds (selective release already exists in `7_deploy_frontend_upgrade.sh`) |

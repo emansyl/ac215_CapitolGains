@@ -1,7 +1,8 @@
 'use strict';
 const {withDeadline,abortable}=require('./upstream.cjs');
+const {DEFAULT_MODEL}=require('./runtime.cjs');
 const schemas=new WeakMap();
-function createAnswerCache({pool}) {
+function createAnswerCache({pool,model=DEFAULT_MODEL}) {
  async function query(text,values,signal) {
   const deadline=withDeadline(signal,5000);
   try {return await abortable(()=>pool.query({text,values,query_timeout:5000}),deadline.signal);}finally{deadline.dispose();}
@@ -15,7 +16,7 @@ function createAnswerCache({pool}) {
  }
  return {
   async get(key,{signal}={}){await initialize(signal);signal?.throwIfAborted();const {rows}=await query('SELECT answer FROM answers WHERE prompt_sha256 = $1',[key],signal);return typeof rows[0]?.answer==='string'&&rows[0].answer.trim()?rows[0].answer:null;},
-  async set(key,answer,{signal}={}){if(typeof answer!=='string'||!answer.trim())return;await initialize(signal);signal?.throwIfAborted();await query('INSERT INTO answers (prompt_sha256, model, answer) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',[key,'gemma3:1b',answer],signal);}
+  async set(key,answer,{signal}={}){if(typeof answer!=='string'||!answer.trim())return;await initialize(signal);signal?.throwIfAborted();await query('INSERT INTO answers (prompt_sha256, model, answer) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',[key,model,answer],signal);}
  };
 }
 module.exports={createAnswerCache};

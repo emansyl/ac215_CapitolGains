@@ -81,8 +81,11 @@ _NULL_FIELDS = (
 
 
 def build_snapshot(rows: list[dict], source_uri: str, content_digest: str) -> PredictionSnapshot:
-    members, by_member, by_ticker, frozen = {}, {}, {}, []
-    occurrences = Counter()
+    members: dict = {}
+    by_member: dict[str, list] = {}
+    by_ticker: dict[str, list] = {}
+    frozen: list = []
+    occurrences: Counter[str] = Counter()
     for original in rows:
         if not isinstance(original, dict):
             raise TypeError("prediction row must be an object")
@@ -106,13 +109,14 @@ def build_snapshot(rows: list[dict], source_uri: str, content_digest: str) -> Pr
         if _ticker_key(row["ticker"]):
             by_ticker.setdefault(_ticker_key(row["ticker"]), []).append(item)
     order = lambda r: (-_date(r["trade_date"]), r["row_id"])
-    indexes = [
+    member_index, ticker_index = (
         MappingProxyType({k: tuple(sorted(v, key=order)) for k, v in index.items()}) for index in (by_member, by_ticker)
-    ]
+    )
     return PredictionSnapshot(
         tuple(frozen),
         MappingProxyType(members),
-        *indexes,
+        member_index,
+        ticker_index,
         source_uri,
         "sha256:" + content_digest.removeprefix("sha256:"),
     )
@@ -186,8 +190,8 @@ def activity_summary(snapshot, rows, *, today, months=24, recent=25, top=10):
     keys = _month_keys(today, months)
     start, end = date.fromisoformat(keys[0] + "-01").toordinal(), today.toordinal()
     monthly = {k: dict.fromkeys(KIND_KEYS, 0) for k in keys}
-    totals = Counter()
-    tickers = {}
+    totals: Counter[str] = Counter()
+    tickers: dict[str, dict] = {}
     dated = []
     for r in rows:
         kind = kind_of(r["txn_type"])

@@ -2,10 +2,13 @@
 
 import itertools
 
+import pytest
 import yaml
 
 from pipeline import STEPS, compile_pipeline
 from run_vertex import layout
+
+pytestmark = pytest.mark.unit
 
 
 def compiled(tmp_path):

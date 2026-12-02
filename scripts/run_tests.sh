@@ -40,7 +40,7 @@ for service in data-collector data-processor trade-matcher ml-pipeline model-dep
   (
     cd "$service"
     uv sync --frozen --all-extras
-    uv run --frozen pytest -q --cov=. --cov-fail-under=50 \
+    uv run --frozen pytest -q --cov=. --cov-fail-under=70 \
       --cov-report=term-missing --cov-report=xml --cov-report=html --junitxml=test-results.xml
   )
 done
@@ -51,7 +51,7 @@ echo "== frontend-app"
   npm ci
   npm run lint           # ESLint: server, client (JSX), tests, e2e
   npm run test:coverage  # Express server tests under c8, 50% line gate
-  npm run test:ui        # Vitest + Testing Library component tests
+  npm run test:ui:coverage   # Vitest + Testing Library component tests (60% client gate)
 )
 
 if [ "$mode" = "--all" ]; then

@@ -46,6 +46,14 @@ jobs:
 
       - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
 
+      - name: Record the serving frontend revision (rollback target)
+        id: previous
+        run: |
+          rev=$(gcloud run services describe frontend-app --project "$PROJECT_ID" --region "$REGION" \
+            --format 'value(status.latestReadyRevisionName)' 2>/dev/null || true)
+          echo "frontend serving $rev before this deploy"
+          echo "frontend=$rev" >> "$GITHUB_OUTPUT"
+
       - name: Build images (tagged with the commit SHA)
         run: TAG="${GITHUB_SHA::7}" ./2_build_images.sh
         working-directory: src/deployment
@@ -54,8 +62,25 @@ jobs:
         id: deploy
         run: |
           TAG="${GITHUB_SHA::7}" ./3_deploy.sh
+          # A previous automatic rollback pins traffic to an old revision; send it to the new one explicitly.
+          gcloud run services update-traffic frontend-app --project "$PROJECT_ID" --region "$REGION" --to-latest
           echo "site=$(gcloud run services describe frontend-app --region "$REGION" --format 'value(status.url)')" >> "$GITHUB_OUTPUT"
         working-directory: src/deployment
+
+      - name: Post-deploy smoke test against the live URL
+        # Read-only checks with retries for Cloud Run cold starts: app shell, a deep link, /api/health, one real
+        # report. A failure marks the deploy red and triggers the rollback below.
+        id: smoke
+        run: bash src/frontend-app/scripts/live-smoke.sh "${{ steps.deploy.outputs.site }}"
+
+      - name: Roll the frontend back if the smoke test failed
+        if: ${{ failure() && steps.smoke.outcome == 'failure' && steps.previous.outputs.frontend != '' }}
+        env:
+          PREVIOUS: ${{ steps.previous.outputs.frontend }}
+        run: |
+          gcloud run services update-traffic frontend-app --project "$PROJECT_ID" --region "$REGION" \
+            --to-revisions "$PREVIOUS=100"
+          echo "::error::Post-deploy smoke test failed; frontend traffic is back on $PREVIOUS"
 
       - name: Run the data pipeline (manual runs only)
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_pipeline }}

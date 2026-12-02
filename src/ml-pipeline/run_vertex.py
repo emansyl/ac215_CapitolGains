@@ -72,7 +72,7 @@ def submit_pipeline(tag: str, epochs: int, years: str, wait: bool) -> str:
     print(f"pipeline {job.resource_name}\nconsole  {job._dashboard_uri()}\nrun_id   {run_id}")
     if wait:
         job.wait()
-        print(f"state    {job.state.name}")
+        print(f"state    {getattr(job.state, 'name', job.state)}")
     return run_id
 
 
@@ -120,13 +120,13 @@ def submit_training(tag: str, config: str, data_dir: str | None, gpu: bool, wait
     print(f"custom job {job.resource_name}\nrun_id     {run_id}\noutput     {paths['model_uri']}")
     if wait:
         job.wait()
-        print(f"state      {job.state.name}")
+        print(f"state      {getattr(job.state, 'name', job.state)}")
     return run_id
 
 
 def latest_dataset() -> str:
     """The most recent pipeline run's dataset folder (so a standalone training job trains on known data)."""
-    from google.cloud import storage
+    from google.cloud import storage  # type: ignore[attr-defined]
 
     blobs = storage.Client().list_blobs(
         MODEL_BUCKET, prefix="trade-matcher/pipeline/", match_glob="**/dataset/summary.json"

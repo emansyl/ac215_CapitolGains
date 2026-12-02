@@ -9,6 +9,7 @@ export const STATUS_COPY={
   no_sources:'No matching sources were found for this question.',
 };
 export function statusMessage(answer){
+  if(answer.status==='failed'&&answer.error?.code==='rate_limited')return `You're asking quickly. Please wait ${answer.error.retryAfter?`${answer.error.retryAfter} seconds`:'a minute'}, then press Retry.`;
   if(answer.status==='failed')return answer.error?.code==='interrupted'?'Connection interrupted. Partial answer shown.':`Answer failed: ${answer.error?.message||'Unknown error.'}${answer.text?' Partial answer shown.':''}`;
   return STATUS_COPY[answer.status]||'';
 }
@@ -22,7 +23,7 @@ function citedText(text,prefix,sourceCount,hasFacts){
     if(!valid)continue;
     if(m.index>last)parts.push(text.slice(last,m.index));
     const target=key==='F'?`${prefix}-facts`:sourceAnchor(prefix,n);
-    parts.push(<a key={m.index} className="cite" href={'#'+target} aria-label={key==='F'?'Computed facts':`Source ${n}`} onClick={()=>openTarget(target)}>[{key}]</a>);
+    parts.push(<a key={m.index} className="cite" href={'#'+target} aria-label={key==='F'?'[F] Computed facts':`[${n}] Source ${n}`} onClick={()=>openTarget(target)}>[{key}]</a>);
     last=m.index+m[0].length;
   }
   if(last<text.length)parts.push(text.slice(last));
@@ -43,6 +44,11 @@ export function AnswerResult({answer,onStop,onRetry}){
       {answer.active&&<button type="button" onClick={onStop}>Stop</button>}
       {canRetry&&<button type="button" onClick={onRetry}>Retry</button>}
     </div>
+    {context?.trade_summary&&<div className="trade-facts" data-testid="trade-summary">
+      <h3>From House disclosures</h3>
+      <p className="muted">Computed from every matched trade report, not model-generated.</p>
+      <p className="prewrap">{context.trade_summary}</p>
+    </div>}
     {text?<div className="generated">
       <h3>Generated answer</h3>
       <p className="prewrap" data-testid="answer-text">{citedText(text,prefix,context?.results?.length||0,hasFacts)}</p>
@@ -54,7 +60,6 @@ export function AnswerResult({answer,onStop,onRetry}){
           <summary>Computed facts</summary>
           <p className="muted">Deterministic figures from filings and disclosure records, not model-generated.</p>
           {context.facts&&<p className="prewrap">{context.facts}</p>}
-          {context.trade_summary&&<p className="prewrap">{context.trade_summary}</p>}
         </details>
       </div>}
       <h4>Source passages</h4>

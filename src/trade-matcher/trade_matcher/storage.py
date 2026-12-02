@@ -51,6 +51,16 @@ def download_dir(uri: str, local: Path) -> Path:
     return local
 
 
+def exists(uri: str) -> bool:
+    """True if the file is there. Errors other than "not found" (auth, network) propagate to the caller."""
+    if not is_gcs(uri):
+        return Path(uri).exists()
+    from google.cloud import storage
+
+    bucket_name, name = _split(uri)
+    return storage.Client().bucket(bucket_name).blob(name).exists()
+
+
 def read_text(uri: str) -> str:
     if not is_gcs(uri):
         return Path(uri).read_text()

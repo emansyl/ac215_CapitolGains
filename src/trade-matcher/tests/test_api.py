@@ -7,6 +7,8 @@ from fastapi.testclient import TestClient
 from trade_matcher import api
 from trade_matcher.predict import TradeMatcher, batch_predict
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.fixture
 def client(monkeypatch, rules, tmp_path):
@@ -47,6 +49,7 @@ def client(monkeypatch, rules, tmp_path):
         yield c
 
 
+@pytest.mark.smoke
 def test_health(client):
     body = client.get("/health").json()
     assert body["status"] == "ok" and body["backend"] == "rules" and body["predictions_tickers"] == 1

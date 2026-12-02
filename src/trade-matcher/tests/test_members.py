@@ -7,6 +7,8 @@ from fastapi.testclient import TestClient
 from trade_matcher import api
 from trade_matcher.member_index import directory_page, kind_of, member_id_for
 
+pytestmark = pytest.mark.integration
+
 FIXTURE = Path(__file__).parents[2] / "frontend-app/tests/fixtures/predictions.jsonl"
 
 

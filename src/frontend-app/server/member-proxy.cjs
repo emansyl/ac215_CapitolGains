@@ -138,4 +138,4 @@ function createMemberProxy({baseUrl, authHeaders = async () => ({}), fetchImpl =
   router.get('/:id/trades', handler('member'));
   return {router, tickerTrades: handler('ticker'), activity: handler('activity')};
 }
-module.exports = {createMemberProxy};
+module.exports = {createMemberProxy, validate, ERRORS};

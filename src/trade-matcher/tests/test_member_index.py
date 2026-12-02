@@ -13,6 +13,8 @@ from trade_matcher.member_index import (
     ticker_trade_page,
 )
 
+pytestmark = pytest.mark.unit
+
 
 @pytest.fixture
 def rows():

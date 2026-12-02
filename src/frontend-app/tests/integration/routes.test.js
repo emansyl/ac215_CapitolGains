@@ -175,7 +175,7 @@ test("an unavailable LLM keeps the retrieved passages and facts", async () => {
 
 test("embedder failure is a typed upstream error, and bad input is rejected before retrieval", async () => {
   await control({ embedStatus: 503 });
-  assert.equal((await post("/api/search", { query: "Microsoft revenue" })).status, 500);
+  assert.equal((await post("/api/search", { query: "Microsoft revenue" })).status, 503);
   const ask = await post("/api/ask", { query: "Microsoft revenue" });
   assert.equal(ask.status, 502);
   assert.equal(ask.body.code, "upstream_error");
@@ -193,8 +193,10 @@ test("database errors produce a controlled API error", async () => {
   await database.query("ALTER TABLE reports RENAME TO reports_paused");
   try {
     const response = await get("/api/report/MSFT");
-    assert.equal(response.status, 500);
-    assert.match(response.body.error, /Report failed/);
+    assert.equal(response.status, 503);
+    assert.match(response.body.error, /unavailable/);
+    assert.equal(response.body.code, "unavailable");
+    assert.equal(response.body.retryable, true);
   } finally {
     await database.query("ALTER TABLE reports_paused RENAME TO reports");
   }

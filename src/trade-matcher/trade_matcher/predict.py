@@ -11,6 +11,7 @@ import json
 import logging
 import tempfile
 from pathlib import Path
+from typing import Any
 
 from trade_matcher import storage
 from trade_matcher.rules import RuleMatcher, explicit_ticker, mask_ticker
@@ -23,10 +24,11 @@ class TradeMatcher:
     def __init__(self, rules: RuleMatcher | None = None):
         self.rules = rules or RuleMatcher()
         self.known = set(self.rules.companies.values())
-        self.model = self.tok = None
+        self.model: Any = None
+        self.tok: Any = None
         self.device = "cpu"
         self.threshold = 0.6
-        self.model_version = None
+        self.model_version: str | None = None
         self.model_info: dict = {}
         self.use_candidates = True
 
@@ -62,7 +64,7 @@ class TradeMatcher:
     def match_many(self, items: list[dict]) -> list[Match]:
         """items: [{"asset_text": ..., "asset_type_code": ...}] -> one Match each, model calls batched."""
         results: list[Match | None] = [None] * len(items)
-        hard = []
+        hard: list[tuple[int, dict]] = []
         for i, item in enumerate(items):
             text, code = (item.get("asset_text") or "").strip(), item.get("asset_type_code")
             if not text:

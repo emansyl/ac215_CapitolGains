@@ -1,0 +1,12 @@
+{"input": "Apple Inc. - Common Stock", "asset_type_code": "ST", "label": "AAPL", "pred": "AAPL", "unsure": false, "candidates": [{"ticker": "AAPL"}, {"ticker": "APLE"}]}
+{"input": "Microsoft Corporation - Common Stock", "asset_type_code": "ST", "label": "MSFT", "pred": "MSFT", "unsure": false, "candidates": [{"ticker": "MSFT"}]}
+{"input": "NVIDIA Corporation - Common Stock", "asset_type_code": "ST", "label": "NVDA", "pred": "NVDA", "unsure": true, "candidates": [{"ticker": "NVDA"}]}
+{"input": "Alphabet Inc. - Class C Capital Stock", "asset_type_code": "ST", "label": "GOOG", "pred": "GOOGL", "unsure": false, "candidates": [{"ticker": "GOOGL"}]}
+{"input": "Nestle SA - ADR", "asset_type_code": "ST", "label": "NSRGY", "pred": "NSRGY", "unsure": true, "candidates": [{"ticker": "NSRGF"}]}
+{"input": "Roche Holding AG - ADR", "asset_type_code": "ST", "label": "RHHBY", "pred": null, "unsure": true, "candidates": [{"ticker": "RHHVF"}]}
+{"input": "Zions Bancorporation N.A. - Common Stock", "asset_type_code": "ST", "label": "ZION", "pred": "ZION", "unsure": false, "candidates": [{"ticker": "ZION"}, {"ticker": "ZIONP"}]}
+{"input": "Kroger Company", "asset_type_code": "ST", "label": "KR", "pred": "KRG", "unsure": true, "candidates": [{"ticker": "KR"}, {"ticker": "KRG"}]}
+{"input": "US Treasury Bill", "asset_type_code": "GS", "label": "NONE", "pred": null, "unsure": false, "candidates": []}
+{"input": "Vanguard 500 Index Fund Admiral Shares", "asset_type_code": "MF", "label": "NONE", "pred": null, "unsure": false, "candidates": []}
+{"input": "BlackRock Municipal Bond Fund", "asset_type_code": null, "label": "NONE", "pred": "BBN", "unsure": true, "candidates": [{"ticker": "BBN"}]}
+{"input": "Bitcoin", "asset_type_code": "CT", "label": "NONE", "pred": null, "unsure": false, "candidates": []}

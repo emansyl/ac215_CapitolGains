@@ -20,6 +20,7 @@ import random
 import tempfile
 import time
 from pathlib import Path
+from typing import Any
 
 import torch
 import yaml
@@ -126,9 +127,9 @@ def model_predictor(model, tok, device, threshold, known_tickers: set[str] | Non
         ticker, unsure, _, _ = cache[key(ex)]
         return ticker, unsure
 
-    predict.warm = warm
-    predict.cache = cache
-    predict.key = key
+    predict.warm = warm  # type: ignore[attr-defined]
+    predict.cache = cache  # type: ignore[attr-defined]
+    predict.key = key  # type: ignore[attr-defined]
     return predict
 
 
@@ -230,7 +231,7 @@ def train(config: dict) -> dict:
     predict = model_predictor(model, tok, device, config["confidence_threshold"], known)
     predict.warm(test_rows)
     model_metrics, rows = evaluate(predict, test_rows)
-    results = {"test": model_metrics, "train_seconds": round(time.time() - started, 1), "steps": step}
+    results: dict[str, Any] = {"test": model_metrics, "train_seconds": round(time.time() - started, 1), "steps": step}
     wandb.log({f"test/{k}": v for k, v in model_metrics.items() if v is not None}, step=step)
     if known is not None:
         rules = RuleMatcher()

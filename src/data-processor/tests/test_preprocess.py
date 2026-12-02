@@ -2,8 +2,13 @@
 
 import json
 
+import pytest
+
 import preprocess
 from preprocess import WORDS_PER_CHUNK, chunk, html_text, newest
+from tests.conftest import PTR_LINES, make_pdf
+
+pytestmark = pytest.mark.unit
 
 
 def test_chunk_sizes():
@@ -69,3 +74,21 @@ def test_sections_handles_split_titles_and_drops_short_pointers():
         "Item 7. Management’s Discussion and Analysis appears on pages 50-150. Item 7A. Quantitative x"
     )
     assert list(preprocess.sections(text)) == ["1"]
+
+
+def test_pdf_text_reads_the_text_layer(tmp_path):
+    path = tmp_path / "ptr.pdf"
+    path.write_bytes(make_pdf(PTR_LINES))
+    text = preprocess.pdf_text(path)
+    assert "(ACME) [ST]" in text and "Over $50,000,000" in text
+
+
+def test_sections_drops_an_item_with_no_later_heading():
+    filler = " ".join(["word"] * 300)
+    assert preprocess.sections(f"Item 1. Business {filler}") == {}
+
+
+def test_setup_logging_creates_the_log_folder(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    preprocess.setup_logging()
+    assert (tmp_path / "logs").is_dir()

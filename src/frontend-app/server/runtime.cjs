@@ -1,11 +1,14 @@
 // Own resources per runtime, never at module import or factory construction.
 const path = require('node:path');
+// The one place the model name is set (env OLLAMA_MODEL): the LLM request, the answer-cache key and the cached row
+// all read runtime.config.model.
+const DEFAULT_MODEL = 'gemma3:1b';
 function safeLogger(sink = () => {}) {
  return (event, fields) => { try { sink(event, fields); } catch {} };
 }
 function createRuntime({env = process.env, fetchImpl = globalThis.fetch, logger} = {}) {
  const config = {embedderUrl: env.EMBEDDER_URL || 'http://model-deploy:8000',
-  llmUrl: env.LLM_URL || 'http://llm:8080', tradeApiUrl: env.TRADE_API_URL || '', model: 'gemma3:1b'};
+  llmUrl: env.LLM_URL || 'http://llm:8080', tradeApiUrl: env.TRADE_API_URL || '', model: env.OLLAMA_MODEL || DEFAULT_MODEL};
  const connectionString = env.DATABASE_URL;
  const useAuth = env.USE_GCP_AUTH === '1';
  const log = safeLogger(logger || ((event, fields) => {
@@ -45,4 +48,4 @@ function createRuntime({env = process.env, fetchImpl = globalThis.fetch, logger}
  }
  return {pool, fetchImpl, authHeaders, logger:log, config, close};
 }
-module.exports = {createRuntime, safeLogger};
+module.exports = {createRuntime, safeLogger, DEFAULT_MODEL};

@@ -16,6 +16,7 @@ import json
 import random
 from collections import Counter
 from pathlib import Path
+from typing import Any
 
 from trade_matcher.rules import explicit_ticker, mask_ticker, normalize_name
 from trade_matcher.schema import TICKERED_CODES
@@ -65,7 +66,7 @@ def _bucket(group: str, seed: int) -> float:
 
 
 def split(examples: list[dict], seed: int = 215, val: float = 0.1, test: float = 0.15) -> dict[str, list[dict]]:
-    out = {"train": [], "val": [], "test": []}
+    out: dict[str, list[dict]] = {"train": [], "val": [], "test": []}
     for ex in examples:
         b = _bucket(ex["group"], seed)
         out["test" if b < test else "val" if b < test + val else "train"].append(ex)
@@ -73,7 +74,7 @@ def split(examples: list[dict], seed: int = 215, val: float = 0.1, test: float =
 
 
 def summarize(splits: dict[str, list[dict]]) -> dict:
-    s = {f"n_{k}": len(v) for k, v in splits.items()}
+    s: dict[str, Any] = {f"n_{k}": len(v) for k, v in splits.items()}
     for k, v in splits.items():
         s[f"none_rate_{k}"] = round(sum(e["label"] == NONE for e in v) / max(len(v), 1), 3)
     s["top_labels_train"] = Counter(e["label"] for e in splits["train"]).most_common(5)

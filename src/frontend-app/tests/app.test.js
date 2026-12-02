@@ -105,47 +105,43 @@ test('app_composes_member_and_stream_routes',async()=>{
  });
 });
 
-test('legacy search, ask and ticker trades run entirely through injected dependencies', async () => {
+test('search and report run entirely through injected dependencies', async () => {
  const context = require('./fixtures/context.json');
- const runtime = createRuntime({env:{EMBEDDER_URL:'http://embed.test',LLM_URL:'http://llm.test',TRADE_API_URL:'http://trades.test'}, logger:()=>{},
+ const runtime = createRuntime({env:{EMBEDDER_URL:'http://embed.test'}, logger:()=>{},
   fetchImpl:async (url, options) => {
-   if (url==='http://embed.test/embed') {
-    assert.deepEqual(JSON.parse(options.body),{texts:['How did NVIDIA revenue change?'],is_query:true});
-    return Response.json({vectors:[[1,2]]});
-   }
-   if (url==='http://llm.test/api/chat') return Response.json({message:{content:'**Synthetic answer** [1]'}});
-   if (url==='http://trades.test/trades/NVDA?limit=200') return Response.json({ticker:'NVDA',count:0,predictions_version:'fixture',trades:[]});
-   throw Error(`Unexpected URL: ${url}`);
+   assert.equal(url,'http://embed.test/embed');
+   assert.deepEqual(JSON.parse(options.body),{texts:['How did NVIDIA revenue change?'],is_query:true});
+   return Response.json({vectors:[[1,2]]});
   }});
  const reports = createReportService({...runtime,pool:{query:async (sql,params)=>{
   if (sql.includes('FROM chunks')) { assert.deepEqual(params,['[1,2]',5,'NVDA']); return {rows:context.results}; }
-  if (sql.includes('FROM reports')) return {rows:[{facts:context.facts,trades:'',data_version:context.data_version}]};
-  if (sql.includes('CREATE TABLE') || sql.includes('SELECT answer') || sql.includes('INSERT INTO answers')) return {rows:[]};
+  if (sql.includes('FROM reports')) return {rows:[{report:{ticker:'NVDA'},data_version:context.data_version}]};
   throw Error('Unexpected database operation');
  }}});
- await withApp(createApp({reports,chat:reports.legacyChat,members:reports.legacyMembers}),async request=>{
-  const body=post(JSON.stringify({query:context.query}));
-  const search=await request('/api/search',body);assert.equal(search.status,200);
+ await withApp(createApp({reports}),async request=>{
+  const search=await request('/api/search',post(JSON.stringify({query:context.query})));assert.equal(search.status,200);
   assert.deepEqual(await search.json(),{query:context.query,tickers:['NVDA'],data_version:context.data_version,results:context.results});
-  const ask=await request('/api/ask',body);assert.equal(ask.status,200);
-  assert.deepEqual(await ask.json(),{...context,answer:'Synthetic answer [1]',cached:false});
-  assert.deepEqual(await(await request('/api/trades/nvda')).json(),{ticker:'NVDA',count:0,predictions_version:'fixture',trades:[]});
+  assert.deepEqual(await(await request('/api/report/nvda')).json(),{ticker:'NVDA',data_version:context.data_version});
+  // The legacy handlers are gone: /api/ask and /api/trades are only mounted from the live chat and member modules.
+  assert.equal((await request('/api/trades/nvda')).status,404);
  });
  await runtime.close();
 });
 
-test('legacy ask preserves retrieved context when generation fails',async()=>{
- const context=require('./fixtures/context.json');
- const runtime=createRuntime({env:{},logger:()=>{},fetchImpl:async url=>{
-  if(url.endsWith('/embed'))return Response.json({vectors:[[1]]});
-  throw Error('model unavailable');
- }});
- const reports=createReportService({...runtime,pool:{query:async sql=>({rows:sql.includes('FROM chunks')?context.results:sql.includes('FROM reports')?[{facts:context.facts}]:[]})}});
- await withApp(createApp({reports,chat:reports.legacyChat}),async request=>{
-  const response=await request('/api/ask',post(JSON.stringify({query:context.query})));
-  assert.equal(response.status,200);
-  const body=await response.json();assert.equal(body.answer,null);assert.deepEqual(body.results,context.results);assert.equal(body.facts,context.facts);assert.match(body.error,/unavailable/);
- });await runtime.close();
+test('report and search failures use the typed error shape (400 bad ticker, 404 unknown, 503 database down)',async()=>{
+ const runtime=createRuntime({env:{},logger:()=>{},fetchImpl:async()=>{throw Error('embedder down: postgres://secret');}});
+ const reports=createReportService({...runtime,pool:{query:async()=>{throw Error('postgres://secret');}}});
+ await withApp(createApp({reports}),async request=>{
+  for(const [route,status,code,retryable] of [['/api/report/%24%24%24',400,'invalid_ticker',false],['/api/report/'+'A'.repeat(11),400,'invalid_ticker',false],
+   ['/api/report/TSLA',404,'not_found',false],['/api/report/MSFT',503,'unavailable',true]]){
+   const response=await request(route);assert.equal(response.status,status,route);const body=await response.json();
+   assert.equal(body.code,code);assert.equal(body.retryable,retryable);assert.equal(typeof body.error,'string');assert.doesNotMatch(JSON.stringify(body),/secret/);
+   if(status===404)assert.deepEqual(body.tickers,['AAPL','MSFT','NVDA','AMZN','JPM']);
+  }
+  const search=await request('/api/search',post(JSON.stringify({query:'Microsoft revenue'})));
+  assert.equal(search.status,503);assert.deepEqual(await search.json(),{error:'Search is unavailable. Try again.',code:'unavailable',retryable:true});
+ });
+ await runtime.close();
 });
 
 test('runtime lazily owns one bounded pool and closes it once',()=>{
@@ -161,16 +157,20 @@ test('runtime lazily owns one bounded pool and closes it once',()=>{
  await runtime.close();await runtime.close();assert.equal(ended,1);await assert.rejects(runtime.pool.query('three'),/closed/);})();`;
  const result=spawnSync(process.execPath,['-e',script],{encoding:'utf8'});assert.equal(result.status,0,result.stderr);
 });
-test('client company picker matches server report and Ask scope',()=>{
+test('one company list (shared/companies.mjs) drives the client picker, report lookup, retrieval scope and Ask scope',()=>{
  const fs=require('node:fs');
- const page=fs.readFileSync(path.join(__dirname,'../client/features/companies/CompanyPage.jsx'),'utf8');
- const client=JSON.parse(page.match(/export const companies=(\[[^\]]*\])/)[1].replace(/'/g,'"'));
- const chat=fs.readFileSync(path.join(__dirname,'../server/chat.cjs'),'utf8');
- const aliases=Object.keys(eval('('+chat.match(/const ALIASES=(\{[^;]*\});/)[1]+')'));
- const reports=fs.readFileSync(path.join(__dirname,'../server/reports.cjs'),'utf8');
- const names=Object.keys(eval('('+reports.match(/const COMPANY_NAMES = (\{[^;]*\});/)[1]+')'));
- assert.deepEqual([...client].sort(),[...aliases].sort());
- assert.deepEqual([...client].sort(),[...names].sort());
+ const {TICKERS,TICKERS_SORTED,tickersNamedIn}=require('../shared/companies.mjs');
+ const {resolveScope}=require('../server/chat.cjs');const {detectTickers}=require('../server.js');
+ assert.deepEqual(TICKERS_SORTED,['AAPL','AMZN','JPM','MSFT','NVDA']);
+ // Both server matchers use the same rule: same answer for every phrasing.
+ for(const q of ['msft and JP Morgan','Who sold Microsoft stock?',"Apple's margins",'Appleton','Amazonian','NVDA vs nvidia','jpmorgan']){
+  assert.deepEqual(detectTickers(q),tickersNamedIn(q),q);assert.deepEqual(resolveScope(q).tickers,tickersNamedIn(q),q);
+ }
+ for(const t of TICKERS)assert.deepEqual(resolveScope('risks',t).tickers,[t]);
+ // No second hard-coded copy of the list anywhere in client or server code.
+ const files=['client/features/companies/CompanyPage.jsx','client/components/TradeViz.jsx','server/reports.cjs','server/chat.cjs'];
+ for(const file of files){const source=fs.readFileSync(path.join(__dirname,'..',file),'utf8');
+  assert.match(source,/shared\/companies\.mjs/,file);assert.doesNotMatch(source,/\[\s*['"]AAPL['"]\s*,/,file);assert.doesNotMatch(source,/AAPL:\s*\[/,file);}
 });
 test('HEAD on an unknown page gets the HTML 404 like GET',async()=>{
  const fs=require('node:fs'),os=require('node:os');

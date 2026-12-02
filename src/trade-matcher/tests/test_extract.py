@@ -4,6 +4,8 @@ import pytest
 
 from trade_matcher.extract import clean_lines, extract_trades, parse_rows, to_iso
 
+pytestmark = pytest.mark.unit
+
 FIXTURES = Path(__file__).parent / "fixtures"
 
 # What pypdf returns for an electronic PTR: label lines contain NUL bytes, rows wrap across lines.

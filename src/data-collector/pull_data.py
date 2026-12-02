@@ -34,7 +34,7 @@ MANIFEST = DATA / "manifest.json"
 TICKER_PATTERN = re.compile(r"\((" + "|".join(COMPANIES) + r")\)")  # PTRs write tickers like "(AAPL)"
 
 log = logging.getLogger("data-collector")
-manifest = []  # one dict per saved file, written to MANIFEST at the end
+manifest: list[dict] = []  # one dict per saved file, written to MANIFEST at the end
 
 
 def setup_logging():
@@ -138,6 +138,12 @@ def pull_10ks():
             log.info(f"saved 10-K {ticker} FY ending {f['reportDate']} from {url}")
 
 
+def filing_datetime(member):
+    """A <Member> row's FilingDate; a row without one sorts as oldest instead of crashing the whole pull."""
+    text = member.findtext("FilingDate")
+    return datetime.strptime(text, "%m/%d/%Y") if text else datetime.min
+
+
 def pull_house_ptrs():
     """The newest House trade reports (PTRs) that mention one of our tickers, e.g. "(AAPL)"."""
     # Simplified: only this year's index is pulled, and there is no summary file or count of skipped PDFs.
@@ -151,7 +157,7 @@ def pull_house_ptrs():
 
     # Each <Member> row is one filing; FilingType "P" is a periodic transaction report. Sort newest first.
     ptrs = [m for m in ET.fromstring(index_xml).iter("Member") if m.findtext("FilingType") == "P"]
-    ptrs.sort(key=lambda m: datetime.strptime(m.findtext("FilingDate"), "%m/%d/%Y"), reverse=True)
+    ptrs.sort(key=filing_datetime, reverse=True)
 
     for m in ptrs[:PTRS_TO_SCAN]:
         doc_id = m.findtext("DocID")

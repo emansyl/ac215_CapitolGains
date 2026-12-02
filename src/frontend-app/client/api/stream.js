@@ -36,7 +36,7 @@ export async function streamAnswer(input,{signal,onEvent=()=>{}}={}){
  }
  try{
   const response=await fetch('/api/ask/stream',{method:'POST',signal:controller.signal,headers:{'Content-Type':'application/json',Accept:'text/event-stream'},body:JSON.stringify(input)});
-  if(!response.ok){let data;try{data=await response.json();}catch{}throw new ApiError(response.status,data?.code||'http_error',data?.error||`Request failed (${response.status}).`,data);}
+  if(!response.ok){let data;try{data=await response.json();}catch{}const retryAfter=Number(response.headers.get('retry-after'));throw new ApiError(response.status,data?.code||'http_error',data?.error||`Request failed (${response.status}).`,{...data,...(retryAfter>0?{retry_after:retryAfter}:{})});}
   if(!/^text\/event-stream(?:\s*;|$)/i.test(response.headers.get('content-type')||'')||!response.body)throw invalid();
   reader=response.body.getReader();const decoder=new TextDecoder('utf-8',{fatal:true});
   while(true){const {done,value}=await reader.read();if(controller.signal.aborted)throw controller.signal.reason;buffer+=done?decoder.decode():decoder.decode(value,{stream:true});let match;while((match=/\r?\n\r?\n/.exec(buffer))){consume(buffer.slice(0,match.index));buffer=buffer.slice(match.index+match[0].length);}if(bytes(buffer)>1048576)throw invalid();if(done)break;}

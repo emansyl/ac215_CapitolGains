@@ -4,11 +4,15 @@ import pytest
 
 import cli
 
+pytestmark = pytest.mark.integration
+
 
 def metrics(f1, wrong=0.05):
     return {"test": {"f1": f1, "wrong_ticker_rate": wrong}}
 
 
+@pytest.mark.unit
+@pytest.mark.quality
 @pytest.mark.parametrize(
     "new, current, promote",
     [
@@ -23,10 +27,13 @@ def test_should_promote(new, current, promote):
     assert cli.should_promote(new, current)[0] is promote
 
 
+@pytest.mark.unit
+@pytest.mark.quality
 def test_min_f1_floor():
     assert cli.should_promote(metrics(0.2), None, min_f1=0.5)[0] is False
 
 
+@pytest.mark.quality
 def test_promote_writes_pointer(tmp_path):
     for name, f1 in [("old", 0.8), ("new", 0.9)]:
         (tmp_path / name).mkdir()
