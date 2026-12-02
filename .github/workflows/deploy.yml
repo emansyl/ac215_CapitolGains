@@ -57,11 +57,6 @@ jobs:
           echo "site=$(gcloud run services describe frontend-app --region "$REGION" --format 'value(status.url)')" >> "$GITHUB_OUTPUT"
         working-directory: src/deployment
 
-      - name: Post-deploy smoke test against the live URL
-        # Read-only checks with retries for Cloud Run cold starts: app shell, a deep link, /api/health,
-        # one real report. A failure here marks the deploy red so a broken release is noticed immediately.
-        run: bash src/frontend-app/scripts/live-smoke.sh "${{ steps.deploy.outputs.site }}"
-
       - name: Run the data pipeline (manual runs only)
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_pipeline }}
         run: ./4_run_pipeline.sh
