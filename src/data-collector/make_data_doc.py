@@ -19,7 +19,7 @@ def render(manifest):
         (f for f in files if f["type"] == "10-K"), key=lambda f: (f["ticker"], f["report_date"]), reverse=True
     )
     ptrs = sorted((f for f in files if f["type"] == "ptr"), key=lambda f: f["path"])
-    embedded = {}  # newest 10-Ks per ticker are the ones preprocess embeds
+    embedded: dict[str, list[str]] = {}  # newest 10-Ks per ticker are the ones preprocess embeds
     for f in ten_ks:
         embedded.setdefault(f["ticker"], []).append(f["path"])
 
