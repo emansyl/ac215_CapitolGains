@@ -129,5 +129,5 @@ test('trade questions show the computed stats visibly, before the generated answ
   expect(stats.compareDocumentPosition(answer)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   // The authoritative done text (after server guardrails) replaces whatever streamed.
   await send('done',{answer:'The 10-K describes the cloud business [1].',cached:false});
-  expect(screen.getByRole('link',{name:'Source 1'})).toBeVisible();
+  expect(screen.getByRole('link',{name:'[1] Source 1'})).toBeVisible();
 });

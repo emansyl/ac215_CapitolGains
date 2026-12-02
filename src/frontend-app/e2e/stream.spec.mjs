@@ -22,8 +22,8 @@ test('sources arrive before any answer text, then an authoritative complete answ
   await expect(page.getByText('Answer complete.')).toBeVisible({timeout: 30000});
   const final = await answerText(page).textContent();
   expect(final.length).toBeGreaterThan(partial.length);
-  await expect(page.getByRole('link', {name: 'Source 1'})).toBeVisible();
-  await expect(page.getByRole('link', {name: 'Computed facts'})).toBeVisible();
+  await expect(page.getByRole('link', {name: '[1] Source 1'})).toBeVisible();
+  await expect(page.getByRole('link', {name: '[F] Computed facts'})).toBeVisible();
   await expect(page.getByRole('button', {name: 'Stop'})).toHaveCount(0);
 });
 

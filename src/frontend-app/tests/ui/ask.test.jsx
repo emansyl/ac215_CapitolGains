@@ -122,9 +122,9 @@ test('done_replaces_normalized_text and citations become inert anchors',async()=
   expect(screen.getByRole('status')).toHaveTextContent('Answer complete');
   expect(screen.queryByText(/\*\*/)).toBeNull();
   const answer=screen.getByTestId('answer-text');
-  expect(within(answer).getByRole('link',{name:'Source 1'})).toHaveAttribute('href',expect.stringMatching(/^#/));
-  expect(within(answer).getByRole('link',{name:'Computed facts'})).toBeVisible();
-  expect(within(answer).queryByRole('link',{name:'Source 9'})).toBeNull();
+  expect(within(answer).getByRole('link',{name:'[1] Source 1'})).toHaveAttribute('href',expect.stringMatching(/^#/));
+  expect(within(answer).getByRole('link',{name:'[F] Computed facts'})).toBeVisible();
+  expect(within(answer).queryByRole('link',{name:'[9] Source 9'})).toBeNull();
   expect(answer).toHaveTextContent('[9]');
   expect(answer.querySelector('img')).toBeNull();
   expect(screen.queryByRole('button',{name:'Stop'})).toBeNull();

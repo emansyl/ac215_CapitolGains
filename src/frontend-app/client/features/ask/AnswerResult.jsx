@@ -23,7 +23,7 @@ function citedText(text,prefix,sourceCount,hasFacts){
     if(!valid)continue;
     if(m.index>last)parts.push(text.slice(last,m.index));
     const target=key==='F'?`${prefix}-facts`:sourceAnchor(prefix,n);
-    parts.push(<a key={m.index} className="cite" href={'#'+target} aria-label={key==='F'?'Computed facts':`Source ${n}`} onClick={()=>openTarget(target)}>[{key}]</a>);
+    parts.push(<a key={m.index} className="cite" href={'#'+target} aria-label={key==='F'?'[F] Computed facts':`[${n}] Source ${n}`} onClick={()=>openTarget(target)}>[{key}]</a>);
     last=m.index+m[0].length;
   }
   if(last<text.length)parts.push(text.slice(last));
