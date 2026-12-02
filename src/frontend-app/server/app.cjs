@@ -17,9 +17,11 @@ const SECURITY_HEADERS = Object.freeze({
  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), interest-cohort=()',
 });
 const notFound = res => res.status(404).json({error:'Not found.',code:'not_found',retryable:false});
-function createApp({reports, chat, members, health, openapi, logger, staticDir, publicConfig = {demo_data:false}} = {}) {
+function createApp({reports, chat, members, health, openapi, askLimiter, logger, staticDir, publicConfig = {demo_data:false}} = {}) {
  const app = express();
  app.disable('x-powered-by');
+ // Cloud Run puts one proxy in front: trust exactly that hop, so req.ip is the client from X-Forwarded-For.
+ app.set('trust proxy', 1);
  const log = safeLogger(logger);
  const handler = fn => (req,res,next) => Promise.resolve().then(() => fn(req,res,next)).catch(next);
  const config = Object.freeze({demo_data: publicConfig?.demo_data === true});
@@ -32,8 +34,10 @@ function createApp({reports, chat, members, health, openapi, logger, staticDir, 
  app.get('/api/config', (req,res) => res.set('Cache-Control','no-store').json(config));
  if (reports?.getReport) app.get('/api/report/:ticker', handler(reports.getReport));
  if (reports?.search) app.post('/api/search', handler(reports.search));
- if (chat?.ask) app.post('/api/ask', handler(chat.ask));
- if (chat?.stream) app.post('/api/ask/stream', handler(chat.stream));
+ // Only the Ask routes are rate limited (each can hold an LLM slot for up to 90 s).
+ const limit = askLimiter?.middleware || ((req,res,next) => next());
+ if (chat?.ask) app.post('/api/ask', limit, handler(chat.ask));
+ if (chat?.stream) app.post('/api/ask/stream', limit, handler(chat.stream));
  if (members?.router) app.use('/api/members', members.router);
  if (members?.tickerTrades) app.get('/api/trades/:ticker', handler(members.tickerTrades));
  if (members?.activity) app.get('/api/activity', handler(members.activity));

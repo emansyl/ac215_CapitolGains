@@ -119,6 +119,11 @@ test("ask (JSON): answer, answer-less context when the model is down, 400, 413, 
   await check(harness.url, "/api/ask", "post", "/api/ask", post({query: "  "}), 400);
   await check(harness.url, "/api/ask", "post", "/api/ask", post({query: "x".repeat(17000)}), 413);
   await check(harness.url, "/api/ask", "post", "/api/ask", post({query: "How did Tesla revenue change?"}), 422);
+  await control("/__test/ask-limit/0.5");
+  try {
+    await check(harness.url, "/api/ask", "post", "/api/ask", post({query: "How did NVIDIA revenue change?"}), 429);
+    await check(harness.url, "/api/ask/stream", "post", "/api/ask/stream", post({query: "How did NVIDIA revenue change?"}), 429);
+  } finally { await control("/__test/reset"); }
 });
 
 test("ask stream: JSON errors before the stream; every SSE payload matches its documented schema", async () => {

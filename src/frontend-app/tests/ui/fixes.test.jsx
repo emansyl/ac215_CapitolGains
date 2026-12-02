@@ -85,9 +85,9 @@ test('a lower-case ticker URL redirects to the canonical page with Ask available
   expect(screen.queryByText(/questions are unavailable here/)).toBeNull();
 });
 
-test('switching report tabs does not refetch or blank the trade list',async()=>{
+test('switching report tabs does not refetch or blank the trade list, and keeps the kind filter',async()=>{
   const urls=[];vi.stubGlobal('fetch',async url=>{urls.push(url);return api(url);});
-  mount('/companies/NVDA');
+  mount('/companies/NVDA?kind=sell');
   await screen.findByText(/recorded trades? found/);
   const before=urls.filter(u=>u.startsWith('/api/trades/')).length;
   fireEvent.click(screen.getByRole('link',{name:'Financials'}));
@@ -95,6 +95,19 @@ test('switching report tabs does not refetch or blank the trade list',async()=>{
   expect(screen.getByText(/recorded trades? found/)).toBeVisible();
   expect(screen.queryByText('Loading matched trades…')).toBeNull();
   expect(urls.filter(u=>u.startsWith('/api/trades/')).length).toBe(before);
+  // The tab links keep the kind filter.
+  expect(screen.getByLabelText('Location')).toHaveTextContent('kind=sell');
+  expect(screen.getByLabelText('Location')).toHaveTextContent('tab=financials');
+  expect(screen.getByRole('radio',{name:'Sells'})).toBeChecked();
+});
+
+test('a rate-limited question shows a friendly wait message with the server delay, and Retry',async()=>{
+  vi.stubGlobal('fetch',async()=>Response.json({error:'Too many questions in a short time. Wait 42 seconds and try again.',code:'rate_limited',retryable:true},{status:429,headers:{'Retry-After':'42'}}));
+  render(<MemoryRouter><AskPanel ticker="NVDA"/></MemoryRouter>);
+  fireEvent.change(screen.getByLabelText('Question'),{target:{value:'How did NVIDIA revenue change?'}});
+  await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Ask'}));});
+  expect(await screen.findByText(/asking quickly\. Please wait 42 seconds, then press Retry\./)).toBeVisible();
+  expect(screen.getByRole('button',{name:'Retry'})).toBeVisible();
 });
 
 test('trade questions show the computed stats visibly, before the generated answer',async()=>{

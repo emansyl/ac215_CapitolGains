@@ -7,6 +7,7 @@ const {createChatService, createChatHandlers} = require('./server/chat.cjs');
 const {createAnswerCache} = require('./server/answer-cache.cjs');
 const {createMemberProxy} = require('./server/member-proxy.cjs');
 const {createHealth} = require('./server/health.cjs');
+const {createRateLimiter, askLimitFromEnv} = require('./server/rate-limit.cjs');
 const {loadOpenApi} = require('./server/openapi.cjs');
 const {requestJson} = require('./server/upstream.cjs');
 const {version} = require('./package.json');
@@ -36,7 +37,8 @@ function getDefaults() {
    fetchImpl: runtime.fetchImpl, logger: runtime.logger});
   // Production never serves fixtures: demo_data is fixed false here; only e2e/fixture-server.cjs sets true.
   const health = createHealth({version, revision: process.env.K_REVISION || process.env.GIT_SHA || null, checks: healthChecks(runtime)});
-  const app = createApp({reports, chat, members, health, openapi: loadOpenApi(), logger: runtime.logger,
+  const askLimiter = createRateLimiter({limit: askLimitFromEnv()});
+  const app = createApp({reports, chat, members, health, openapi: loadOpenApi(), askLimiter, logger: runtime.logger,
    staticDir: path.join(__dirname, 'dist'), publicConfig: {demo_data: false}});
   defaults = {runtime, reports, app};
  }

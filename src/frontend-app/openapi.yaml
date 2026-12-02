@@ -169,6 +169,7 @@ paths:
         '400': {$ref: '#/components/responses/Error'}
         '413': {$ref: '#/components/responses/Error'}
         '422': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/RateLimited'}
         '502': {$ref: '#/components/responses/Error'}
         '504': {$ref: '#/components/responses/Error'}
   /api/ask/stream:
@@ -202,6 +203,7 @@ paths:
         '400': {$ref: '#/components/responses/Error'}
         '413': {$ref: '#/components/responses/Error'}
         '422': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/RateLimited'}
   /api/members:
     get:
       tags: [members]
@@ -339,6 +341,19 @@ components:
       in: query
       schema: {enum: [buy, sell, exchange, unclear]}
   responses:
+    RateLimited:
+      description: Too many questions from this client (ASK_RATE_LIMIT per minute, default 10). Wait `Retry-After` seconds.
+      headers:
+        Retry-After: {schema: {type: integer, minimum: 1}}
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Error'
+              - type: object
+                properties:
+                  code: {const: rate_limited}
+                  retryable: {const: true}
     Error:
       description: Typed error.
       content:

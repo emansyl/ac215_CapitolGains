@@ -9,6 +9,7 @@ export const STATUS_COPY={
   no_sources:'No matching sources were found for this question.',
 };
 export function statusMessage(answer){
+  if(answer.status==='failed'&&answer.error?.code==='rate_limited')return `You're asking quickly. Please wait ${answer.error.retryAfter?`${answer.error.retryAfter} seconds`:'a minute'}, then press Retry.`;
   if(answer.status==='failed')return answer.error?.code==='interrupted'?'Connection interrupted. Partial answer shown.':`Answer failed: ${answer.error?.message||'Unknown error.'}${answer.text?' Partial answer shown.':''}`;
   return STATUS_COPY[answer.status]||'';
 }

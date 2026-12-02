@@ -4,6 +4,7 @@ import {test, expect, given, when, then, and, ask, answerText, complete, money, 
 resetAfterEach();
 
 test('Given the MSFT company page, when a user asks who sold MSFT, then computed trade facts appear first, then a streamed answer whose every citation opens a real passage', async ({page, request}) => {
+  test.slow(); // the slow fake model (450 ms per word) keeps the sources-first window observable
   // Independent recount from the trade records the page is built on.
   const {trades} = await (await request.get('/api/trades/MSFT?limit=500')).json();
   const sells = trades.filter(t => ['S', 'S (partial)'].includes(t.txn_type));

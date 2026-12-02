@@ -15,6 +15,7 @@ const {createChatService, createChatHandlers} = require('../server/chat.cjs');
 const {createReportService} = require('../server/reports.cjs');
 const {createHealth} = require('../server/health.cjs');
 const {loadOpenApi} = require('../server/openapi.cjs');
+const {createRateLimiter} = require('../server/rate-limit.cjs');
 
 const FIXTURES = path.join(__dirname, '../tests/fixtures');
 const report = JSON.parse(fs.readFileSync(path.join(FIXTURES, 'report.json'), 'utf8'));
@@ -239,12 +240,16 @@ async function start({port = Number(process.env.E2E_PORT || 4173), distDir = pat
   app.post('/__test/trades/:mode', (req, res) => { state.tradesDown = req.params.mode === 'down'; res.json(state); });
   app.post('/__test/llm/:mode', (req, res) => { state.llmDown = req.params.mode === 'down'; res.json(state); });
   app.post('/__test/reports/:mode', (req, res) => { state.reportsDown = req.params.mode === 'down'; res.json(state); });
-  app.post('/__test/reset', (req, res) => { Object.assign(state, {tradesDown: false, llmDown: false, reportsDown: false}); res.json(state); });
+  app.post('/__test/reset', (req, res) => { Object.assign(state, {tradesDown: false, llmDown: false, reportsDown: false}); limiter.current = createRateLimiter({limit: 1000}); res.json(state); });
   app.get('/__test/state', (req, res) => res.json(state));
   const probe = url => async ({signal}) => { const r = await fetch(url, {signal}); if (!r.ok) throw new Error(String(r.status)); };
   const health = createHealth({version: require('../package.json').version, revision: 'fixture', ttlMs: 0,
     checks: {trade_api: probe(`${base(trades)}/health`), llm: probe(`${base(llm)}/api/version`)}});
-  app.use(createApp({reports, chat, members, health, openapi: loadOpenApi(), logger: () => {}, staticDir: distDir, publicConfig: {demo_data: true}}));
+  // A real limiter, high enough for the suites; /__test/ask-limit/:n lowers it for the rate-limit story.
+  const limiter = {current: createRateLimiter({limit: 1000})};
+  app.post('/__test/ask-limit/:n', (req, res) => { limiter.current = createRateLimiter({limit: Number(req.params.n)}); res.json({limit: Number(req.params.n)}); });
+  const askLimiter = {middleware: (req, res, next) => limiter.current.middleware(req, res, next)};
+  app.use(createApp({reports, chat, members, health, askLimiter, openapi: loadOpenApi(), logger: () => {}, staticDir: distDir, publicConfig: {demo_data: true}}));
   const server = await listen(app, port);
   return {server, state, url: base(server), async close() { for (const s of [server, trades, llm]) { s.closeAllConnections?.(); await new Promise(r => s.close(r)); } }};
 }
