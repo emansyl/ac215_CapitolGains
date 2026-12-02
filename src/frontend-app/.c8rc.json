@@ -1,7 +1,7 @@
 {
   "all": true,
   "src": ["."],
-  "include": ["server.js", "server/**/*.cjs"],
+  "include": ["server.js", "server/**/*.cjs", "shared/**/*.mjs"],
   "exclude": ["tests/**", "e2e/**", "client/**", "dist/**", "scripts/**", "**/*.config.*"],
   "check-coverage": true,
   "lines": 50,

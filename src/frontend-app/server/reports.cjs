@@ -1,14 +1,18 @@
 // Report helpers and transitional legacy handlers. No resources are created at import.
 const crypto = require('node:crypto');
 const {requestJson} = require('./upstream.cjs');
-const LLM_MODEL = 'gemma3:1b';
+const {SYSTEM_RULES, neutralizeInstructions} = require('./guardrails.cjs');
+const {TICKERS, isSupportedTicker, tickersNamedIn} = require('../shared/companies.mjs');
+const {DEFAULT_MODEL} = require('./runtime.cjs');
 const MAX_QUERY_CHARS = 500;
 const RESULTS = 5;
 function buildPrompt(query, chunks, facts) {
   const context = chunks
-    .map((c, i) => `[${i + 1}] (${c.doc_type}${c.ticker ? " " + c.ticker : ""}${c.section ? " " + c.section : ""}, ${c.source})\n${c.content}`)
+    .map((c, i) => `[${i + 1}] (${c.doc_type}${c.ticker ? " " + c.ticker : ""}${c.section ? " " + c.section : ""}, ${c.source})\n${neutralizeInstructions(c.content)}`)
     .join("\n\n");
+  // Rules first; retrieved text and the question are quoted data with override attempts neutralized.
   return [
+    ...SYSTEM_RULES,
     "Answer the question using only the facts and numbered passages below.",
     "Write 2-3 sentences. After each sentence, cite where it came from, like [F] or [2].",
     ...(facts ? ["Use numbers only as written in [F]; do not calculate new ones."] : []),
@@ -20,32 +24,29 @@ function buildPrompt(query, chunks, facts) {
     ...(facts ? [`[F] ${facts}`, ""] : []),
     context,
     "",
-    `Question: ${query}`,
+    `Question: ${neutralizeInstructions(query)}`,
   ].join("\n");
 }
 
-function answerKey(prompt) {
-  return crypto.createHash("sha256").update(`${LLM_MODEL}\n${prompt}`).digest("hex");
+function answerKey(prompt, model = DEFAULT_MODEL) {
+  return crypto.createHash("sha256").update(`${model}\n${prompt}`).digest("hex");
 }
 
 
 function createReportService(runtime) {
  const {pool, fetchImpl: fetch, authHeaders} = runtime;
- const {embedderUrl: EMBEDDER_URL, llmUrl: LLM_URL, tradeApiUrl: TRADE_API_URL} = runtime.config;
- // Legacy messages contain user questions and upstream errors; log only a safe event.
- const log = () => runtime.logger('legacy_operation');
-// Company names people type, so "Who sold Microsoft stock?" searches Microsoft's documents only.
-const COMPANY_NAMES = { AAPL: ["apple"], MSFT: ["microsoft"], NVDA: ["nvidia"], AMZN: ["amazon"], JPM: ["jpmorgan", "jp morgan"] };
+ const {embedderUrl: EMBEDDER_URL, tradeApiUrl: TRADE_API_URL} = runtime.config;
+ // Messages would contain user questions and upstream errors; log only a safe event.
+ const log = () => runtime.logger('report_operation');
 
 // The tickers a question is about: every ticker or company name in the question ("Compare Apple and Microsoft"),
 // else the report open on the page, else [] (search all companies).
+// Same matching rule as the Ask scope check (shared/companies.mjs), so "Who sold Microsoft stock?" searches Microsoft only.
 function detectTickers(query, fallback) {
-  const named = Object.entries(COMPANY_NAMES)
-    .filter(([ticker, names]) => new RegExp(`\\b${ticker}\\b`).test(query) || names.some((n) => new RegExp(`\\b${n}`, "i").test(query)))
-    .map(([ticker]) => ticker);
+  const named = tickersNamedIn(query);
   if (named.length) return named;
   const t = String(fallback || "").toUpperCase();
-  return COMPANY_NAMES[t] ? [t] : [];
+  return isSupportedTicker(t) ? [t] : [];
 }
 
 // Trim the question and cap its length so one request can't send a huge prompt downstream.
@@ -278,127 +279,42 @@ async function factsForTickers(query, tickers, {signal} = {}) {
   return { facts: join("facts"), summary: join("summary") };
 }
 
-// The prompt numbers each chunk so the answer can cite it as [1]..[5], the same numbers the page shows.
-// Facts (exact numbers computed in Python from XBRL, plus parsed House trades) come first as [F]: the model
-// copies numbers from there instead of doing arithmetic, which a 1B model gets wrong.
-// Answers are stored by a hash of the exact prompt + model. Ollama gives a slightly different answer when it
-// reuses its cache for a prompt it has seen before (the math runs in a different order), so "temperature 0"
-// alone isn't enough: the first answer and the repeat could differ. Storing the first answer makes every repeat
-// identical. The prompt contains the chunks, the [F] numbers and the question, so new data means a new key.
-async function cachedGenerate(prompt) {
-  const key = answerKey(prompt);
-  await pool.query("CREATE TABLE IF NOT EXISTS answers (prompt_sha256 TEXT PRIMARY KEY, model TEXT, answer TEXT, created_at TIMESTAMPTZ DEFAULT now())");
-  const { rows } = await pool.query("SELECT answer FROM answers WHERE prompt_sha256 = $1", [key]);
-  if (rows.length) return { answer: rows[0].answer, cached: true };
-  const answer = await generate(prompt);
-  await pool.query("INSERT INTO answers (prompt_sha256, model, answer) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING", [key, LLM_MODEL, answer]);
-  return { answer, cached: false };
-}
-
-async function generate(prompt) {
-  const resp = await fetch(`${LLM_URL}/api/chat`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...(await authHeaders(LLM_URL)) },
-    body: JSON.stringify({
-      model: LLM_MODEL,
-      stream: false,
-      options: { temperature: 0, seed: 215 }, // no sampling randomness; see cachedGenerate for the rest
-      messages: [{ role: "user", content: prompt }],
-    }),
-  });
-  if (!resp.ok) throw new Error(`llm returned ${resp.status}`);
-  return (await resp.json()).message.content.replace(/\*\*/g, "").trim(); // the page shows plain text, so drop markdown bold
-}
-
-function summarize(rows) {
-  return rows.map((r) => `${r.source} (${r.similarity.toFixed(2)})`).join(", ");
-}
+// Typed errors, same shape as every other route: {error, code, retryable}.
+const fail = (res, status, error, code, retryable, extra = {}) => res.status(status).json({ error, code, retryable, ...extra });
+const TICKER_SHAPE = /^[A-Za-z][A-Za-z0-9.-]{0,9}$/;
 
 async function getReport(req, res) {
-  const ticker = String(req.params.ticker).toUpperCase();
-  if (!COMPANY_NAMES[ticker]) {
-    return res.status(404).json({ error: `${ticker} isn't one of the example stocks yet.`, tickers: Object.keys(COMPANY_NAMES) });
+  const raw = String(req.params.ticker);
+  if (!TICKER_SHAPE.test(raw)) return fail(res, 400, "Not a valid ticker symbol.", "invalid_ticker", false);
+  const ticker = raw.toUpperCase();
+  if (!isSupportedTicker(ticker)) {
+    return fail(res, 404, `${ticker} isn't one of the example stocks yet.`, "not_found", false, { tickers: [...TICKERS] });
   }
   try {
     const row = await report(ticker);
-    if (!row) return res.status(404).json({ error: "No report yet. Has data-processor finished?" });
-    log(`report ${ticker} [data ${row.data_version}]`);
+    if (!row) return fail(res, 404, "No report yet. Has data-processor finished?", "not_found", false);
+    log();
     res.json({ ...row.report, data_version: row.data_version });
-  } catch (err) {
-    log(`report ${ticker} failed: ${err.message}`);
-    res.status(500).json({ error: "Report failed, see logs/frontend-app.log." });
-  }
-}
-
-// Every House trade the trade-matcher model linked to this ticker (all PTRs since 2025, not just the 23 in the
-// MS2 pull), including rows that never printed the ticker. Unsure matches are passed through flagged.
-async function tickerTrades(req, res) {
-  const ticker = String(req.params.ticker).toUpperCase().replace(/[^A-Z.]/g, "").slice(0, 6);
-  if (!TRADE_API_URL) return res.status(503).json({ error: "trade-matcher API not configured" });
-  try {
-    const url = `${TRADE_API_URL}/trades/${ticker}?limit=200`;
-    const resp = await fetch(url, { headers: await authHeaders(TRADE_API_URL), signal: AbortSignal.timeout(20000) });
-    if (!resp.ok) throw new Error(`trade-matcher ${resp.status}`);
-    const body = await resp.json();
-    log(`trades ${ticker} -> ${body.count} matched [${body.predictions_version}]`);
-    res.json(body);
-  } catch (err) {
-    log(`trades ${ticker} failed: ${err.message}`);
-    res.status(502).json({ error: "trade-matcher unavailable" });
+  } catch {
+    log();
+    fail(res, 503, "The report database is unavailable. Try again.", "unavailable", true);
   }
 }
 
 async function search(req, res) {
   const query = cleanQuery(req.body?.query);
-  if (!query) return res.status(400).json({ error: "Type a question first." });
-
+  if (!query) return fail(res, 400, "Type a question first.", "invalid_input", false);
   try {
     const tickers = detectTickers(query, req.body?.ticker);
     const rows = await retrieve(query, tickers);
-    const dataVersion = rows[0]?.data_version;
-    log(`search "${query}" [tickers ${tickers.join(",") || "all"}, data ${dataVersion}] -> ${summarize(rows)}`);
-    res.json({ query, tickers, data_version: dataVersion, results: rows });
-  } catch (err) {
-    log(`search "${query}" failed: ${err.message}`);
-    res.status(500).json({ error: "Search failed, see logs/frontend-app.log." });
+    log();
+    res.json({ query, tickers, data_version: rows[0]?.data_version, results: rows });
+  } catch {
+    log();
+    fail(res, 503, "Search is unavailable. Try again.", "unavailable", true);
   }
 }
 
-async function ask(req, res) {
-  const query = cleanQuery(req.body?.query);
-  if (!query) return res.status(400).json({ error: "Type a question first." });
-
-  const tickers = detectTickers(query, req.body?.ticker);
-  let rows, facts, tradeSum;
-  try {
-    rows = await retrieve(query, tickers);
-    ({ facts, summary: tradeSum } = await factsForTickers(query, tickers));
-  } catch (err) {
-    log(`ask "${query}" search failed: ${err.message}`);
-    return res.status(500).json({ error: "Search failed, see logs/frontend-app.log." });
-  }
-  const dataVersion = rows[0]?.data_version;
-
-  // If the LLM is down, still return the passages so the page shows something useful.
-  try {
-    const started = Date.now();
-    const { answer, cached } = await cachedGenerate(buildPrompt(query, rows, facts));
-    log(`ask "${query}" [tickers ${tickers.join(",") || "all"}, data ${dataVersion}] -> ${summarize(rows)} -> ` +
-        `${cached ? "stored answer" : "new answer"} in ${Date.now() - started} ms: ${answer}`);
-    res.json({
-      query, tickers, data_version: dataVersion, model: LLM_MODEL, trade_summary: tradeSum, answer, cached,
-      facts: facts || null, results: rows,
-    });
-  } catch (err) {
-    log(`ask "${query}" llm failed: ${err.message}`);
-    res.json({
-      query, tickers, data_version: dataVersion, trade_summary: tradeSum, answer: null, facts: facts || null,
-      error: "The answer model is unavailable; showing passages only.", results: rows,
-    });
-  }
-}
-
-
- return {report, retrieve, getReport, search, legacyChat: {ask}, legacyMembers: {tickerTrades}, cleanQuery, buildPrompt, detectTickers, factsFor, mergeResults, answerKey, MAX_QUERY_CHARS, parseAmount, money, tradeKind, tradeStats, tradeSummary, fetchMatchedTrades, factsWithTrades, factsForTickers};
+ return {report, retrieve, getReport, search, cleanQuery, buildPrompt, detectTickers, factsFor, mergeResults, answerKey, MAX_QUERY_CHARS, parseAmount, money, tradeKind, tradeStats, tradeSummary, fetchMatchedTrades, factsWithTrades, factsForTickers};
 }
 module.exports = {createReportService, buildPrompt, answerKey};

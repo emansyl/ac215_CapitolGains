@@ -4,20 +4,40 @@ const fs = require('node:fs');
 const {safeLogger} = require('./runtime.cjs');
 // Client routes that may receive index.html on a direct visit or reload. Everything else 404s.
 const CLIENT_ROUTE = /^\/(?:members(?:\/[^/]+)?|companies(?:\/[^/]+)?)?\/?$/;
+// Security headers for every response (no helmet dependency). The CSP fits the Vite build: one module script and
+// one stylesheet from /assets, styles set through the CSSOM (React style props), fetch/SSE to the same origin only.
+const CSP = ["default-src 'self'", "script-src 'self'", "style-src 'self'", "img-src 'self' data:", "font-src 'self'",
+ "connect-src 'self'", "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'"].join('; ');
+const SECURITY_HEADERS = Object.freeze({
+ 'Content-Security-Policy': CSP,
+ 'X-Content-Type-Options': 'nosniff',
+ 'Referrer-Policy': 'strict-origin-when-cross-origin',
+ 'X-Frame-Options': 'DENY',
+ 'Cross-Origin-Opener-Policy': 'same-origin',
+ 'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), interest-cohort=()',
+});
 const notFound = res => res.status(404).json({error:'Not found.',code:'not_found',retryable:false});
-function createApp({reports, chat, members, logger, staticDir, publicConfig = {demo_data:false}} = {}) {
+function createApp({reports, chat, members, health, openapi, askLimiter, logger, staticDir, publicConfig = {demo_data:false}} = {}) {
  const app = express();
  app.disable('x-powered-by');
+ // Cloud Run puts one proxy in front: trust exactly that hop, so req.ip is the client from X-Forwarded-For.
+ app.set('trust proxy', 1);
  const log = safeLogger(logger);
  const handler = fn => (req,res,next) => Promise.resolve().then(() => fn(req,res,next)).catch(next);
  const config = Object.freeze({demo_data: publicConfig?.demo_data === true});
+ app.use((req,res,next) => { res.set(SECURITY_HEADERS); next(); });
  app.use(express.json({limit:'16kb'}));
  app.get('/health', (req,res) => res.json({status:'ok'}));
+ if (health?.handler) app.get('/api/health', handler(health.handler));
+ // Read-only API description (openapi.yaml, parsed once by the caller).
+ if (openapi) app.get('/api/openapi.json', (req,res) => res.set('Cache-Control','public, max-age=300').json(openapi));
  app.get('/api/config', (req,res) => res.set('Cache-Control','no-store').json(config));
  if (reports?.getReport) app.get('/api/report/:ticker', handler(reports.getReport));
  if (reports?.search) app.post('/api/search', handler(reports.search));
- if (chat?.ask) app.post('/api/ask', handler(chat.ask));
- if (chat?.stream) app.post('/api/ask/stream', handler(chat.stream));
+ // Only the Ask routes are rate limited (each can hold an LLM slot for up to 90 s).
+ const limit = askLimiter?.middleware || ((req,res,next) => next());
+ if (chat?.ask) app.post('/api/ask', limit, handler(chat.ask));
+ if (chat?.stream) app.post('/api/ask/stream', limit, handler(chat.stream));
  if (members?.router) app.use('/api/members', members.router);
  if (members?.tickerTrades) app.get('/api/trades/:ticker', handler(members.tickerTrades));
  if (members?.activity) app.get('/api/activity', handler(members.activity));
@@ -53,4 +73,4 @@ function createApp({reports, chat, members, logger, staticDir, publicConfig = {d
  });
  return app;
 }
-module.exports = {createApp, CLIENT_ROUTE};
+module.exports = {createApp, CLIENT_ROUTE, SECURITY_HEADERS};

@@ -1,6 +1,7 @@
 import React,{useId} from 'react';
 import {Link,useLocation} from 'react-router-dom';
 import {SourceLink} from './SourceLink';
+import {TICKERS} from '../../shared/companies.mjs';
 
 // One color per trade type, reused everywhere (validated for color-blind separation on white).
 // "Unclear" = type not reliably extracted from a scanned filing; it is always shown, never dropped.
@@ -72,7 +73,7 @@ export function MonthlyColumns({monthly,title='Trades per month'}){
   </figure>;
 }
 
-const SUPPORTED=['AAPL','AMZN','JPM','MSFT','NVDA'];
+const SUPPORTED=TICKERS;
 export function TopTickers({items,title='Most-traded tickers'}){
   const max=Math.max(1,...items.map(t=>t.total));
   return <figure className="chart">
