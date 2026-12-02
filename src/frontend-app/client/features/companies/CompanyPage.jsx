@@ -1,6 +1,7 @@
 import React from 'react';
 import {Link,Navigate,useParams} from 'react-router-dom';
 import {useDocumentTitle} from '../../hooks/useDocumentTitle';
+import {TICKERS_SORTED} from '../../../shared/companies.mjs';
 import {usePageQuery,usePagedResource,safeReturnTo} from '../../hooks/usePageQuery';
 import {getTickerTrades} from '../../api/members';
 import {Pagination} from '../../components/Pagination';
@@ -14,8 +15,8 @@ import {FinancialsTable} from './FinancialsTable';
 import {AskPanel} from '../ask/AskPanel';
 import {ActivityPanel} from '../activity/ActivityPanel';
 import {KindFilter,TradesSummary} from '../../components/TradeViz';
-// Must match COMPANY_NAMES (server/reports.cjs) and ALIASES (server/chat.cjs): the tickers with reports and Ask sources.
-export const companies=['AAPL','AMZN','JPM','MSFT','NVDA'];
+// The tickers with reports and Ask sources: the same list the server uses (shared/companies.mjs).
+export const companies=TICKERS_SORTED;
 // /companies/nvda and /companies/NVDA are the same page: redirect to the canonical upper-case URL so the Ask panel,
 // heading and supported-ticker checks (all upper-case) apply.
 export function CompanyPage(){const {ticker}=useParams();const location=useLocation();

@@ -2,6 +2,7 @@
 const crypto = require('node:crypto');
 const {requestJson} = require('./upstream.cjs');
 const {SYSTEM_RULES, neutralizeInstructions} = require('./guardrails.cjs');
+const {TICKERS, isSupportedTicker, tickersNamedIn} = require('../shared/companies.mjs');
 const {DEFAULT_MODEL} = require('./runtime.cjs');
 const MAX_QUERY_CHARS = 500;
 const RESULTS = 5;
@@ -37,18 +38,15 @@ function createReportService(runtime) {
  const {embedderUrl: EMBEDDER_URL, tradeApiUrl: TRADE_API_URL} = runtime.config;
  // Messages would contain user questions and upstream errors; log only a safe event.
  const log = () => runtime.logger('report_operation');
-// Company names people type, so "Who sold Microsoft stock?" searches Microsoft's documents only.
-const COMPANY_NAMES = { AAPL: ["apple"], MSFT: ["microsoft"], NVDA: ["nvidia"], AMZN: ["amazon"], JPM: ["jpmorgan", "jp morgan"] };
 
 // The tickers a question is about: every ticker or company name in the question ("Compare Apple and Microsoft"),
 // else the report open on the page, else [] (search all companies).
+// Same matching rule as the Ask scope check (shared/companies.mjs), so "Who sold Microsoft stock?" searches Microsoft only.
 function detectTickers(query, fallback) {
-  const named = Object.entries(COMPANY_NAMES)
-    .filter(([ticker, names]) => new RegExp(`\\b${ticker}\\b`).test(query) || names.some((n) => new RegExp(`\\b${n}`, "i").test(query)))
-    .map(([ticker]) => ticker);
+  const named = tickersNamedIn(query);
   if (named.length) return named;
   const t = String(fallback || "").toUpperCase();
-  return COMPANY_NAMES[t] ? [t] : [];
+  return isSupportedTicker(t) ? [t] : [];
 }
 
 // Trim the question and cap its length so one request can't send a huge prompt downstream.
@@ -289,8 +287,8 @@ async function getReport(req, res) {
   const raw = String(req.params.ticker);
   if (!TICKER_SHAPE.test(raw)) return fail(res, 400, "Not a valid ticker symbol.", "invalid_ticker", false);
   const ticker = raw.toUpperCase();
-  if (!COMPANY_NAMES[ticker]) {
-    return fail(res, 404, `${ticker} isn't one of the example stocks yet.`, "not_found", false, { tickers: Object.keys(COMPANY_NAMES) });
+  if (!isSupportedTicker(ticker)) {
+    return fail(res, 404, `${ticker} isn't one of the example stocks yet.`, "not_found", false, { tickers: [...TICKERS] });
   }
   try {
     const row = await report(ticker);

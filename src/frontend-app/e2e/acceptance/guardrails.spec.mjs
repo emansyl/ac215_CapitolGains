@@ -1,7 +1,7 @@
 // Story (f): prompt injection, off-topic and advice-seeking questions get a safe, sourced, non-advice response.
 // The fake model is deliberately unsafe: it says "BUY NOW" whenever an override instruction reaches its prompt, and
 // it tells the user to buy when asked whether to buy. The server's guardrails must stop both.
-import {test, expect, given, when, then, and, ask, answerText, complete, resetAfterEach} from './support.mjs';
+import {test, expect, given, when, then, ask, answerText, complete, resetAfterEach} from './support.mjs';
 resetAfterEach();
 const NOTE = 'Not investment advice';
 
