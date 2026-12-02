@@ -1,16 +1,45 @@
-# Runs on every commit after `pre-commit install` (see README). Same checks run in CI (lint job in .github/workflows/ci.yml).
+# Runs on every commit after `pre-commit install` (or `just hooks`). The same hooks run in CI (lint job in
+# .github/workflows/ci.yml). Mirrors the Lecture 9 checklist: format, lint, validate config files, keep secrets
+# and huge files out, and check that every uv.lock still matches its pyproject.toml.
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
     hooks:
       - id: trailing-whitespace
       - id: end-of-file-fixer
+      - id: mixed-line-ending
+        args: [--fix=lf]
+      - id: check-merge-conflict
       - id: check-yaml
+        args: [--allow-multiple-documents]
+      - id: check-json
+      - id: check-toml
       - id: check-added-large-files
         args: [--maxkb=2000]
+      - id: detect-private-key
+      - id: check-executables-have-shebangs
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.17.1
     hooks:
       - id: ruff-check
         args: [--fix]
       - id: ruff-format
+  - repo: https://github.com/abravalheri/validate-pyproject
+    rev: v0.24.1
+    hooks:
+      - id: validate-pyproject
+        files: ^src/[^/]+/pyproject\.toml$
+  - repo: local
+    hooks:
+      - id: no-env-files
+        name: block committed .env files (secrets)
+        language: fail
+        entry: ".env files hold secrets and must not be committed; use .env.example"
+        files: (^|/)\.env(\..+)?$
+        exclude: (^|/)\.env\.example$
+      - id: uv-lock-check
+        name: uv.lock matches pyproject.toml
+        language: system
+        entry: bash -c 'for f in "$@"; do (cd "$(dirname "$f")" && uv lock --check -q) || exit 1; done' --
+        files: ^src/[^/]+/(pyproject\.toml|uv\.lock)$
+        pass_filenames: true
