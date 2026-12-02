@@ -27,6 +27,9 @@ class FakeBlob:
     def upload_from_filename(self, path):
         self.store[self.key] = Path(path).read_bytes()
 
+    def exists(self):
+        return self.key in self.store
+
     def download_as_bytes(self):
         if self.key not in self.store:
             raise FileNotFoundError(f"gs://{self.key[0]}/{self.name}")  # google.api_core NotFound stand-in

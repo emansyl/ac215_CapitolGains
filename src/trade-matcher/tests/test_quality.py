@@ -186,3 +186,33 @@ def test_candidate_without_metrics_is_an_error_not_a_promotion(tmp_path, served)
     with pytest.raises(FileNotFoundError):
         _promote(str(tmp_path / "empty"), served, tmp_path / "decision", min_f1=0.5)
     assert served.read_bytes() == before
+
+
+@pytest.mark.integration
+def test_unreadable_pointer_fails_closed_instead_of_promoting(tmp_path):
+    """A pointer that exists but can't be parsed must stop the step, not count as "no production model"."""
+    pointer = tmp_path / "production.json"
+    pointer.write_text("{not json")
+    before = pointer.read_bytes()
+    with pytest.raises(json.JSONDecodeError):
+        _promote(_model(tmp_path, "candidate", 0.99), pointer, tmp_path / "decision", min_f1=0.5)
+    assert pointer.read_bytes() == before
+
+
+@pytest.mark.integration
+def test_served_model_without_metrics_falls_back_to_the_pointers_recorded_metrics(tmp_path):
+    """If the served model's metrics.json is gone, the F1 recorded in the pointer still guards production."""
+    pointer = tmp_path / "production.json"
+    pointer.write_text(json.dumps({"model_uri": str(tmp_path / "gone"), "test": {"f1": 0.84}}))
+    before = pointer.read_bytes()
+    assert not _promote(_model(tmp_path, "weaker", 0.70), pointer, tmp_path / "decision", min_f1=0.5)
+    assert pointer.read_bytes() == before
+    assert _promote(_model(tmp_path, "better", 0.90), pointer, tmp_path / "decision", min_f1=0.5)
+
+
+@pytest.mark.integration
+def test_served_model_without_any_metrics_refuses(tmp_path):
+    pointer = tmp_path / "production.json"
+    pointer.write_text(json.dumps({"model_uri": str(tmp_path / "gone")}))
+    with pytest.raises(RuntimeError, match="no metrics"):
+        _promote(_model(tmp_path, "candidate", 0.99), pointer, tmp_path / "decision", min_f1=0.5)

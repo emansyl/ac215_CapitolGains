@@ -141,19 +141,33 @@ def should_promote(candidate: dict, current: dict | None, min_f1: float = 0.0) -
     old = current["test"]
     if new["f1"] < old["f1"]:
         return False, f"f1 {new['f1']} < current {old['f1']}"
-    if new["wrong_ticker_rate"] > old["wrong_ticker_rate"] + 0.01:
+    if "wrong_ticker_rate" in old and new["wrong_ticker_rate"] > old["wrong_ticker_rate"] + 0.01:
         return False, f"wrong-ticker rate {new['wrong_ticker_rate']} > current {old['wrong_ticker_rate']}"
     return True, f"f1 {new['f1']} >= current {old['f1']}"
 
 
+def served_metrics(pointer_uri: str) -> dict | None:
+    """Metrics of the model production.json points at; None only when there is no pointer at all.
+
+    Fails closed: a pointer that exists but cannot be read (bad JSON, storage error) raises, so the pipeline step
+    fails instead of treating the served model as absent and promoting a weaker candidate. If the served model's
+    own metrics.json is gone, the test metrics recorded in the pointer at promotion time are used instead."""
+    if not storage.exists(pointer_uri):
+        log.info(f"no production pointer at {pointer_uri}: first model")
+        return None
+    pointer = json.loads(storage.read_text(pointer_uri))
+    if storage.exists(f"{pointer['model_uri'].rstrip('/')}/metrics.json"):
+        return read_metrics(pointer["model_uri"])
+    else:
+        if "f1" not in pointer.get("test", {}):
+            raise RuntimeError(f"served model {pointer['model_uri']} has no metrics and the pointer records none")
+        log.warning(f"served model {pointer['model_uri']} has no metrics.json; using the pointer's recorded metrics")
+        return {"test": pointer["test"]}
+
+
 def cmd_promote(args):
     candidate = read_metrics(args.candidate)
-    current = None
-    try:
-        pointer = json.loads(storage.read_text(args.pointer))
-        current = read_metrics(pointer["model_uri"])
-    except Exception:  # noqa: BLE001 - any unreadable pointer means no current model
-        log.info(f"no readable production pointer at {args.pointer}")
+    current = served_metrics(args.pointer)
     ok, reason = should_promote(candidate, current, args.min_f1)
     if ok:
         storage.write_text(args.pointer, json.dumps({"model_uri": args.candidate, "test": candidate["test"]}, indent=2))
