@@ -1,0 +1,104 @@
+{
+  "/activity": {
+    "get": {
+      "parameters": [
+        "query:member_id",
+        "query:ticker",
+        "query:version"
+      ],
+      "request_body": false,
+      "responses": [
+        "200",
+        "422"
+      ]
+    }
+  },
+  "/health": {
+    "get": {
+      "parameters": [],
+      "request_body": false,
+      "responses": [
+        "200"
+      ]
+    }
+  },
+  "/match": {
+    "post": {
+      "parameters": [],
+      "request_body": true,
+      "responses": [
+        "200",
+        "422"
+      ]
+    }
+  },
+  "/match/batch": {
+    "post": {
+      "parameters": [],
+      "request_body": true,
+      "responses": [
+        "200",
+        "422"
+      ]
+    }
+  },
+  "/members": {
+    "get": {
+      "parameters": [
+        "query:limit",
+        "query:offset",
+        "query:query",
+        "query:sort",
+        "query:version"
+      ],
+      "request_body": false,
+      "responses": [
+        "200",
+        "422"
+      ]
+    }
+  },
+  "/members/{member_id}/trades": {
+    "get": {
+      "parameters": [
+        "path:member_id",
+        "query:kind",
+        "query:limit",
+        "query:offset",
+        "query:ticker",
+        "query:version"
+      ],
+      "request_body": false,
+      "responses": [
+        "200",
+        "422"
+      ]
+    }
+  },
+  "/model": {
+    "get": {
+      "parameters": [],
+      "request_body": false,
+      "responses": [
+        "200"
+      ]
+    }
+  },
+  "/trades/{ticker}": {
+    "get": {
+      "parameters": [
+        "path:ticker",
+        "query:include_unsure",
+        "query:kind",
+        "query:limit",
+        "query:offset",
+        "query:version"
+      ],
+      "request_body": false,
+      "responses": [
+        "200",
+        "422"
+      ]
+    }
+  }
+}

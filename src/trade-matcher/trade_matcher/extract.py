@@ -25,6 +25,7 @@ import shutil
 import statistics
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 from pypdf import PdfReader
 
@@ -205,10 +206,10 @@ def remove_grid(gray, line_px: int = 60):
     import cv2
     import numpy as np
 
-    ink = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY_INV | cv2.THRESH_OTSU)[1]
-    horizontal = cv2.morphologyEx(ink, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (line_px, 1)))
+    ink: Any = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY_INV | cv2.THRESH_OTSU)[1]
+    horizontal: Any = cv2.morphologyEx(ink, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (line_px, 1)))
     vertical = cv2.morphologyEx(ink, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (1, line_px)))
-    lines = cv2.dilate(horizontal | vertical, np.ones((3, 3), np.uint8))
+    lines: Any = cv2.dilate(horizontal | vertical, np.ones((3, 3), np.uint8))
     return 255 - (ink & ~lines)
 
 
@@ -233,13 +234,13 @@ def upright_turns(page) -> int:
     from PIL import Image
 
     small = _gray(page, 100)
-    scores = {}
+    scores: dict[int, int] = {}
     for k in (1, 3, 0, 2):  # sideways first: most paper PTRs are printed landscape
         img = Image.fromarray(remove_grid(np.rot90(small, k).copy(), line_px=20))
         scores[k] = _readable_words(
             pytesseract.image_to_data(img, output_type=pytesseract.Output.DICT, config="--psm 11")
         )
-    return max(scores, key=scores.get)
+    return max(scores, key=lambda k: scores[k])
 
 
 def ocr_words(pdf_path: Path, dpi: int = 300) -> list[list[dict]]:

@@ -3,6 +3,8 @@ import pytest
 from trade_matcher.evaluate import evaluate, score
 from trade_matcher.prompt import build_prompt, parse_output, target
 
+pytestmark = pytest.mark.unit
+
 
 @pytest.mark.parametrize(
     "raw, ticker",

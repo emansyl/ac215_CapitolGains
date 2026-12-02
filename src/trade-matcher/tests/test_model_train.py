@@ -10,7 +10,10 @@ from trade_matcher.dataset import write_jsonl
 from trade_matcher.model import collate, encode_example, generate
 from trade_matcher.prompt import build_prompt
 
+pytestmark = pytest.mark.smoke  # every test here runs the tiny random-weight model: does it *run*?
 
+
+@pytest.mark.unit
 def test_prompt_tokens_are_masked_out_of_the_loss(tiny):
     _, tok = tiny
     enc = encode_example(tok, {"input": "Apple Inc.", "asset_type_code": "ST", "label": "AAPL"}, max_len=256)
@@ -20,12 +23,14 @@ def test_prompt_tokens_are_masked_out_of_the_loss(tiny):
     assert tok.decode(enc["input_ids"][n_prompt:], skip_special_tokens=True) == " AAPL\n"
 
 
+@pytest.mark.unit
 def test_long_prompts_are_truncated_but_keep_the_answer(tiny):
     _, tok = tiny
     enc = encode_example(tok, {"input": "x" * 1000, "label": "AAPL"}, max_len=64)
     assert len(enc["input_ids"]) == 64 and enc["labels"][-1] == tok.eos_token_id
 
 
+@pytest.mark.unit
 def test_collate_pads_right(tiny):
     _, tok = tiny
     a = encode_example(tok, {"input": "A", "label": "A"}, 128)
@@ -36,6 +41,7 @@ def test_collate_pads_right(tiny):
     assert batch["labels"][0, len(a["input_ids"]) :].eq(-100).all()
 
 
+@pytest.mark.unit
 def test_generate_returns_text_and_a_probability(tiny):
     model, tok = tiny
     out = generate(
@@ -56,6 +62,7 @@ def data_dir(tmp_path):
 
 
 @pytest.mark.slow
+@pytest.mark.integration
 def test_smoke_train_writes_adapter_metrics_and_resumes(data_dir, tmp_path, monkeypatch):
     """Smoke test: a few gradient steps end to end, W&B offline. Then resume from the epoch checkpoint."""
     monkeypatch.setenv("WANDB_MODE", "offline")
@@ -102,6 +109,7 @@ def test_smoke_train_writes_adapter_metrics_and_resumes(data_dir, tmp_path, monk
 
 
 @pytest.mark.slow
+@pytest.mark.integration
 def test_finetuned_matcher_loads_the_saved_model(data_dir, tmp_path, monkeypatch, rules):
     monkeypatch.setenv("WANDB_MODE", "offline")
     monkeypatch.setenv("WANDB_DIR", str(tmp_path))
@@ -140,6 +148,7 @@ def test_finetuned_matcher_loads_the_saved_model(data_dir, tmp_path, monkeypatch
     assert hard.unsure  # a random model is never confident enough, so its answer is flagged
 
 
+@pytest.mark.unit
 def test_int8_quantization_compresses_the_blocks_and_still_generates():
     import torch
 

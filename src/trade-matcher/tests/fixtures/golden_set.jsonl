@@ -1,0 +1,45 @@
+{"input": "Apple Inc. - Common Stock", "asset_type_code": "ST", "label": "AAPL", "category": "plain"}
+{"input": "NVIDIA Corporation - Common Stock", "asset_type_code": "ST", "label": "NVDA", "category": "plain"}
+{"input": "Tesla, Inc. - Common Stock", "asset_type_code": "ST", "label": "TSLA", "category": "plain"}
+{"input": "Netflix, Inc. - Common Stock", "asset_type_code": "ST", "label": "NFLX", "category": "plain"}
+{"input": "Walmart Inc. - Common Stock", "asset_type_code": "ST", "label": "WMT", "category": "plain"}
+{"input": "Palantir Technologies Inc. - Class A Common Stock", "asset_type_code": "ST", "label": "PLTR", "category": "plain"}
+{"input": "Microsoft Corporation - Common Stock", "asset_type_code": "ST", "label": "MSFT", "category": "suffix"}
+{"input": "Amazon.com, Inc. - Common Stock", "asset_type_code": "ST", "label": "AMZN", "category": "suffix"}
+{"input": "JPMorgan Chase & Co. Common Stock", "asset_type_code": "ST", "label": "JPM", "category": "suffix"}
+{"input": "Johnson & Johnson Common Stock", "asset_type_code": "ST", "label": "JNJ", "category": "suffix"}
+{"input": "Procter & Gamble Company (The) Common Stock", "asset_type_code": "ST", "label": "PG", "category": "suffix"}
+{"input": "Walt Disney Company (The) Common Stock", "asset_type_code": "ST", "label": "DIS", "category": "suffix"}
+{"input": "Home Depot, Inc. (The) Common Stock", "asset_type_code": "ST", "label": "HD", "category": "suffix"}
+{"input": "Goldman Sachs Group, Inc. (The) Common Stock", "asset_type_code": "ST", "label": "GS", "category": "suffix"}
+{"input": "Bank of America Corporation Common Stock", "asset_type_code": "ST", "label": "BAC", "category": "suffix"}
+{"input": "Eli Lilly and Company Common Stock", "asset_type_code": "ST", "label": "LLY", "category": "suffix"}
+{"input": "Costco Wholesale Corporation - Common Stock", "asset_type_code": "ST", "label": "COST", "category": "suffix"}
+{"input": "Zions Bancorporation N.A. - Common Stock", "asset_type_code": "ST", "label": "ZION", "category": "suffix"}
+{"input": "Berkshire Hathaway Inc. New - Class B", "asset_type_code": "ST", "label": "BRK.B", "category": "share_class"}
+{"input": "Alphabet Inc. - Class A Common Stock", "asset_type_code": "ST", "label": "GOOGL", "category": "share_class"}
+{"input": "Alphabet Inc. - Class C Capital Stock", "asset_type_code": "ST", "label": "GOOG", "category": "share_class"}
+{"input": "Meta Platforms, Inc. - Class A Common Stock", "asset_type_code": "ST", "label": "META", "category": "share_class"}
+{"input": "Visa Inc. - Class A Common Stock", "asset_type_code": "ST", "label": "V", "category": "share_class"}
+{"input": "Taiwan Semiconductor Manufacturing Company Ltd. - American Depositary Shares", "asset_type_code": "ST", "label": "TSM", "category": "adr"}
+{"input": "ASML Holding N.V. - New York Registry Shares", "asset_type_code": "ST", "label": "ASML", "category": "adr"}
+{"input": "Novo Nordisk A/S - American Depositary Shares", "asset_type_code": "ST", "label": "NVO", "category": "adr"}
+{"input": "Alibaba Group Holding Limited - American Depositary Shares", "asset_type_code": "ST", "label": "BABA", "category": "adr"}
+{"input": "Toyota Motor Corporation - Sponsored ADR", "asset_type_code": "ST", "label": "TM", "category": "adr"}
+{"input": "Sony Group Corporation - ADR", "asset_type_code": "ST", "label": "SONY", "category": "adr"}
+{"input": "Mircosoft Corp - Common Stock", "asset_type_code": "ST", "label": "MSFT", "category": "typo"}
+{"input": "Nvidia Corp", "asset_type_code": "ST", "label": "NVDA", "category": "typo"}
+{"input": "Palantir Technolgies Inc. - Class A", "asset_type_code": "ST", "label": "PLTR", "category": "typo"}
+{"input": "Starbuck Corporation Common Stock", "asset_type_code": "ST", "label": "SBUX", "category": "typo"}
+{"input": "Lockheed Martin Corp.", "asset_type_code": "ST", "label": "LMT", "category": "typo"}
+{"input": "United States Treasury Bill 0% 03/15/2026", "asset_type_code": "GS", "label": "NONE", "category": "non_equity"}
+{"input": "US Treasury Note 4.25% 11/15/2034", "asset_type_code": "GS", "label": "NONE", "category": "non_equity"}
+{"input": "California St Go Bds 5.000% 10/01/2030", "asset_type_code": "GS", "label": "NONE", "category": "non_equity"}
+{"input": "New York City NY Transitional Finance Auth Rev Bds 4%", "asset_type_code": "GS", "label": "NONE", "category": "non_equity"}
+{"input": "Apple Inc. 3.85% Notes due 05/04/2043", "asset_type_code": "CS", "label": "NONE", "category": "non_equity"}
+{"input": "Vanguard 500 Index Fund Admiral Shares", "asset_type_code": "MF", "label": "NONE", "category": "non_equity"}
+{"input": "Fidelity Contrafund", "asset_type_code": "MF", "label": "NONE", "category": "non_equity"}
+{"input": "Goldman Sachs Financial Square Government Fund", "asset_type_code": "MF", "label": "NONE", "category": "non_equity"}
+{"input": "Bitcoin", "asset_type_code": "CT", "label": "NONE", "category": "non_equity"}
+{"input": "U.S. Treasury Bill", "asset_type_code": null, "label": "NONE", "category": "non_equity_untyped"}
+{"input": "BlackRock Municipal Bond Fund", "asset_type_code": null, "label": "NONE", "category": "non_equity_untyped"}

@@ -177,7 +177,7 @@ def cmd_predict(args):
     storage.write_text(args.out, "".join(json.dumps(r) + "\n" for r in rows))
     if args.latest_pointer:
         storage.write_text(args.latest_pointer, args.out)
-    by_method = {}
+    by_method: dict[str, int] = {}
     for r in rows:
         by_method[r["method"]] = by_method.get(r["method"], 0) + 1
     unsure = sum(r["unsure"] for r in rows)

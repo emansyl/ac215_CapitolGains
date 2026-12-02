@@ -69,7 +69,7 @@ def load(model_uri: str | None, predictions_uri: str | None, backend: str):
 
     def predictions():
         try:
-            load_predictions(predictions_uri)
+            load_predictions(predictions_uri or "")
         except Exception:
             log.exception("prediction startup load failed")
 
@@ -288,6 +288,7 @@ def activity(request: Request, member_id: str | None = None, ticker: str | None 
     conflict = _conflict(snapshot, version)
     if conflict:
         return conflict
+    scope: dict
     if member_id is not None:
         if member_id not in snapshot.members:
             raise HTTPException(404, "member unavailable in this snapshot")
