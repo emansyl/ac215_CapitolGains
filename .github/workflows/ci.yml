@@ -28,8 +28,9 @@ jobs:
       - run: uvx pre-commit run --all-files --show-diff-on-failure
 
   python-tests:
-    # Every Python service: pytest with a 50% line-coverage gate (MS4 requirement), JUnit + coverage reports as
-    # artifacts, and the coverage percentage in the run summary.
+    # Every Python service: pytest with a 70% line-coverage gate (MS4 asks 50%, MS5 asks 70%), JUnit + coverage
+    # reports as artifacts, and the coverage percentage plus test counts by type (Lecture 13 taxonomy) in the run
+    # summary. Tests are hermetic: no network, cloud credentials or model downloads.
     name: pytest (${{ matrix.service }})
     runs-on: ubuntu-latest
     env:
@@ -48,7 +49,7 @@ jobs:
           enable-cache: true
           cache-dependency-glob: src/${{ matrix.service }}/uv.lock
       - run: uv sync --frozen --all-extras
-      - run: uv run pytest -q --cov=. --cov-fail-under=50 --junitxml=test-results.xml --cov-report=term-missing --cov-report=xml --cov-report=html
+      - run: uv run pytest -q --cov=. --cov-fail-under=70 --junitxml=test-results.xml --cov-report=term-missing --cov-report=xml --cov-report=html
       - name: Coverage summary
         if: always()
         env:
@@ -59,10 +60,21 @@ jobs:
           service = os.environ["SERVICE"]
           try:
               rate = float(ET.parse("coverage.xml").getroot().get("line-rate")) * 100
-              print(f"- **{service}**: {rate:.1f}% line coverage (gate: 50%)")
+              print(f"- **{service}**: {rate:.1f}% line coverage (gate: 70%)")
           except Exception as exc:  # no report means the tests did not finish
               print(f"- **{service}**: no coverage report ({exc})")
           PY
+      - name: Test counts by type
+        if: always()
+        env:
+          SERVICE: ${{ matrix.service }}
+        run: |
+          row="| $SERVICE |"
+          for m in unit integration smoke quality property acceptance; do
+            n=$(uv run --frozen pytest --collect-only -q -m "$m" -p no:cacheprovider 2>/dev/null | grep -Eo '^[0-9]+ tests? (selected|collected)|^[0-9]+/[0-9]+ tests collected' | grep -Eo '^[0-9]+' | head -1)
+            row="$row ${n:-0} |"
+          done
+          { [ "$SERVICE" = data-collector ] && echo -e "\n| service | unit | integration | smoke | quality | property | acceptance |\n|---|---:|---:|---:|---:|---:|---:|"; echo "$row"; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -72,6 +84,52 @@ jobs:
             src/${{ matrix.service }}/coverage.xml
             src/${{ matrix.service }}/htmlcov
             src/${{ matrix.service }}/test-results.xml
+
+  typecheck:
+    # Static types (Lecture 13): mypy over each Python service's source, as configured in its pyproject.toml.
+    name: mypy (${{ matrix.service }})
+    runs-on: ubuntu-latest
+    env:
+      UV_PYTHON: '3.12'
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [data-collector, data-processor, trade-matcher, ml-pipeline, model-deploy]
+    defaults:
+      run:
+        working-directory: src/${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: src/${{ matrix.service }}/uv.lock
+      - run: uv sync --frozen --all-extras
+      - run: uv run --frozen mypy
+
+  security:
+    # Known-vulnerability scan of what ships: each Python service's production dependencies (pip-audit against the
+    # locked versions, dev/test groups excluded) and the frontend's runtime npm packages (high or critical fails).
+    name: dependency audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: pip-audit (production dependencies of every Python service)
+        run: |
+          status=0
+          for s in data-collector data-processor trade-matcher ml-pipeline model-deploy; do
+            echo "== $s"
+            (cd "src/$s" && uv export --frozen --no-dev --no-hashes --all-extras -q > "$RUNNER_TEMP/req-$s.txt")
+            uvx pip-audit --progress-spinner off --disable-pip --no-deps -r "$RUNNER_TEMP/req-$s.txt" || status=1
+          done
+          exit $status
+      - name: npm audit (frontend runtime dependencies)
+        working-directory: src/frontend-app
+        run: npm audit --omit=dev --audit-level=high
 
   node-tests:
     # Name must stay "node --test (frontend-app)": branch protection requires that exact check name.
@@ -203,7 +261,7 @@ jobs:
     # One stable check name for branch protection: green only when every job above succeeded.
     name: MS4 CI complete
     runs-on: ubuntu-latest
-    needs: [lint, python-tests, node-tests, browser-tests, deploy-scripts, docker-build, system-test, compose-system-tests]
+    needs: [lint, python-tests, typecheck, security, node-tests, browser-tests, deploy-scripts, docker-build, system-test, compose-system-tests]
     if: always()
     steps:
       - name: Check required job results
