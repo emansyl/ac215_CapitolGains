@@ -62,6 +62,8 @@ jobs:
         id: deploy
         run: |
           TAG="${GITHUB_SHA::7}" ./3_deploy.sh
+          # A previous automatic rollback pins traffic to an old revision; send it to the new one explicitly.
+          gcloud run services update-traffic frontend-app --project "$PROJECT_ID" --region "$REGION" --to-latest
           echo "site=$(gcloud run services describe frontend-app --region "$REGION" --format 'value(status.url)')" >> "$GITHUB_OUTPUT"
         working-directory: src/deployment
 
