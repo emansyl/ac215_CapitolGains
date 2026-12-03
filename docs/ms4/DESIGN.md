@@ -1,6 +1,6 @@
 # Milestone 4: Application Design Document
 
-CapitolGains answers two questions about a public company: what its SEC filings say about it, and which House members have reported trading its stock. This document describes the application as it exists on `main` on 2026-11-30: a React front end, an Express back end, two FastAPI services, two batch jobs, a vector database, a local LLM, and the training pipeline behind the trade-matcher model.
+CapitolGains answers two questions about a public company: what its SEC filings say about it, and which House members have reported trading its stock. Sections 1-7 describe the application as submitted on 2026-11-30; sections 8-11 and the answer guardrails were added on 2026-12-02. The application is a React front end, an Express back end, two FastAPI services, two batch jobs, a vector database, a local LLM, and the training pipeline behind the trade-matcher model.
 
 Everything runs locally with one command (`docker compose up --build`, then http://localhost:3000) and in the cloud on Cloud Run with Cloud SQL (live at https://frontend-app-64dmk7w5la-uc.a.run.app). The same images run in both places; only environment variables differ.
 
@@ -26,6 +26,10 @@ The Milestone 1 sketch was a single report page for one ticker: KPI cards, a 5-y
 
 ![MS1 mockup](../mockup.png)
 
+The MS2 build of that page, a single static HTML report with the Ask box on top:
+
+![MS2 report page](../evidence/app_report_page.png)
+
 The React app keeps that report as the **Companies** view and adds a **House Members** view, which is now the landing page (`/` redirects to `/members`). Two things changed the layout: the trade-matcher model (MS3) matches every row of every 2025-26 PTR to a ticker, so the app has trade data for far more members and companies than it has 10-K reports for, and the answer is now streamed, so the Ask panel shows sources and computed facts before the model writes anything.
 
 The screenshots below come from the Playwright evidence run in [`docs/evidence/frontend-react/`](../evidence/frontend-react/README.md). They are fixture-backed (synthetic members, a historical NVDA report fixture, a fake Ollama), which is why each one shows a "Demo data" badge. The same server modules and the same built client are used in production with that badge off.
@@ -48,13 +52,13 @@ More states (interrupted connection, no sources, unknown member, trade service d
 
 **Look up a company report.** `/companies/:ticker` shows the report computed by data-processor for one of the five supported tickers (AAPL, AMZN, JPM, MSFT, NVDA): KPI cards, revenue and net-margin trends, year-over-year flags and links to the XBRL facts and the 10-K, plus a Financials tab with the full 5-year table. Below it, "Matched ticker trades" lists every trade the model linked to the ticker, paginated. A ticker reached from a trade row that has no report (for example TSLA) still shows its trades; the report section says the report is unavailable and the Ask panel is hidden with a reason.
 
-**Ask a question and watch the answer stream.** On a company page the user types a question (capped at 500 characters). The panel moves through `retrieving` (status line "Retrieving sources…"), then shows the resolved tickers, the data snapshot, the computed facts and trade summary, and the numbered source passages, then `generating` as the model's text arrives token by token. `[F]` and `[1]`..`[5]` in the answer link to the facts block and the passages. **Stop** aborts the browser fetch, which cancels the model request on the server; the partial text stays with the message "Stopped. This answer is incomplete." and a **Retry** button starts a fresh attempt that replaces the old one. A dropped connection shows "Connection interrupted. Partial answer shown." with Retry. A question with no supporting passages or facts ends in a no-sources state; the app never invents an answer. On a member page the Ask panel is a collapsed disclosure that states it is not filtered to that member.
+**Ask a question and watch the answer stream.** On a company page the user types a question (capped at 500 characters). The panel moves through `retrieving` (status line "Retrieving sources…"), then shows the resolved tickers, the data snapshot, the computed facts and trade summary, and the numbered source passages, then `generating` as the model's text arrives token by token. `[F]` and `[1]`..`[5]` in the answer link to the facts block and the passages. **Stop** aborts the browser fetch, which cancels the model request on the server; the partial text stays with the message "Stopped. This answer is incomplete." and a **Retry** button starts a fresh attempt that replaces the old one. A dropped connection shows "Connection interrupted. Partial answer shown." with Retry. If retrieval finds no passages and no computed facts, the model is not called and the panel shows a no-sources state. On a member page the Ask panel is a collapsed disclosure that states it is not filtered to that member.
 
 Each independently fetched section (directory, member trades, report, ticker trades, answer) has its own loading, error and empty state, so a failed trade request does not hide a valid report.
 
 ## 2. Solution architecture
 
-The system has five kinds of parts: two batch jobs that pull and prepare data, three always-on model or data services, one web app, one external trade-matcher API, and the training pipeline that produces the model and predictions the API serves.
+Two batch jobs pull and prepare data; three always-on services hold the vectors, embed text and generate answers; the web app is the only thing the browser talks to; the trade-matcher API serves ticker matches and members' trades; and a training pipeline in the cloud produces the model and predictions that API serves.
 
 ```mermaid
 flowchart TB
@@ -157,13 +161,13 @@ GCP project `capitolgains-512204`, region `us-central1`. Scripts in [`src/deploy
 | Deployment | Cloud Run services and jobs, Cloud SQL, GCS, Secret Manager, Artifact Registry; bash scripts; GitHub Actions with WIF | `src/deployment/`, `.github/workflows/` |
 | Tests | pytest with coverage (Python), `node --test` (Express), Vitest + Testing Library (React), Playwright (browser flows), bash tests for deploy scripts | see [section 7](#7-code-organization) |
 
-### Design patterns the code actually uses
+### Design patterns
 
 **Numbers are computed in code; the model only writes prose.** `report_data.py` derives revenue, net income, net margin, operating cash flow and EPS for five fiscal years from XBRL, plus year-over-year flags, in plain Python. For a trade question, `reports.cjs` computes the trade statistics (count, date range, total bracket range, largest bracket and who traded in it, most active members) from the trade-matcher's rows and writes them as the first lines of the answer (`trade_summary`). The prompt hands Gemma the exact numbers as `[F]` and tells it not to calculate new ones, and the page shows the same `[F]` block under the answer so a reader can check the model against the numbers. This came from MS2 experience: a 1B model misplaces dates and ignores numbers in `[F]` for trade questions.
 
 **Deterministic answers, cached by prompt hash.** Generation runs at temperature 0 with a fixed seed, but Ollama still answered the same prompt differently the second time it saw it. So `answer-cache.cjs` stores each complete answer in the `answers` table under a SHA-256 of the model name and the exact prompt (`answerKey` in `reports.cjs`). The prompt contains the chunks, the facts and the question, so new data means a new key. Only complete, non-empty generations are cached, never a partial or aborted one, and cache failures are treated as optional (log and continue), so the database never blocks an answer.
 
-**Uncertain ticker matches are flagged and never shown as fact.** The trade-matcher returns `unsure: true` when the model's confidence is under 0.6 or when it names a ticker that is not in the SEC list; the rule baseline is always unsure except for explicit `(TICKER)` text. The UI marks these rows ("Ticker match uncertain", "Scanned filing") and the trade statistics record how many rows were unsure or came from OCR. OCR rows from scanned forms carry `ocr: true`, leave buy/sell and amount empty rather than guessing, and are never used as training labels.
+**Uncertain ticker matches are flagged and never shown as fact.** The trade-matcher returns `unsure: true` when the model's confidence is under 0.6 (picked on the validation split) or when it names a ticker that is not in the SEC list; the rule baseline is always unsure except for explicit `(TICKER)` text. The UI marks these rows ("Ticker match uncertain", "Scanned filing") and the trade statistics record how many rows were unsure or came from OCR. OCR rows from scanned forms carry `ocr: true`, leave buy/sell and amount empty rather than guessing, and are never used as training labels.
 
 **Content-hashed, atomically swapped prediction snapshot.** `member_index.py` builds immutable indexes (by member and by ticker) from the batch-prediction JSONL and publishes them as one `PredictionSnapshot` whose `snapshot_version` is `sha256:` of the file bytes. Member IDs are `m_` plus a hash of the normalized name and district, so they identify disclosure groups, not people. Page two of any list must carry the `version` it started from; if the snapshot was replaced in between, the API returns 409 and the client restarts from page one instead of mixing snapshots. Predictions load on their own thread so a slow download never delays `/match`.
 
@@ -324,6 +328,8 @@ All error bodies from the new routes are `{error, code, retryable}`. `/api/searc
 | Method and path | Request | Response | Errors |
 | --- | --- | --- | --- |
 | `GET /health` | none | `{status: "ok"}` | |
+| `GET /api/health` | none | `{status: "ok" \| "degraded", version, revision, upstreams{database, embedder, llm, trade_api: {ok, ms}}, checked_at}`. Probes run in parallel with a 4 s timeout each and are cached for 15 s | Always 200 while Express is up, so the post-deploy smoke test can read it |
+| `GET /api/openapi.json` | none | The Express API description, parsed from `openapi.yaml` (the contract tests validate responses against it) | |
 | `GET /api/config` | none | `{demo_data: boolean}` (always `false` in production) | |
 | `GET /api/report/:ticker` | path ticker | The report computed by data-processor: `company`, `fiscal_year`, `kpis[]`, `series{}`, `labels{}`, `flags[]`, `sources{xbrl, ten_k}`, `data_version` | 404 `{error, tickers[]}` for a ticker outside the five; 404 if data-processor has not loaded the row; 500 |
 | `POST /api/search` | `{query, ticker?}` | `{query, tickers[], data_version, results[]}` where each result has `doc_type, ticker, source, source_url, section, content, data_version, similarity` | 400 empty query; 500 |
@@ -332,6 +338,7 @@ All error bodies from the new routes are `{error, code, retryable}`. `/api/searc
 | `GET /api/members` | query `query` (≤100 chars), `limit` 1-100 (default 50), `offset`, `version` (required if offset > 0) | Proxied: `{members[{id, name, state_district, trade_count, latest_trade_date}], total, returned, has_more, limit, offset, predictions_version, snapshot_version}` | 422 `invalid_params`; 409 `snapshot_conflict` (+`snapshot_version`); 503 `unavailable`; 502, 504 |
 | `GET /api/members/:id/trades` | path `m_<64 hex>`; query `ticker`, `kind` (`buy`/`sell`/`exchange`), `limit` 1-500 (default 50), `offset`, `version` | Proxied: `{member{id, name, state_district}, trades[], total, returned, has_more, limit, offset, predictions_version, snapshot_version}`; each trade has `row_id, member_id, ticker, member, state_district, asset_text, txn_type, trade_date, notification_date, amount_range, owner, filing_url, unsure, ocr` plus the original prediction fields | 422 malformed id or params; 404 `not_found` (member not in snapshot); 409; 503 |
 | `GET /api/trades/:ticker` | path ticker; query `limit` 1-500 (default 200), `include_unsure`, `offset`, `version` | Proxied `/trades/{ticker}` page: `{ticker, count, total, returned, has_more, limit, offset, predictions_version, snapshot_version, trades[]}` | 422; 409; 503 when the API has no snapshot (`snapshot_version: null`); 502, 504 |
+| `GET /api/activity` | query `member_id` or `ticker` (not both), `version` | Proxied `/activity`: monthly buy/sell counts, top tickers and latest trades for everyone, one member or one ticker (the activity charts) | 422; 409; 503 |
 | any other `/api/*` | | 404 `{error, code: not_found}` | |
 | `GET /`, `/members`, `/members/:id`, `/companies`, `/companies/:ticker` | | `dist/index.html` (React app); hashed `/assets/*` are immutable | Unknown extensionless pages get the app shell with status 404; missing files are JSON 404 |
 
@@ -345,6 +352,7 @@ All error bodies from the new routes are `{error, code, retryable}`. `/api/searc
 | `POST /match/batch` | `{items: [MatchRequest × 1-100]}` | `[Match, ...]` | 422; 503 |
 | `GET /members` | `query` (≤100), `limit` 1-100 (50), `offset`, `version` (`sha256:<64 hex>`, required if offset > 0) | Directory page as above | 422 unknown or duplicate query params; 409 `{detail, snapshot_version}`; 503 `prediction snapshot unavailable` |
 | `GET /members/{member_id}/trades` | path `m_<64 hex>`; `ticker`, `kind`, `limit` 1-500 (50), `offset`, `version` | Member trade page as above | 422 invalid id, ticker or kind; 409; 404 `member unavailable in this snapshot`; 503 |
+| `GET /activity` | `member_id` or `ticker` (not both), `version` | Monthly buy/sell/unclear counts, top tickers, latest trades | 422; 409; 503 |
 | `GET /trades/{ticker}` | path ticker (any case); `limit` 1-500 (50), `include_unsure` (true), `offset`, `version` | Ticker trade page as above, newest first. With no snapshot loaded, 200 with `count: 0` and `predictions_version: null`, `snapshot_version: null` (the Express proxy turns this into 503) | 422; 409 |
 
 Internal services used by Express and data-processor but not by the browser: `model-deploy` exposes `GET /health` and `POST /embed {texts[], is_query}` returning `{vectors[][]}`; `llm` is a stock Ollama server (`POST /api/chat` with `stream: true`).
@@ -357,9 +365,10 @@ src/
 │   ├── client/                   React 19 browser code (ESM)
 │   │   ├── App.jsx, main.jsx     Routes: /members, /members/:id, /companies/:ticker
 │   │   ├── api/                  http.js (getJson, ApiError), members.js, stream.js (SSE parser)
-│   │   ├── hooks/                useAnswer.js (Ask state machine), usePageQuery.js, useResource.js
-│   │   ├── components/           AsyncState, Pagination, SourceLink, TradesTable, TrendChart
+│   │   ├── hooks/                useAnswer.js (Ask state machine), usePageQuery.js, useResource.js, useDocumentTitle.js
+│   │   ├── components/           AsyncState, Pagination, SourceLink, TradesTable, TradeViz, TrendChart
 │   │   ├── features/
+│   │   │   ├── activity/         ActivityPanel (buy/sell charts)
 │   │   │   ├── members/          MemberDirectory, MemberDetail, MemberFilters
 │   │   │   ├── companies/        CompanyPage, ReportOverview, FinancialsTable
 │   │   │   └── ask/              AskPanel, AnswerResult, SourcePassages
@@ -373,12 +382,22 @@ src/
 │   │   ├── ollama-stream.cjs     Incremental NDJSON reader for Ollama
 │   │   ├── answer-cache.cjs      answers table keyed by prompt hash
 │   │   ├── member-proxy.cjs      /api/members, /api/members/:id/trades, /api/trades/:ticker
-│   │   └── upstream.cjs          serviceError, withDeadline, abortable, requestJson
-│   ├── tests/                    node --test: app, chat, chat-routes, chat-stream, member-proxy, server, upstream
-│   │   ├── fixtures/             report.json (historical NVDA), predictions.jsonl, context.json
-│   │   └── ui/                   Vitest + Testing Library: app, ask, members, http, stream
-│   ├── e2e/                      Playwright: flows.spec.mjs, stream.spec.mjs, fixture-server.cjs, capture-evidence.mjs
-│   ├── scripts/image-smoke.sh    HTTP smoke test of the built image (CI)
+│   │   ├── upstream.cjs          serviceError, withDeadline, abortable, requestJson
+│   │   ├── guardrails.cjs        Prompt-injection neutralizing, citation and advice checks on answers
+│   │   ├── health.cjs            /api/health: probes database, embedder, LLM, trade API
+│   │   ├── openapi.cjs           Serves openapi.yaml as /api/openapi.json
+│   │   └── rate-limit.cjs        Per-client limit on the Ask routes (429 + Retry-After)
+│   ├── shared/companies.mjs      The five supported tickers, used by client and server
+│   ├── openapi.yaml              Express API contract
+│   ├── tests/                    node --test: app, chat, chat-routes, chat-stream, member-proxy, server, upstream,
+│   │   │                         health, rate-limit, contract, properties, quality
+│   │   ├── integration/          routes.test.js: HTTP tests against the seeded stack
+│   │   ├── e2e/                  system.spec.js: Playwright against the seeded stack
+│   │   ├── fixtures/             report.json (historical NVDA), predictions.jsonl, seed.sql, downstream.js
+│   │   └── ui/                   Vitest + Testing Library: app, ask, members, fixes, http, stream
+│   ├── e2e/                      Playwright against the fixture server: flows, stream, a11y, responsive;
+│   │                             acceptance/ (six user stories); fixture-server.cjs, capture-evidence.mjs
+│   ├── scripts/                  image-smoke.sh (built image, CI), live-smoke.sh (deployed site, after deploy)
 │   ├── Dockerfile, package.json, package-lock.json, vite.config.mjs, vitest.config.mjs, playwright.config.mjs
 │   └── README.md
 ├── trade-matcher/                Data science + FastAPI service (Python, uv)
@@ -424,17 +443,27 @@ docs/
 └── slides/
 
 scripts/run_tests.sh              Runs every service's tests (used by hand; CI runs the same per service)
+scripts/run_system_tests.sh       Seeded stack (docker-compose.ci.yml) + HTTP and Playwright system tests
+justfile                          One command per check: just lint, just typecheck, just test-unit, ...
 docker-compose.yml                The seven local containers
 .github/workflows/                ci.yml (tests, builds, image smoke), deploy.yml (merge to main -> Cloud Run), ml.yml (API deploy + Vertex runs)
 ```
 
 **Separation of concerns.** The browser code (`client/`) only speaks to same-origin `/api/*`. The back end (`server/`) owns retrieval, prompt construction, trade statistics, caching, streaming and the proxy to the trade-matcher, and is the only place credentials or private service URLs appear. The data science code (`trade-matcher/trade_matcher/`, `ml-pipeline/`) is independent of the web app: the same container runs extraction, dataset building, training, evaluation, promotion, batch prediction and the API, and the web app consumes only its HTTP interface. `data-collector` and `data-processor` are one-shot jobs with no runtime coupling to the web app beyond the database tables they write.
 
-**Where tests live.** Each service keeps its tests next to its code and CI runs them per service on every pull request (`ci.yml`): pytest with coverage for `data-collector`, `data-processor`, `trade-matcher` and `ml-pipeline`; `node --test` for the Express modules and Vitest for the React components in `frontend-app`; Playwright browser flows against the fixture server; `bash -n` and `test_selective_deploy.sh` for the deploy scripts; a `docker compose build` of the small images; and an HTTP smoke test of the built frontend image.
+**Where tests live.** Each service keeps its tests in its own `tests/` folder, and CI runs them per service on every pull request. pytest covers all five Python services. In `frontend-app`, `node --test` covers the Express modules, Vitest the React components, and Playwright the browser flows. The deploy scripts are tested with a fake `gcloud`. Section 8 explains how the suites fit together.
 
 ## 8. Testing and quality architecture
 
-Tests follow the taxonomy from Lecture 13 (unit, integration, system, smoke, acceptance) plus property-based tests, data and model quality checks, type checking and dependency audits. Every Python test carries a pytest marker (`--strict-markers`), so each kind runs on its own (`just test-unit`, `just test-smoke`, `just test-acceptance`, ...) and CI prints the counts per kind. Counts, coverage and commands are in [`docs/TESTING.md`](../TESTING.md).
+The test suite is built around the failures that would hurt a reader most:
+
+- A wrong number in a report. Numbers come from code, so they are unit- and property-tested, and quality tests check every report row, chunk and trade the processor produces.
+- A confident wrong ticker. A trade attributed to the wrong company is the worst error the app can make, so a hand-labelled golden set gates the matcher.
+- A weaker model reaching production. The promotion gate is tested against every case it decides, including an unreadable production pointer.
+- The LLM giving advice or following instructions hidden in a filing. Acceptance tests run a deliberately unsafe fake model through the real server.
+- A deploy that breaks the live site. A smoke test runs against the live URL after every deploy and rolls back on failure.
+
+The suites that cover these: unit, integration, system (Playwright), smoke, acceptance, property-based (Hypothesis, fast-check), data and model quality, OpenAPI contract and accessibility (axe) tests, plus mypy, ESLint and dependency audits (`pip-audit`, `npm audit`). Writing them found eight real bugs, listed in [`docs/TESTING.md`](../TESTING.md#bugs-these-tests-found). Each kind of test is selectable on its own (pytest markers with `--strict-markers`, Playwright projects, `just` recipes), and CI prints counts per kind. Counts, coverage and commands are in [`docs/TESTING.md`](../TESTING.md).
 
 ```mermaid
 flowchart TB
@@ -451,7 +480,7 @@ flowchart TB
         a["acceptance<br/>user stories + guardrails in Chromium,<br/>trade-matcher API stories, OpenAPI contracts"]
         t["mypy x5, ESLint"]
         sec["pip-audit x5, npm audit"]
-        cov["coverage gates: Python 70%, Express 50% (c8)"]
+        cov["coverage gates: Python 70%, Express 50%, React 60%"]
     end
     subgraph cd["Every merge to main (deploy.yml)"]
         d["same CI, then Cloud Build + Cloud Run"] --> ls["post-deploy smoke on the live URL"]
@@ -462,22 +491,29 @@ flowchart TB
 
 **What "acceptance" means here.** A user story with a promised outcome, checked end to end, for example: *a voter opens a member and sees every trade with a filing link*; *a user asks who sold MSFT and gets computed facts first, then a streamed answer whose every citation opens a real passage*; *an advice-seeking or prompt-injection question gets a sourced, non-advice answer*. These run in Chromium against the fixture server (`e2e/acceptance/`) and as FastAPI stories in `src/trade-matcher/tests/test_acceptance.py`.
 
-**ML-specific tests.** Following the lecture: a tiny random-weight Qwen2 model is a pytest fixture, so masking, packing, generation and int8 quantization are tested in seconds with no download; the smoke config trains for 5 steps end to end before any Vertex job; a 45-row hand-labelled golden set holds the rule baseline to F1 >= 0.90 and must never give a confident ticker to a bond, fund or Treasury; an opt-in `realweights` test holds the served model to sure-accuracy >= 0.95 and F1 >= 0.80; the promotion gate only moves `production.json` when a candidate beats the served model, and fails closed when the pointer can't be read.
+**ML-specific tests.** The real model is 2 GB and CI has no GPU, so most model tests split "does the code run" from "is the model good":
+
+- Code paths run on a tiny randomly initialized Qwen2 fixture. Masking, packing, generation and int8 quantization are tested in seconds with no download.
+- `configs/smoke.yaml` trains 5 steps end to end (data, train, eval, save). A broken training script fails here, in CI, instead of 30 minutes into a paid Vertex job.
+- Quality is gated on a 45-row hand-labelled golden set. The rule baseline scores F1 0.94 on it; the gate is 0.90, so it catches a real regression without failing on one changed row. Bonds, funds and Treasuries must never get a confident ticker.
+- The served model is checked by an opt-in `realweights` test (it needs the weights): sure-accuracy >= 0.95 and F1 >= 0.80, just under the 0.977 and 0.84 measured in MS3.
+- The promotion gate moves `production.json` only when a candidate is at least as good as the served model. If it can't read the served model's metrics, it refuses to promote.
 
 ## 9. Key design decisions and tradeoffs
 
 | Decision | Why | Cost we accepted |
 | --- | --- | --- |
 | Numbers come from code, prose from the model | The 1B model dropped trades and mixed up years when given lists; XBRL numbers and trade statistics are exact in Python/JS | Answers read more templated; comparisons across companies still need a code path |
-| Server-sent events, not WebSockets | One-way stream over plain HTTP; works through Cloud Run and proxies; `fetch` + `AbortController` gives Stop for free | No client-to-server messages mid-stream (not needed) |
-| Express as a backend-for-frontend | Browser talks to one origin; private service URLs and identity tokens stay server-side; one place to validate and map errors | One more hop per request |
-| Answers cached by prompt hash | Temperature 0 alone was not deterministic; the same question with the same passages must give the same answer for demos and tests | Cache never expires; new data or a new model changes the key instead |
-| Small local models (bge-small, Gemma 3 1B, Qwen2.5-0.5B + LoRA) | No API keys, runs on CPU, cheap on Cloud Run, reproducible | Lower answer quality than a hosted frontier model |
-| Fine-tuned trade-matcher with a retrieval shortlist | The shortlist turned a 0.28-F1 free-text model into 0.84 F1 by making it choose among 5 SEC candidates | Errors are dominated by shortlist misses (89%), which the model can't fix |
-| Uncertain matches flagged, not hidden | A wrong ticker is the worst error for a voter or journalist; "(?)" keeps recall while being honest | The UI has more visual noise |
+| React client instead of the MS2 static page | The static page was one file with manual DOM updates. Member browsing, URL-backed filters, paging and streaming with Stop/Retry need component state and a router | A build step (Vite), and a client bundle to test |
+| Server-sent events, not WebSockets | One-way stream over plain HTTP; works through Cloud Run and proxies; Stop is `AbortController` on the `fetch`, with no protocol of its own | No client-to-server messages mid-stream (not needed) |
+| Express as a backend-for-frontend | The MS2 web server was already Express, and keeping it means one container serves the React build, the API and the stream. The browser talks to one origin; private service URLs and identity tokens stay server-side | One more hop per request |
+| Answers cached by prompt hash | Temperature 0 alone was not deterministic; the same question with the same passages must give the same answer for demos and tests | No eviction: new data or a new model changes the key instead of invalidating rows. The table grows with distinct questions, which is small at this scale |
+| Small local models (bge-small, Gemma 3 1B, Qwen2.5-0.5B + LoRA) | No API keys, runs on CPU, cheap on Cloud Run, reproducible | Short answers that sometimes misplace dates or cite the wrong passage (see the README) |
+| Fine-tuned trade-matcher with a retrieval shortlist | The rule baseline has higher F1 (0.871 vs 0.840) but states only 36% of matches as sure; the model states 91% as sure at the same ~97.5% accuracy, so far fewer rows show "(?)". Without the 5-candidate SEC shortlist the model reached only 0.28 F1 | Lower overall F1 and more wrong tickers than the baseline; 89% of its errors are rows whose ticker was never on the shortlist |
+| Uncertain matches flagged, not hidden | A wrong ticker is the worst error for a voter or journalist; "(?)" shows the row but marks the ticker as unconfirmed | The UI has more visual noise |
 | Content-hashed prediction snapshot + 409 | Paging must never mix two prediction files after a retrain | A reset to page 1 when the snapshot changes |
 | Fixtures instead of real services in CI | Hermetic tests run on a hosted runner with no SEC, GCP, W&B or model weights, and are deterministic | Ranking quality and real-model quality are checked separately (golden set, `realweights`, MS3 eval) |
-| Cloud Run before Kubernetes | Scale to zero keeps the class budget low (about $10/month) | Cold starts; Kubernetes with scaling is the Milestone 5 deliverable |
+| Cloud Run before Kubernetes | Scale to zero keeps the services inside Cloud Run's free tier; the only fixed cost is Cloud SQL at about $8-10/month ([`src/deployment/README.md`](../../src/deployment/README.md)) | Cold starts: the first answer after idle waits for Gemma to load |
 
 ## 10. Security and answer guardrails
 
@@ -493,10 +529,10 @@ flowchart TB
 
 | Limitation | Next step |
 | --- | --- |
-| Citations are checked for existence, not for whether the passage supports the sentence | NLI or LLM-as-judge faithfulness check on a labelled question set (the acceptance idea from Lecture 13) |
+| Citations are checked for existence, not for whether the passage supports the sentence | NLI or LLM-as-judge faithfulness check on a labelled question set |
 | CI's fake embedder returns a constant vector, so retrieval *ranking* isn't tested in CI | Nightly golden-query retrieval test with the real embedder |
 | `trade-matcher-api` is deployed `--allow-unauthenticated` (it repeats Express's validation and serves public disclosures) | Make it private like `llm`; Express already sends identity tokens |
 | Workload Identity trusts the repository, not only `main`; the `production` environment reviewer is the guard | Add `assertion.ref == 'refs/heads/main'` to the provider condition |
 | Member ids hash name + district, so name variants split one person | Entity resolution against the House roster |
-| Five tickers in the RAG pipeline | Entity detection from the SEC company list; Milestone 5 scales the cluster, not the corpus |
+| Five tickers in the RAG pipeline | Entity detection from the SEC company list, and a corpus build for more tickers |
 | Every merge rebuilds every image, including the 4 GB `llm` image | Path-filtered builds (selective release already exists in `7_deploy_frontend_upgrade.sh`) |

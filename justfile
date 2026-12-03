@@ -1,4 +1,4 @@
-# One stable command per check (Lecture 9: "just test, just lint, just fmt"). Install just with
+# One stable command per check (`just test`, `just lint`, `just fmt`, ...). Install just with
 # `brew install just`, or run any recipe without installing: `uvx --from rust-just just <recipe>`.
 # `just` alone lists the recipes.
 
@@ -37,7 +37,7 @@ lint:
 typecheck:
     for s in {{python_services}}; do echo "== mypy $s"; (cd src/$s && uv run --frozen mypy); done
 
-# --- tests, by the Lecture 13 taxonomy ---------------------------------------------------------------------
+# --- tests, by kind ---------------------------------------------------------------------------------------
 
 # Run pytest with a marker expression in every Python service (e.g. `just pytest-marker "smoke"`).
 pytest-marker expr:

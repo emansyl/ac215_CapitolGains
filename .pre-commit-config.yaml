@@ -1,6 +1,4 @@
-# Runs on every commit after `pre-commit install` (or `just hooks`). The same hooks run in CI (lint job in
-# .github/workflows/ci.yml). Mirrors the Lecture 9 checklist: format, lint, validate config files, keep secrets
-# and huge files out, and check that every uv.lock still matches its pyproject.toml.
+# CI runs these same hooks (lint job), so a commit that passes locally passes there.
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0

@@ -1,24 +1,47 @@
 # Testing
 
-How CapitolGains is tested, how to run each kind of test locally, and how CI reports it. Milestone 4 deliverables 4 (automated tests, coverage in CI) and 5 (test documentation); the 70% line-coverage gate already meets Milestone 5.
+How CapitolGains is tested, how to run each kind of test locally, and how CI reports it.
 
-The tests follow the taxonomy taught in Lecture 13 (unit, integration, system, smoke, acceptance), plus property-based tests, data and model quality checks, contract tests, accessibility checks, static types and dependency audits. All of them run on a hosted runner with **no SEC access, cloud credentials, W&B key or model weights**: real services are replaced by fixtures, and ML code is tested on a tiny randomly initialized Qwen2 model.
+## What the tests are for
+
+Each suite exists because of a specific way this app can be wrong:
+
+- A wrong number on a report. Revenue, margins, flags and trade statistics are computed in code, so they are unit- and property-tested, and quality tests check the report rows, chunks and trades the processor produces.
+- A confident wrong ticker. A trade attributed to the wrong company is the worst error for a reader. A 45-row hand-labelled golden set holds the matcher above F1 0.90 and checks that bonds, funds and Treasuries never get a confident ticker.
+- A weaker model reaching production. The promotion gate compares a candidate with the served model and refuses to promote when it can't read the served model's metrics.
+- The LLM saying something it shouldn't. Acceptance tests run a deliberately unsafe fake model and check that advice questions get a disclaimer, injected instructions are ignored and invented citations are removed.
+- A deploy that breaks the live site. Every deploy ends with a smoke test against the live URL and rolls back if it fails.
+
+No test needs SEC access, cloud credentials, a W&B key or model weights. External services are replaced by fixtures and ML code runs on a tiny randomly initialized Qwen2 model, so the suite runs on a hosted CI runner and a red build means a code bug, not someone else's outage.
+
+## Bugs these tests found
+
+Writing the property, quality and type checks turned up real defects, now fixed with regression tests:
+
+- An impossible trade date (`02/30/2026`) crashed the whole processor run; a trade dated after its own filing was accepted. Both are now skipped with a warning (`report_data.build_trades`, `trade_problems`).
+- The promotion gate treated an unreadable production pointer as "no model yet" and would promote a weaker model; it now fails closed and falls back to the metrics recorded in the pointer.
+- `Over $X` amounts were stored as `Over$X` (`report_data.normalize_amount`).
+- A House PTR index row with no filing date crashed the House pull (found by mypy; `pull_data.filing_datetime`).
+- `normalize_name` was not idempotent ("Class-A", "Foo_Inc"), so training and serving could normalize the same text differently (Hypothesis).
+- The answer cache key used a hard-coded model name, so changing the model could serve stale answers; `OLLAMA_MODEL` now feeds both.
+- Citation links' accessible names didn't include their visible text (axe, serious).
+- Known CVEs in `pypdf` and `pillow` (pip-audit); both upgraded.
 
 ## At a glance
 
-| Kind (Lecture 13) | What it proves here | Where | Count |
+| Kind | What it proves here | Where | Count |
 | --- | --- | --- | ---: |
-| **Unit** | One function or component in isolation: chunking, 10-K sectioning, YoY flags, manifest hashing, rules matching, prompt and citation building, trade statistics, member-proxy validation, React components and hooks | `src/*/tests` (`-m unit`), `src/frontend-app/tests/*.test.js`, `tests/ui/` | 167 Python, 105 Express (the files below included), 40 React |
-| **Property-based** | Invariants over generated inputs (Hypothesis, fast-check): chunking keeps every word in order; masking never leaves a ticker; shortlists are <= 5 and deterministic; validators never throw or 500; citations stay in range; pages concatenate to the full list | `-m property`, `tests/properties.test.js`, `tests/test_properties.py` | 54 Python, 9 JS |
-| **Integration** | Parts together: FastAPI app + loader + snapshot, KFP spec + Vertex submitter, preprocess against a transactional fake Postgres and embedder, the containerized Express app against a real seeded pgvector database | `-m integration`, `tests/integration/routes.test.js` | 91 Python, 11 HTTP |
-| **Quality** (data and model) | Produced artifacts are sane (report rows, chunks, trades, manifests); the rule baseline holds F1 >= 0.90 on a 45-row hand-labelled golden set and never gives a bond, fund or Treasury a confident ticker; frozen-metrics regression; the promotion gate; answer citations, computed numbers and prompt order | `-m quality`, `tests/quality.test.js` | 62 Python, 8 JS |
-| **Contract** | Every Express JSON response (including 400/404/409/413/422/429/503 and each SSE event) validates against `openapi.yaml`; every route is documented; the trade-matcher's OpenAPI surface matches a stored snapshot | `tests/contract.test.js`, `test_acceptance.py::*contract*` | 6 + 1 |
-| **Smoke** | The shortest real run of each job: 5-step LoRA training on the tiny model (`configs/smoke.yaml`), the pipeline compiles to six linked steps, `preprocess.main()` end to end, API startup through its real loader, the built image boots and serves; the live site after every deploy | `-m smoke`, `scripts/image-smoke.sh`, `scripts/live-smoke.sh` | 19 Python, 24 image checks, live checks |
-| **System** | The user's flows in Chromium: against the production `createApp` with fake upstreams, and against the real image + seeded Postgres + HTTP stand-ins; accessibility (axe, WCAG 2.1 AA) and 375/768 px layouts | `e2e/*.spec.mjs`, `tests/e2e/system.spec.js` | 27 + 7 |
-| **Acceptance** | User stories with a promised outcome (below), and answer guardrails; trade-matcher API stories via TestClient | `e2e/acceptance/`, `-m acceptance` | 12 Playwright, 23 Python |
-| **Real weights** (opt-in) | The served fine-tuned model keeps sure-accuracy >= 0.95 and F1 >= 0.80 on the golden set | `-m realweights` with `TM_REAL_MODEL_DIR` | 1 |
-| **Static checks** | mypy on all five Python services; ESLint; Ruff; pre-commit config validation | `just typecheck`, `just lint` | |
-| **Dependency audit** | No known CVEs in shipped dependencies | `pip-audit` x5, `npm audit --omit=dev` | |
+| Unit | One function or component in isolation: chunking, 10-K sectioning, YoY flags, manifest hashing, rules matching, prompt and citation building, trade statistics, member-proxy validation, React components and hooks | `src/*/tests` (`-m unit`), `src/frontend-app/tests/*.test.js`, `tests/ui/` | 167 Python, 82 Express, 40 React |
+| Property-based | Invariants over generated inputs (Hypothesis, fast-check): chunking keeps every word in order; masking never leaves a ticker; shortlists are <= 5 and deterministic; validators never throw or 500; citations stay in range; pages concatenate to the full list | `-m property`, `tests/properties.test.js`, `tests/test_properties.py` | 54 Python, 9 JS |
+| Integration | Parts together: FastAPI app + loader + snapshot, KFP spec + Vertex submitter, preprocess against a transactional fake Postgres and embedder, the containerized Express app against a real seeded pgvector database | `-m integration`, `tests/integration/routes.test.js` | 91 Python, 11 HTTP |
+| Quality (data and model) | Produced artifacts are sane (report rows, chunks, trades, manifests); the rule baseline holds F1 >= 0.90 on a 45-row hand-labelled golden set and never gives a bond, fund or Treasury a confident ticker; frozen-metrics regression; the promotion gate; answer citations, computed numbers and prompt order | `-m quality`, `tests/quality.test.js` | 62 Python, 8 JS |
+| Contract | Every Express JSON response (including 400/404/409/413/422/429/503 and each SSE event) validates against `openapi.yaml`; every route is documented; the trade-matcher's OpenAPI surface matches a stored snapshot | `tests/contract.test.js`, `test_acceptance.py::*contract*` | 6 + 1 |
+| Smoke | The shortest real run of each job: 5-step LoRA training on the tiny model (`configs/smoke.yaml`), the pipeline compiles to six linked steps, `preprocess.main()` end to end, API startup through its real loader, the built image boots and serves; the live site after every deploy | `-m smoke`, `src/frontend-app/scripts/image-smoke.sh`, `src/frontend-app/scripts/live-smoke.sh` | 19 Python, 24 image checks, live checks |
+| System | The user's flows in Chromium: against the production `createApp` with fake upstreams, and against the real image + seeded Postgres + HTTP stand-ins; accessibility (axe, WCAG 2.1 AA) and 375/768 px layouts | `e2e/*.spec.mjs`, `tests/e2e/system.spec.js` | 27 + 7 |
+| Acceptance | User stories with a promised outcome (below), and answer guardrails; trade-matcher API stories via TestClient | `e2e/acceptance/`, `-m acceptance` | 12 Playwright, 23 Python |
+| Real weights (opt-in) | The served fine-tuned model keeps sure-accuracy >= 0.95 and F1 >= 0.80 on the golden set | `-m realweights` with `TM_REAL_MODEL_DIR` | 1 |
+| Static checks | mypy on all five Python services; ESLint; Ruff; pre-commit config validation | `just typecheck`, `just lint` | |
+| Dependency audit | No known CVEs in shipped dependencies | `pip-audit` x5, `npm audit --omit=dev` | |
 
 ### Acceptance stories
 
@@ -37,7 +60,7 @@ The trade-matcher has its own stories in `src/trade-matcher/tests/test_acceptanc
 
 Gates fail the CI job when line coverage drops below them: **70%** for every Python service (`--cov-fail-under=70`), **50%** for the Express server (`.c8rc.json`), **60%** for the React client (`vitest.config.mjs`). Coverage measures service source only; tests, fixtures and configs are excluded.
 
-Measured on `ms4-testing`, 2026-12-02:
+Measured on 2026-12-02 (commit `fe93e05`):
 
 | Suite | Tests | Line coverage |
 | --- | ---: | ---: |
@@ -46,7 +69,7 @@ Measured on `ms4-testing`, 2026-12-02:
 | trade-matcher | 202 (+1 opt-in) | 92% |
 | ml-pipeline | 24 | 99% |
 | model-deploy | 11 | 100% |
-| frontend-app Express server (`node --test`, c8) | 105 | 97.8% |
+| frontend-app Express server (`node --test`, c8; unit, contract, property and quality files) | 105 | 97.8% |
 | frontend-app React client (Vitest, v8) | 40 | 97.2% |
 
 Python tests per kind (one test can carry two markers in trade-matcher):
@@ -60,19 +83,6 @@ Python tests per kind (one test can carry two markers in trade-matcher):
 | model-deploy | 7 | 1 | 1 | 1 | 1 | 0 |
 
 What is not covered, on purpose: live downloads from SEC EDGAR and the House Clerk and real GCS/Vertex calls (faked in tests; exercised by the pipeline runs documented in `docs/ms3/`), `server.js`'s `SIGTERM` path, and real-model quality (the opt-in `realweights` test and the MS3 evaluation). Retrieval *ranking* with the real embedder is not checked in CI because the stand-in embedder returns a constant vector; see `docs/RAG_EXAMPLE.md`.
-
-## Bugs these tests found
-
-Writing the property, quality and type checks turned up real defects, now fixed with regression tests:
-
-- `Over $X` amounts were stored as `Over$X` (`report_data.normalize_amount`).
-- An impossible trade date (`02/30/2026`) crashed the whole processor run; a trade dated after its own filing was accepted. Both are now skipped with a warning (`report_data.build_trades`, `trade_problems`).
-- A House PTR index row with no filing date crashed the House pull (found by mypy; `pull_data.filing_datetime`).
-- `normalize_name` was not idempotent ("Class-A", "Foo_Inc"), so training and serving could normalize the same text differently (Hypothesis).
-- The promotion gate treated an unreadable production pointer as "no model yet" and would promote a weaker model; it now fails closed and falls back to the metrics recorded in the pointer.
-- The answer cache key used a hard-coded model name, so changing the model could serve stale answers; `OLLAMA_MODEL` now feeds both.
-- Citation links' accessible names didn't include their visible text (axe, serious).
-- Known CVEs in `pypdf` and `pillow` (pip-audit); both upgraded.
 
 ## Run the tests locally
 
@@ -129,7 +139,7 @@ Each seeded-stack run creates its own Compose project (`ms4-ci-<pid>`) on random
 
 ## CI
 
-[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on every push to `milestone4` and `test/**`, every pull request to `main` or `milestone4`, on demand, and from `deploy.yml` before every deploy.
+[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on every push to `milestone4` and `test/**`, every pull request to `main` or `milestone4`, on demand, and from `deploy.yml` before every deploy. Feature branches get CI once a pull request is opened; running on their pushes too would run every PR commit twice.
 
 | Job | Runs | Reports |
 | --- | --- | --- |
@@ -140,12 +150,12 @@ Each seeded-stack run creates its own Compose project (`ms4-ci-<pid>`) on random
 | `node --test (frontend-app)` | ESLint; Express tests (unit, contract, property, quality) under c8; React tests under v8; `vite build` | server and client coverage % in the run summary; `coverage-frontend-app` artifact |
 | `playwright (frontend-app)` | system flows + axe + responsive, then the acceptance stories | acceptance pass count in the run summary; `playwright-report` artifact (HTML, JUnit, traces) |
 | `deploy script checks` | bash syntax, fake-`gcloud` deploy script tests | job log |
-| `docker compose build` | builds the four non-model images | job log |
+| `docker compose build` | builds four images; `llm` and `trade-matcher` bake in model weights (4 GB and 2 GB), so Cloud Build builds them on deploy instead | job log |
 | `frontend image smoke test` | `image-smoke.sh`: boot, routes, deep links, security headers, `/api/health`, OpenAPI | job log |
-| `seeded stack system tests` | `scripts/run_system_tests.sh --all` | `ms4-system-tests` artifact (Playwright HTML + JUnit, traces, container logs) |
+| `seeded stack system tests` | `scripts/run_system_tests.sh --all` | `system-tests` artifact (Playwright HTML + JUnit, traces, container logs) |
 | `MS4 CI complete` | fails unless every job above succeeded | the one check name for branch protection |
 
-[`deploy.yml`](../.github/workflows/deploy.yml) (every merge to `main`) runs all of the above, builds and deploys to Cloud Run, then runs `live-smoke.sh` against the live URL; if the smoke test fails, frontend traffic is routed back to the revision that was serving before the deploy.
+[`deploy.yml`](../.github/workflows/deploy.yml) (every merge to `main`) runs all of the above, builds and deploys to Cloud Run, then runs `src/frontend-app/scripts/live-smoke.sh` against the live URL; if the smoke test fails, frontend traffic is routed back to the revision that was serving before the deploy.
 
 ## Troubleshooting
 

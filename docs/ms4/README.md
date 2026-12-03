@@ -23,7 +23,7 @@ MS4 turns the pipeline (MS2) and the trade-matcher model (MS3) into a user-facin
 **CI and tests**
 
 - CI runs on every push to `milestone4` (and `test/**`) as well as on pull requests to `main`.
-- Coverage gate: every pytest suite runs with `--cov-fail-under=50`; the Express server tests run under c8 with the same 50% line gate. Coverage percentages are written to the run summary and uploaded as artifacts.
+- Coverage gate at submission: every pytest suite ran with `--cov-fail-under=50` and the Express tests under c8 with the same 50% line gate (raised to 70% for Python in the pass below). Coverage percentages are written to the run summary and uploaded as artifacts.
 - model-deploy (the embedding API) got its first tests through an app factory that loads no model weights; data-collector's tests grew from 9 to 15 (manifest, refresh and failure paths).
 - ESLint covers the server, the React client and the tests.
 - System tests: `docker-compose.ci.yml` starts the real frontend image, a seeded pgvector Postgres and a deterministic stand-in for the embedder, Ollama and the trade-matcher. 11 integration tests exercise the API over HTTP and 7 Playwright flows drive the React UI, including every outage state. Main's 14 fixture-server Playwright flows and the image smoke test still run too.
@@ -35,12 +35,12 @@ MS4 turns the pipeline (MS2) and the trade-matcher model (MS3) into a user-facin
 
 **Testing and quality pass (after the MS4 submission, 2026-12-02)**
 
-- Every kind of test from Lecture 13 now exists and runs in CI, each selectable on its own (pytest markers, Playwright projects, `just` recipes): unit, integration, system, smoke, acceptance, plus Hypothesis/fast-check property tests, data and model quality checks, OpenAPI contract tests, axe accessibility and 375/768 px layout checks. See [`../TESTING.md`](../TESTING.md).
-- Coverage gates raised to 70% on every Python service (now 92-100%), React client gated at 60% (97%). mypy on all five services; `pip-audit` and `npm audit` in CI; pre-commit validates configs, lockfiles and blocks secrets.
+- The new tests found eight bugs, all fixed with regression tests. Two mattered most: an impossible trade date (`02/30/2026`) crashed the whole processor run, and the promotion gate treated an unreadable production pointer as "no model yet", so it would have promoted a weaker model. Full list: [`../TESTING.md`](../TESTING.md#bugs-these-tests-found).
+- Each kind of test now runs on its own (pytest markers, Playwright projects, `just` recipes), and CI reports counts per kind. See [`../TESTING.md`](../TESTING.md).
+- Coverage gates raised to 70% on every Python service (now 92-100%); React client gated at 60% (97%). mypy, `pip-audit` and `npm audit` run in CI.
 - Answer guardrails (`server/guardrails.cjs`): instructions hidden in questions or filings are neutralized; invented citations and "you should buy" sentences are removed; advice questions get a not-investment-advice note. Ask is rate-limited per client.
 - `GET /api/health` (upstream reachability), `GET /api/openapi.json`, security headers (CSP, nosniff, frame and referrer policies), one shared ticker list, one model-name source for generation and the answer cache, typed errors on every route.
-- Deploys run `live-smoke.sh` against the live URL and roll the frontend back automatically if it fails. The promotion gate now fails closed.
-- Bugs found by the new tests are listed in [`../TESTING.md`](../TESTING.md#bugs-these-tests-found).
+- Deploys run `live-smoke.sh` against the live URL and roll the frontend back automatically if it fails.
 
 ## Not in MS4
 

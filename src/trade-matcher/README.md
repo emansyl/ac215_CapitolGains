@@ -63,7 +63,7 @@ Every path can be local or `gs://`. `configs/smoke.yaml` runs 5 steps on a tiny 
 
 ## Tests
 
-`uv sync --frozen --all-extras && uv run pytest` runs everything except the real-weights test (~25 s, 92% line coverage). Each test is tagged with the Lecture 13 taxonomy (markers in `pyproject.toml`, `--strict-markers`):
+`uv sync --frozen --all-extras && uv run pytest` runs everything except the real-weights test (~25 s, 92% line coverage). Each test is tagged by kind (markers in `pyproject.toml`, `--strict-markers`):
 
 | Marker | What | Run |
 | --- | --- | --- |

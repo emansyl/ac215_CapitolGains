@@ -1,4 +1,4 @@
-"""Model and data quality gates (Lecture 13): the rule baseline on a hand-labeled golden set, frozen metric values, and
+"""Model and data quality gates: the rule baseline on a hand-labeled golden set, frozen metric values, and
 the promotion gate that decides whether a newly trained model replaces the served one.
 
 Golden set (tests/fixtures/golden_set.jsonl, 45 rows): plain names, Inc/Corp/"(The)" variants, share classes
