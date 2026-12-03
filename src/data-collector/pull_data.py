@@ -65,8 +65,12 @@ def latest_10ks(filings, n=TEN_KS_PER_COMPANY):
     return [f for f in filings if f["form"] == "10-K"][:n]
 
 
+DEFAULT_USER_AGENT = "CapitolGains research capitolgains@example.com"  # same default as trade_matcher/rules.py
+
+
 def sec_get(url, attempts=3):
-    headers = {"User-Agent": os.environ["SEC_USER_AGENT"]}  # SEC requires a name + contact email
+    # SEC asks for a name + contact email on every request; .env can override the project default.
+    headers = {"User-Agent": os.environ.get("SEC_USER_AGENT") or DEFAULT_USER_AGENT}
     for attempt in range(attempts):
         time.sleep(0.15 if attempt == 0 else 5)  # SEC allows at most 10 requests per second; wait longer on retries
         try:

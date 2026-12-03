@@ -121,7 +121,7 @@ flowchart TB
 | 6 | `trade-matcher` | `src/trade-matcher` | FastAPI: match rows to tickers, serve members and trades from a prediction snapshot | 8080 |
 | 7 | `frontend-app` | `src/frontend-app` | Express serving the React build and the `/api/*` routes | 3000 |
 
-Locally the trade-matcher runs the rule baseline unless `TRADE_MODEL_URI` points at a trained run folder under `./outputs`, and it has no predictions unless `TRADE_PREDICTIONS_URI` is set. The frontend can instead point `TRADE_API_URL` at the deployed API to use the production predictions locally.
+Locally the trade-matcher runs the rule baseline unless `TRADE_MODEL_URI` points at a trained run folder under `./outputs`, and it has no predictions unless `TRADE_PREDICTIONS_URI` is set. The predictions come out of the Vertex pipeline into a private bucket, so by default the local frontend reads members and trades from the deployed API (`TRADE_API_URL`); that makes a fresh clone show real data with no setup. `TRADE_API_URL=http://trade-matcher:8080` keeps everything local.
 
 ### Cloud: Cloud Run, Cloud SQL, GCS, Vertex AI, W&B
 

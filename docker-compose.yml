@@ -10,7 +10,8 @@ services:
   data-collector:
     build: src/data-collector
     environment:
-      SEC_USER_AGENT: ${SEC_USER_AGENT:?Copy .env.example to .env and put your email in SEC_USER_AGENT}
+      # SEC asks every client for a name + contact email. The project default works; set your own in .env if you pull often.
+      SEC_USER_AGENT: ${SEC_USER_AGENT:-CapitolGains research capitolgains@example.com}
       REFRESH: ${REFRESH:-0}
     volumes: [./data:/app/data, ./logs:/app/logs]
     mem_limit: 512m
@@ -70,7 +71,7 @@ services:
     environment:
       MODEL_URI: ${TRADE_MODEL_URI:-}
       PREDICTIONS_URI: ${TRADE_PREDICTIONS_URI:-}
-      SEC_USER_AGENT: ${SEC_USER_AGENT:-}
+      SEC_USER_AGENT: ${SEC_USER_AGENT:-CapitolGains research capitolgains@example.com}
     volumes: [./outputs:/app/outputs:ro]
     ports: ["8080:8080"]
     mem_limit: 4g
@@ -82,9 +83,10 @@ services:
       DATABASE_URL: *db-url
       EMBEDDER_URL: http://model-deploy:8000
       LLM_URL: http://llm:8080
-      # Point at the deployed API to use its matched trades locally:
-      # TRADE_API_URL=https://trade-matcher-api-64dmk7w5la-uc.a.run.app docker compose up
-      TRADE_API_URL: ${TRADE_API_URL:-http://trade-matcher:8080}
+      # Members and trades come from the deployed trade-matcher by default: its batch predictions live in a private
+      # GCS bucket, and the local container has none unless TRADE_PREDICTIONS_URI is set. Fully offline:
+      # TRADE_API_URL=http://trade-matcher:8080 docker compose up   (members pages then report trade data unavailable)
+      TRADE_API_URL: ${TRADE_API_URL:-https://trade-matcher-api-64dmk7w5la-uc.a.run.app}
     ports: ["3000:3000"]
     volumes: [./logs:/app/logs]
     depends_on:
