@@ -68,8 +68,7 @@ jobs:
         working-directory: src/deployment
 
       - name: Post-deploy smoke test against the live URL
-        # Read-only checks with retries for Cloud Run cold starts: app shell, a deep link, /api/health, one real
-        # report. A failure marks the deploy red and triggers the rollback below.
+        # Read-only, and retries through Cloud Run cold starts. A failure triggers the rollback below.
         id: smoke
         run: bash src/frontend-app/scripts/live-smoke.sh "${{ steps.deploy.outputs.site }}"
 
