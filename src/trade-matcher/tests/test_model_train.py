@@ -1,4 +1,4 @@
-"""Tiny-model tests (Lecture 13 pattern): random 2-layer Qwen2 + char tokenizer. They prove the training and
+"""Tiny-model tests: random 2-layer Qwen2 + char tokenizer. They prove the training and
 decoding code *runs* and keeps its contracts; whether the model is *good* is what the W&B runs measure."""
 
 import json

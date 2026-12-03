@@ -434,7 +434,7 @@ docker-compose.yml                The seven local containers
 
 ## 8. Testing and quality architecture
 
-Tests follow the taxonomy from Lecture 13 (unit, integration, system, smoke, acceptance) plus property-based tests, data and model quality checks, type checking and dependency audits. Every Python test carries a pytest marker (`--strict-markers`), so each kind runs on its own (`just test-unit`, `just test-smoke`, `just test-acceptance`, ...) and CI prints the counts per kind. Counts, coverage and commands are in [`docs/TESTING.md`](../TESTING.md).
+Tests are split into unit, integration, system, smoke and acceptance tests, plus property-based tests, data and model quality checks, type checking and dependency audits. Every Python test carries a pytest marker (`--strict-markers`), so each kind runs on its own (`just test-unit`, `just test-smoke`, `just test-acceptance`, ...) and CI prints the counts per kind. Counts, coverage and commands are in [`docs/TESTING.md`](../TESTING.md).
 
 ```mermaid
 flowchart TB
@@ -462,7 +462,7 @@ flowchart TB
 
 **What "acceptance" means here.** A user story with a promised outcome, checked end to end, for example: *a voter opens a member and sees every trade with a filing link*; *a user asks who sold MSFT and gets computed facts first, then a streamed answer whose every citation opens a real passage*; *an advice-seeking or prompt-injection question gets a sourced, non-advice answer*. These run in Chromium against the fixture server (`e2e/acceptance/`) and as FastAPI stories in `src/trade-matcher/tests/test_acceptance.py`.
 
-**ML-specific tests.** Following the lecture: a tiny random-weight Qwen2 model is a pytest fixture, so masking, packing, generation and int8 quantization are tested in seconds with no download; the smoke config trains for 5 steps end to end before any Vertex job; a 45-row hand-labelled golden set holds the rule baseline to F1 >= 0.90 and must never give a confident ticker to a bond, fund or Treasury; an opt-in `realweights` test holds the served model to sure-accuracy >= 0.95 and F1 >= 0.80; the promotion gate only moves `production.json` when a candidate beats the served model, and fails closed when the pointer can't be read.
+**ML-specific tests.** A tiny random-weight Qwen2 model is a pytest fixture, so masking, packing, generation and int8 quantization are tested in seconds with no download; the smoke config trains for 5 steps end to end before any Vertex job; a 45-row hand-labelled golden set holds the rule baseline to F1 >= 0.90 and must never give a confident ticker to a bond, fund or Treasury; an opt-in `realweights` test holds the served model to sure-accuracy >= 0.95 and F1 >= 0.80; the promotion gate only moves `production.json` when a candidate beats the served model, and fails closed when the pointer can't be read.
 
 ## 9. Key design decisions and tradeoffs
 
@@ -493,7 +493,7 @@ flowchart TB
 
 | Limitation | Next step |
 | --- | --- |
-| Citations are checked for existence, not for whether the passage supports the sentence | NLI or LLM-as-judge faithfulness check on a labelled question set (the acceptance idea from Lecture 13) |
+| Citations are checked for existence, not for whether the passage supports the sentence | NLI or LLM-as-judge faithfulness check on a labelled question set |
 | CI's fake embedder returns a constant vector, so retrieval *ranking* isn't tested in CI | Nightly golden-query retrieval test with the real embedder |
 | `trade-matcher-api` is deployed `--allow-unauthenticated` (it repeats Express's validation and serves public disclosures) | Make it private like `llm`; Express already sends identity tokens |
 | Workload Identity trusts the repository, not only `main`; the `production` environment reviewer is the guard | Add `assertion.ref == 'refs/heads/main'` to the provider condition |

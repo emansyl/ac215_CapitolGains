@@ -1,4 +1,4 @@
-# Smoke run (Lecture 13): a few gradient steps on the tiny random model, to prove the job runs end to end
+# Smoke run: a few gradient steps on the tiny random model, to prove the job runs end to end
 # (data -> train -> eval -> save -> W&B) before paying for a real Vertex job. ~20 s on CPU, no downloads.
 base_model: tiny
 target_modules: [q_proj, v_proj]

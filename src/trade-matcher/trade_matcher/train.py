@@ -1,6 +1,6 @@
 """LoRA fine-tune of a small LLM on the trade -> ticker examples, tracked in Weights & Biases.
 
-What every run logs to W&B (so it can be reproduced and compared, Lecture 13):
+What every run logs to W&B (so it can be reproduced and compared):
 - config: the YAML file (also saved as an artifact), seed, git SHA, image tag, dataset version, library versions
 - metrics: train loss / lr every `log_every` steps, val accuracy every `eval_every` steps, final test metrics for
   the fine-tuned model *and* the rule baseline on the same rows (so the comparison is in one place)

@@ -2,11 +2,11 @@
 
 How CapitolGains is tested, how to run each kind of test locally, and how CI reports it. Milestone 4 deliverables 4 (automated tests, coverage in CI) and 5 (test documentation); the 70% line-coverage gate already meets Milestone 5.
 
-The tests follow the taxonomy taught in Lecture 13 (unit, integration, system, smoke, acceptance), plus property-based tests, data and model quality checks, contract tests, accessibility checks, static types and dependency audits. All of them run on a hosted runner with **no SEC access, cloud credentials, W&B key or model weights**: real services are replaced by fixtures, and ML code is tested on a tiny randomly initialized Qwen2 model.
+The tests are split into unit, integration, system, smoke and acceptance tests, plus property-based tests, data and model quality checks, contract tests, accessibility checks, static types and dependency audits. All of them run on a hosted runner with **no SEC access, cloud credentials, W&B key or model weights**: real services are replaced by fixtures, and ML code is tested on a tiny randomly initialized Qwen2 model.
 
 ## At a glance
 
-| Kind (Lecture 13) | What it proves here | Where | Count |
+| Kind | What it proves here | Where | Count |
 | --- | --- | --- | ---: |
 | **Unit** | One function or component in isolation: chunking, 10-K sectioning, YoY flags, manifest hashing, rules matching, prompt and citation building, trade statistics, member-proxy validation, React components and hooks | `src/*/tests` (`-m unit`), `src/frontend-app/tests/*.test.js`, `tests/ui/` | 167 Python, 105 Express (the files below included), 40 React |
 | **Property-based** | Invariants over generated inputs (Hypothesis, fast-check): chunking keeps every word in order; masking never leaves a ticker; shortlists are <= 5 and deterministic; validators never throw or 500; citations stay in range; pages concatenate to the full list | `-m property`, `tests/properties.test.js`, `tests/test_properties.py` | 54 Python, 9 JS |

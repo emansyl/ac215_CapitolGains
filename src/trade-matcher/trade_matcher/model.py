@@ -2,8 +2,8 @@
 
 Kept independent of where the weights come from: Hugging Face Hub, a local folder, a gs:// folder (copied
 down first, see storage.py), or "tiny", a randomly initialized 2-layer model with a character tokenizer used
-by tests and smoke runs, so they run offline and in seconds (Lecture 13: test that it *runs* on a garbage
-model before paying for a GPU to see if it *works*).
+by tests and smoke runs, so they run offline and in seconds (test that it *runs* on a garbage model
+before paying for a GPU to see if it *works*).
 """
 
 import math

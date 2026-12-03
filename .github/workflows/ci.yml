@@ -29,7 +29,7 @@ jobs:
 
   python-tests:
     # Every Python service: pytest with a 70% line-coverage gate (MS4 asks 50%, MS5 asks 70%), JUnit + coverage
-    # reports as artifacts, and the coverage percentage plus test counts by type (Lecture 13 taxonomy) in the run
+    # reports as artifacts, and the coverage percentage plus test counts by type in the run
     # summary. Tests are hermetic: no network, cloud credentials or model downloads.
     name: pytest (${{ matrix.service }})
     runs-on: ubuntu-latest
@@ -86,7 +86,7 @@ jobs:
             src/${{ matrix.service }}/test-results.xml
 
   typecheck:
-    # Static types (Lecture 13): mypy over each Python service's source, as configured in its pyproject.toml.
+    # Static types: mypy over each Python service's source, as configured in its pyproject.toml.
     name: mypy (${{ matrix.service }})
     runs-on: ubuntu-latest
     env:

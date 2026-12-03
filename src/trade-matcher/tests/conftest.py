@@ -1,6 +1,6 @@
 """Shared fixtures. Everything here is built in memory or read from tests/fixtures: no network, no downloads, no GPU.
 
-Test taxonomy (Lecture 13), registered in pyproject.toml with --strict-markers:
+Test kinds, registered in pyproject.toml with --strict-markers:
     uv run pytest -m unit            functions in isolation
     uv run pytest -m integration     modules together: CLI steps, API + snapshot loader, files on disk
     uv run pytest -m smoke           does it start and answer at all (tiny model, real startup path)

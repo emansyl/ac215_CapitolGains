@@ -36,7 +36,7 @@ explicit = true
 [tool.pytest.ini_options]
 pythonpath = ["."]
 addopts = "--strict-markers"
-# Lecture 13 test taxonomy: a level (unit | integration | acceptance) and/or a cross-cutting kind (smoke | quality |
+# Test kinds: a level (unit | integration | acceptance) and/or a cross-cutting kind (smoke | quality |
 # property | slow). All of them run by default except `realweights` (skipped unless TM_REAL_MODEL_DIR is set).
 markers = [
     "unit: one function or class in isolation, in memory",
