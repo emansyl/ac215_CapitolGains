@@ -226,3 +226,24 @@ def test_main_leaves_no_manifest_when_download_fails(monkeypatch, raw_data):
         pull_data.main()
     assert (raw_data / "xbrl" / "AAPL.json").is_file()
     assert not pull_data.MANIFEST.exists()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("env", [None, ""])
+def test_sec_get_uses_project_user_agent_when_unset(monkeypatch, env):
+    """A fresh clone needs no .env: an unset or empty SEC_USER_AGENT falls back to the project's contact string."""
+    seen = {}
+
+    def fake_get(url, headers, timeout):
+        seen["agent"] = headers["User-Agent"]
+        return SimpleNamespace(raise_for_status=lambda: None)
+
+    if env is None:
+        monkeypatch.delenv("SEC_USER_AGENT", raising=False)
+    else:
+        monkeypatch.setenv("SEC_USER_AGENT", env)
+    monkeypatch.setattr(pull_data.requests, "get", fake_get)
+    monkeypatch.setattr(pull_data.time, "sleep", lambda s: None)
+    pull_data.sec_get("https://www.sec.gov/x")
+    assert seen["agent"] == pull_data.DEFAULT_USER_AGENT
+    assert "@" in seen["agent"]

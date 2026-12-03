@@ -6,15 +6,14 @@ This repo runs the end-to-end pipeline for 5 example stocks (AAPL, MSFT, NVDA, A
 ## Run it (one command)
 
 ```bash
-cp .env.example .env          # then put your email in SEC_USER_AGENT
 docker compose up --build     # pulls data, chunks + embeds it, starts the app
 ```
 
-Setting `SEC_USER_AGENT` is the only manual step. SEC EDGAR asks every client to identify itself with a contact address, so the repo can't ship one for you.
+No setup file is needed. SEC EDGAR asks every client for a name and contact email, and compose sends a project default; if you pull often, copy `.env.example` to `.env` and put in your own.
 
 Open http://localhost:3000. It lands on House Members: pick a member to see their recorded trades, or open Companies for a ticker's report and ask something like "Who in Congress sold Microsoft stock?" and watch the answer stream in with its sources. The trade-matcher API's interactive docs are at http://localhost:8080/docs. Stop with `Ctrl+C`, or `docker compose down` (add `-v` to also delete the database).
 
-The member pages read the trade-matcher's batch predictions, which live in the cloud bucket. Locally, either start with `TRADE_API_URL=https://trade-matcher-api-64dmk7w5la-uc.a.run.app docker compose up` to use the deployed predictions, or set `TRADE_PREDICTIONS_URI` to a predictions file. Without either, the member pages say "Trade data is temporarily unavailable." with Try again; Companies and Ask still work.
+Members and their trades come from the deployed trade-matcher API by default. Its batch predictions (about 20,000 matched trades) are produced by the Vertex pipeline into a private bucket, so the local trade-matcher container has none unless `TRADE_PREDICTIONS_URI` points at a predictions file. The local container still serves `/match` and the docs at :8080. To run with no network calls to the cloud, start with `TRADE_API_URL=http://trade-matcher:8080`; the member pages then say "Trade data is temporarily unavailable." and Companies and Ask still work.
 
 Needs [Docker Desktop](https://www.docker.com/products/docker-desktop/) with about 8 GB of memory. The first run takes about 5-15 minutes, mostly image builds. A clean run from a fresh clone took about 3 minutes on an 18-core Mac, including the data download. Later runs skip finished steps and start in seconds.
 
@@ -25,7 +24,7 @@ MS4 adds the user-facing application on top of the MS2 pipeline and the MS3 mode
 | Deliverable | Where |
 | --- | --- |
 | 1. Application design document: mockups + user flows, solution and technical architecture, data-flow and sequence diagrams, API contract, code organization | [`docs/ms4/DESIGN.md`](docs/ms4/DESIGN.md) |
-| 2. Frontend + API, one command, no manual configuration | [`docker-compose.yml`](docker-compose.yml). UI: **http://localhost:3000** (React, [`src/frontend-app/client`](src/frontend-app/client)); its API: `http://localhost:3000/api/*` (Express, [`src/frontend-app/server`](src/frontend-app/server)); trade-matcher API: **http://localhost:8080/docs** (FastAPI, [`src/trade-matcher`](src/trade-matcher)). Every view has explicit loading, error and empty states; answers stream with Stop/Retry. |
+| 2. Frontend + API, one command, no manual configuration | [`docker-compose.yml`](docker-compose.yml): `docker compose up --build`, no `.env` needed. UI: **http://localhost:3000** (React, [`src/frontend-app/client`](src/frontend-app/client)); its API: `http://localhost:3000/api/*` (Express, [`src/frontend-app/server`](src/frontend-app/server)); trade-matcher API: **http://localhost:8080/docs** (FastAPI, [`src/trade-matcher`](src/trade-matcher)). Every view has explicit loading, error and empty states; answers stream with Stop/Retry. |
 | Screenshots / demo of the frontend talking to the API end to end | Live deployment captures: [`docs/ms4/evidence/`](docs/ms4/evidence). Fixture-backed captures of every UI state, plus a streaming walkthrough video: [`docs/evidence/frontend-react/`](docs/evidence/frontend-react) |
 | 3. CI: build, lint and tests on every commit / PR | [`.github/workflows/ci.yml`](.github/workflows/ci.yml), on every push to `milestone4` and every PR to `main`: lint and type checks, dependency audit, all test suites with coverage gates, image builds, browser and seeded-stack system tests. One required check, `MS4 CI complete`. Coverage and test counts go to the run summary. Job-by-job table: [`docs/TESTING.md#ci`](docs/TESTING.md#ci) |
 | 4. Unit, integration and system tests, coverage reports in CI, >= 50% on API/backend code | Unit, integration and system tests, plus smoke, acceptance, property-based and model-quality tests ([`docs/TESTING.md`](docs/TESTING.md#at-a-glance)). Gates: 70% on every Python service, 50% Express, 60% React. Measured: 92-100% per Python service, Express 97.8%, React 97.2% |
@@ -138,7 +137,7 @@ Still being decided: how much of the 10-K summary to make deterministic (e.g. pa
 
 ## Credentials
 
-- The only secret-like value is the SEC contact string `SEC_USER_AGENT`. It lives in `.env` (gitignored; `.env.example` is the template), and compose passes it to data-collector only.
+- The only secret-like value is the SEC contact string `SEC_USER_AGENT`. Compose has a project default; to use your own, put it in `.env` (gitignored; `.env.example` is the template).
 - The local pipeline uses **no cloud credentials and no API keys**: every data source is public, and both models run in our containers.
 - The Postgres password in `docker-compose.yml` is for a local-only database that isn't exposed outside Docker's network.
 - On Cloud Run (see [`src/deployment/`](src/deployment)), there are no key files. Each service runs as a service account and gets short-lived tokens from the metadata server. `DATABASE_URL` and `SEC_USER_AGENT` come from Secret Manager, and private services are called with Google identity tokens (`USE_GCP_AUTH=1`).
