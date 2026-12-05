@@ -1,0 +1,16 @@
+# Base manifests for running CapitolGains on GKE. Project-specific values (image registry, image tag, the GCP
+# service account, bucket names, Cloud SQL instance) are filled in by ../9_deploy_gke.sh, which writes a small
+# overlay on top of this base. `kubectl kustomize src/deployment/k8s` renders the base on its own.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: capitolgains
+resources:
+  - namespace.yaml
+  - serviceaccount.yaml
+  - model-deploy.yaml
+  - llm.yaml
+  - trade-matcher.yaml
+  - frontend-app.yaml
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: capitolgains

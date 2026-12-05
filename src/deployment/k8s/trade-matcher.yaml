@@ -1,0 +1,48 @@
+# MS3 trade-matcher API (fine-tuned Qwen2.5-0.5B, int8). It reads the production model pointer and the latest batch
+# predictions from the models bucket; the deploy overlay sets MODEL_URI and PREDICTIONS_URI.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: trade-matcher
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: trade-matcher}
+  template:
+    metadata:
+      labels: {app: trade-matcher}
+    spec:
+      serviceAccountName: capitolgains
+      containers:
+        - name: trade-matcher
+          image: trade-matcher
+          ports: [{containerPort: 8080}]
+          env:
+            - {name: MATCHER_BACKEND, value: finetuned}
+            - {name: MODEL_URI, value: ""}
+            - {name: PREDICTIONS_URI, value: ""}
+            - {name: IMAGE_TAG, value: ""}
+            - name: SEC_USER_AGENT
+              valueFrom: {secretKeyRef: {name: capitolgains-secrets, key: SEC_USER_AGENT}}
+          resources:
+            requests: {cpu: 1500m, memory: 3Gi}
+            limits: {cpu: "2", memory: 4Gi}
+          startupProbe:
+            httpGet: {path: /health, port: 8080}
+            periodSeconds: 5
+            failureThreshold: 120   # downloading + loading the model can take several minutes
+          readinessProbe:
+            httpGet: {path: /health, port: 8080}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /health, port: 8080}
+            periodSeconds: 30
+            timeoutSeconds: 5
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: trade-matcher
+spec:
+  selector: {app: trade-matcher}
+  ports: [{port: 8080, targetPort: 8080}]

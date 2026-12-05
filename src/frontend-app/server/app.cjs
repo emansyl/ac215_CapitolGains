@@ -17,15 +17,18 @@ const SECURITY_HEADERS = Object.freeze({
  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), interest-cohort=()',
 });
 const notFound = res => res.status(404).json({error:'Not found.',code:'not_found',retryable:false});
-function createApp({reports, chat, members, health, openapi, askLimiter, logger, staticDir, publicConfig = {demo_data:false}} = {}) {
+function createApp({reports, chat, members, health, openapi, askLimiter, logger, staticDir, publicConfig = {demo_data:false},
+ trustProxy = 1, instance = require('node:os').hostname()} = {}) {
  const app = express();
  app.disable('x-powered-by');
  // Cloud Run puts one proxy in front: trust exactly that hop, so req.ip is the client from X-Forwarded-For.
- app.set('trust proxy', 1);
+ // On GKE the L4 load balancer adds no hop (TRUST_PROXY=0), so a client-sent X-Forwarded-For is ignored there.
+ app.set('trust proxy', trustProxy);
  const log = safeLogger(logger);
  const handler = fn => (req,res,next) => Promise.resolve().then(() => fn(req,res,next)).catch(next);
  const config = Object.freeze({demo_data: publicConfig?.demo_data === true});
- app.use((req,res,next) => { res.set(SECURITY_HEADERS); next(); });
+ // X-Served-By names the instance (the pod name on Kubernetes), so scaling shows up in responses.
+ app.use((req,res,next) => { res.set(SECURITY_HEADERS); res.set('X-Served-By', instance); next(); });
  app.use(express.json({limit:'16kb'}));
  app.get('/health', (req,res) => res.json({status:'ok'}));
  if (health?.handler) app.get('/api/health', handler(health.handler));
@@ -73,4 +76,9 @@ function createApp({reports, chat, members, health, openapi, askLimiter, logger,
  });
  return app;
 }
-module.exports = {createApp, CLIENT_ROUTE, SECURITY_HEADERS};
+// Proxy hops in front of the app (TRUST_PROXY): 1 on Cloud Run, the default; 0 on GKE behind the L4 load balancer.
+function trustProxyFromEnv(env = process.env) {
+ const n = Number(env.TRUST_PROXY);
+ return env.TRUST_PROXY !== undefined && env.TRUST_PROXY !== '' && Number.isInteger(n) && n >= 0 ? n : 1;
+}
+module.exports = {createApp, trustProxyFromEnv, CLIENT_ROUTE, SECURITY_HEADERS};

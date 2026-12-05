@@ -180,3 +180,19 @@ test('HEAD on an unknown page gets the HTML 404 like GET',async()=>{
  });
  fs.rmSync(dist,{recursive:true,force:true});
 });
+test('X-Served-By names the instance, so replicas are visible behind a load balancer',async()=>{
+ await withApp(createApp({instance:'frontend-app-7d9f-abcde'}),async request=>{
+  assert.equal((await request('/health')).headers.get('x-served-by'),'frontend-app-7d9f-abcde');
+ });
+});
+test('trust proxy follows TRUST_PROXY: Cloud Run trusts one hop, GKE trusts none',()=>{
+ const {trustProxyFromEnv}=require('../server/app.cjs');
+ assert.equal(trustProxyFromEnv({}),1);
+ assert.equal(trustProxyFromEnv({TRUST_PROXY:''}),1);
+ assert.equal(trustProxyFromEnv({TRUST_PROXY:'0'}),0);
+ assert.equal(trustProxyFromEnv({TRUST_PROXY:'2'}),2);
+ assert.equal(trustProxyFromEnv({TRUST_PROXY:'-1'}),1);
+ assert.equal(trustProxyFromEnv({TRUST_PROXY:'yes'}),1);
+ assert.equal(createApp().get('trust proxy'),1);
+ assert.equal(createApp({trustProxy:0}).get('trust proxy'),0);
+});

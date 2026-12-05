@@ -2,7 +2,7 @@
 const path = require('node:path');
 const {createRuntime} = require('./server/runtime.cjs');
 const {createReportService} = require('./server/reports.cjs');
-const {createApp} = require('./server/app.cjs');
+const {createApp, trustProxyFromEnv} = require('./server/app.cjs');
 const {createChatService, createChatHandlers} = require('./server/chat.cjs');
 const {createAnswerCache} = require('./server/answer-cache.cjs');
 const {createMemberProxy} = require('./server/member-proxy.cjs');
@@ -39,7 +39,7 @@ function getDefaults() {
   const health = createHealth({version, revision: process.env.K_REVISION || process.env.GIT_SHA || null, checks: healthChecks(runtime)});
   const askLimiter = createRateLimiter({limit: askLimitFromEnv()});
   const app = createApp({reports, chat, members, health, openapi: loadOpenApi(), askLimiter, logger: runtime.logger,
-   staticDir: path.join(__dirname, 'dist'), publicConfig: {demo_data: false}});
+   staticDir: path.join(__dirname, 'dist'), publicConfig: {demo_data: false}, trustProxy: trustProxyFromEnv()});
   defaults = {runtime, reports, app};
  }
  return defaults;

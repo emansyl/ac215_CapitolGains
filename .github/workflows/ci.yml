@@ -222,6 +222,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: bash -n src/deployment/*.sh
       - run: bash src/deployment/tests/test_selective_deploy.sh
+      - run: bash src/deployment/tests/test_gke_deploy.sh   # renders the k8s manifests with the runner's kubectl
 
   docker-build:
     # Proves every Dockerfile still builds. The llm and trade-matcher images are skipped here: they bake in model

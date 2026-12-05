@@ -1,0 +1,68 @@
+# The website and API. Two replicas behind a public load balancer, so one pod can restart without downtime.
+# Postgres (Cloud SQL) is reached through the Cloud SQL Auth Proxy sidecar, which opens the same Unix socket path
+# Cloud Run uses (/cloudsql/<connection name>), so the DATABASE_URL secret is identical on both platforms.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend-app
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1}
+  selector:
+    matchLabels: {app: frontend-app}
+  template:
+    metadata:
+      labels: {app: frontend-app}
+    spec:
+      serviceAccountName: capitolgains
+      initContainers:
+        # Native sidecar (restartPolicy: Always): starts before the app and stays up beside it.
+        - name: cloud-sql-proxy
+          image: gcr.io/cloud-sql-connectors/cloud-sql-proxy:2.14.1
+          restartPolicy: Always
+          args: ["--unix-socket=/cloudsql", "--health-check", "--http-address=0.0.0.0", "CLOUD_SQL_CONNECTION"]
+          securityContext: {runAsNonRoot: true}
+          startupProbe:
+            httpGet: {path: /startup, port: 9090}
+            periodSeconds: 2
+            failureThreshold: 30
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 128Mi}
+          volumeMounts: [{name: cloudsql, mountPath: /cloudsql}]
+      containers:
+        - name: frontend-app
+          image: frontend-app
+          ports: [{containerPort: 3000}]
+          env:
+            - {name: EMBEDDER_URL, value: "http://model-deploy:8000"}
+            - {name: LLM_URL, value: "http://llm:8080"}
+            - {name: TRADE_API_URL, value: "http://trade-matcher:8080"}
+            - {name: TRUST_PROXY, value: "0"}   # the L4 load balancer adds no proxy hop (see server/app.cjs)
+            - name: DATABASE_URL
+              valueFrom: {secretKeyRef: {name: capitolgains-secrets, key: DATABASE_URL}}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 512Mi}
+          readinessProbe:
+            httpGet: {path: /health, port: 3000}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /health, port: 3000}
+            periodSeconds: 30
+            timeoutSeconds: 5
+          volumeMounts: [{name: cloudsql, mountPath: /cloudsql}]
+      volumes:
+        - {name: cloudsql, emptyDir: {}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend-app
+spec:
+  type: LoadBalancer
+  externalTrafficPolicy: Local   # keep the client's IP (the Ask rate limit is per client), no extra node hop
+  selector: {app: frontend-app}
+  ports: [{port: 80, targetPort: 3000}]

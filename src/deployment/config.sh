@@ -13,3 +13,7 @@ export SQL_TIER="${SQL_TIER:-db-f1-micro}"        # smallest shared-core tier; o
 export DB_NAME="capitolgains"
 export DB_USER="capitolgains"
 export SQL_CONNECTION="${PROJECT_ID}:${REGION}:${SQL_INSTANCE}"
+# MS5 Kubernetes (GKE Standard). Zonal: Google's free tier covers the management fee of one zonal cluster.
+export GKE_CLUSTER="${GKE_CLUSTER:-capitolgains-gke}"
+export GKE_ZONE="${GKE_ZONE:-us-central1-a}"
+export K8S_NAMESPACE="capitolgains"
