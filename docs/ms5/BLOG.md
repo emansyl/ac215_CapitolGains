@@ -29,7 +29,7 @@ Every download is stored alongside a manifest and content hash so each trained m
 
 ![Architecture: PDFs and SEC filings flow through extraction, the trade matcher and the database to the web app](architecture.png)
 
-Services run in separate containers across Google Kubernetes Engine and Cloud Run, backed by Cloud SQL. Every pull request triggers over 500 automated tests, and merges deploy automatically with a live health check that rolls back if anything fails. Model retraining runs as a six-step Vertex AI pipeline: a weekly Monday job checks for new filings, kicks off retraining once 25 or more accumulate, and promotes the new checkpoint only if held-out accuracy holds steady without introducing additional ticker errors.
+Services run in separate containers across Google Kubernetes Engine and Cloud Run, backed by Cloud SQL. Every pull request triggers over 500 automated tests, and merges deploy automatically with a live health check that rolls back if anything fails. Model retraining runs as a six-step Vertex AI pipeline. A separate GitHub Actions job checks for new filings every Monday and starts the pipeline once 25 or more accumulate. The pipeline promotes the new checkpoint only if its held-out F1 is at least as good as the current model's and it doesn't introduce additional ticker errors.
 
 ## Results
 
@@ -51,7 +51,7 @@ The demo video walks through the live site: browsing a member's trade history, i
 
 - **Diagnose upstream errors before scaling the model.** 89% of our ticker errors happened because the right company never made it into the top five fuzzy-match candidates. Improving candidate retrieval would fix those failures; a larger LLM would not.
 - **Look for self-supervised labels already in the corpus.** Masking printed tickers in clean filings gave us thousands of training pairs without manual annotation.
-- **Keep arithmetic out of small language models.** A 1B model reliably fabricates numbers, so computing metrics in code and limiting the model to summarizing retrieved evidence kept answers accurate.
+- **Keep arithmetic out of small language models.** A 1B model can misread numbers in tables, so computing metrics in code and limiting the model to summarizing retrieved evidence kept answers accurate.
 
 Next, we plan to add Senate disclosures (which use a different publishing format) and flag trades filed shortly before major company news.
 
