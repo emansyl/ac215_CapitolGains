@@ -5,7 +5,7 @@ MS5 builds on MS4 (React frontend, CI, test suites) and MS3 (trade-matcher model
 | Requirement | What we built | Where |
 | --- | --- | --- |
 | **Kubernetes deployment** | GKE Standard cluster (`capitolgains-gke`, us-central1-a, 2-3 spot e2-standard-4 nodes). 4 Deployments: `frontend-app` (2 replicas, public LoadBalancer), `model-deploy`, `llm`, `trade-matcher` (internal Services). Cloud SQL through the Auth Proxy sidecar, and keyless GCP access through Workload Identity. Startup, readiness and liveness probes and resource requests on every container | [`src/deployment/k8s/`](../../src/deployment/k8s), [`8_setup_gke.sh`](../../src/deployment/8_setup_gke.sh), [`9_deploy_gke.sh`](../../src/deployment/9_deploy_gke.sh) |
-| **Manual scaling, with commands and logs** | `kubectl scale deployment/frontend-app --replicas 5`, then back to 2. Each response carries an `X-Served-By` header with the pod name, so the log shows requests spreading across the new pods and then collapsing back | [`k8s_scale_demo.sh`](../../src/deployment/k8s_scale_demo.sh), [`evidence/scaling.log`](evidence/scaling.log), [`evidence/`](evidence) screenshots |
+| **Manual scaling, with commands and logs** | `kubectl scale deployment/frontend-app --replicas 5`, then back to 2. Each response carries an `X-Served-By` header with the pod name, so the log shows requests spreading across the new pods and then collapsing back | [`k8s_scale_demo.sh`](../../src/deployment/k8s_scale_demo.sh), [`evidence/scaling.log`](evidence/scaling.log) |
 | **CI: unit tests in every container** | `ci.yml` runs each Python service's suite with its coverage gate, plus the Express and React suites, on every PR | [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml), [`docs/TESTING.md`](../TESTING.md) |
 | **CI: integration tests on the exposed API on every PR** | FastAPI TestClient against the trade-matcher API; the containerized Express API against a seeded pgvector database; contract tests against `openapi.yaml` | `-m integration`, `src/frontend-app/tests/integration/`, `tests/contract.test.js` |
 | **CD: deploy to the cluster on merge to main** | `deploy.yml`: CI -> Cloud Build images tagged with the commit SHA -> Cloud Run -> **GKE** (`deploy-gke` job: apply, wait for every rollout, live smoke test, `kubectl rollout undo` on failure) | [`.github/workflows/deploy.yml`](../../.github/workflows/deploy.yml) |
@@ -30,7 +30,7 @@ Retrain threshold (new data): **25 new PTRs**. A few filings add a handful of ro
 
 ## Showcase (Dec 14)
 
-- Public URL: https://frontend-app-64dmk7w5la-uc.a.run.app (Cloud Run, HTTPS). GKE serves the same build at the LoadBalancer IP printed by `9_deploy_gke.sh`.
+- Public URL: https://frontend-app-64dmk7w5la-uc.a.run.app (Cloud Run, HTTPS). GKE serves the same build at http://136.64.231.132 (the LoadBalancer IP `9_deploy_gke.sh` prints).
 - QR code: [`showcase_qr.png`](showcase_qr.png)
 - Demo question: "Who in Congress sold Microsoft stock?"
 
@@ -38,8 +38,8 @@ Retrain threshold (new data): **25 new PTRs**. A few filings add a handful of ro
 
 | Deliverable | Where |
 | --- | --- |
-| Blog post draft (600-800 words, general audience, with diagram and screenshots) | [`BLOG.md`](BLOG.md), [`architecture.png`](architecture.png) |
-| 6-minute video: script and shot list | [`VIDEO_SCRIPT.md`](VIDEO_SCRIPT.md) |
+| Blog post (736 words, general audience, with a diagram and screenshots) | [`BLOG.md`](BLOG.md), [`architecture.png`](architecture.png) |
+| 6-minute video: voiceover script (5 speakers x 1:12), slide and demo cues | [`VIDEO_SCRIPT.md`](VIDEO_SCRIPT.md) |
 | Self and peer review forms | Each team member submits their own |
 
 ## Cost and teardown
