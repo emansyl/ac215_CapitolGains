@@ -1,0 +1,73 @@
+# Manual scaling demo, 2026-12-07T01:51:07Z, cluster capitolgains-gke (us-central1-a)
+
+$ kubectl -n capitolgains get deployment frontend-app
+NAME           READY   UP-TO-DATE   AVAILABLE   AGE
+frontend-app   2/2     2            2           18m
+
+$ kubectl -n capitolgains get pods -l app=frontend-app -o wide
+NAME                            READY   STATUS    RESTARTS   AGE   IP          NODE                                              NOMINATED NODE   READINESS GATES
+frontend-app-5d8b5f59c4-hsbt7   2/2     Running   0          18m   10.84.1.5   gke-capitolgains-gke-default-pool-abd2160d-dmzs   <none>           <none>
+frontend-app-5d8b5f59c4-zpmgd   2/2     Running   0          79s   10.84.1.9   gke-capitolgains-gke-default-pool-abd2160d-dmzs   <none>           <none>
+
+Requests per pod before scaling:
+  17 frontend-app-5d8b5f59c4-hsbt7
+  23 frontend-app-5d8b5f59c4-zpmgd
+
+$ kubectl -n capitolgains scale deployment/frontend-app --replicas 5
+deployment.apps/frontend-app scaled
+
+$ kubectl -n capitolgains rollout status deployment/frontend-app --timeout 5m
+Waiting for deployment "frontend-app" rollout to finish: 2 of 5 updated replicas are available...
+Waiting for deployment "frontend-app" rollout to finish: 3 of 5 updated replicas are available...
+Waiting for deployment "frontend-app" rollout to finish: 4 of 5 updated replicas are available...
+deployment "frontend-app" successfully rolled out
+
+$ kubectl -n capitolgains get pods -l app=frontend-app -o wide
+NAME                            READY   STATUS    RESTARTS   AGE    IP           NODE                                              NOMINATED NODE   READINESS GATES
+frontend-app-5d8b5f59c4-h8h6d   2/2     Running   0          34s    10.84.0.23   gke-capitolgains-gke-default-pool-abd2160d-p6nq   <none>           <none>
+frontend-app-5d8b5f59c4-hljns   2/2     Running   0          34s    10.84.0.24   gke-capitolgains-gke-default-pool-abd2160d-p6nq   <none>           <none>
+frontend-app-5d8b5f59c4-hsbt7   2/2     Running   0          18m    10.84.1.5    gke-capitolgains-gke-default-pool-abd2160d-dmzs   <none>           <none>
+frontend-app-5d8b5f59c4-mk6tq   2/2     Running   0          34s    10.84.0.22   gke-capitolgains-gke-default-pool-abd2160d-p6nq   <none>           <none>
+frontend-app-5d8b5f59c4-zpmgd   2/2     Running   0          118s   10.84.1.9    gke-capitolgains-gke-default-pool-abd2160d-dmzs   <none>           <none>
+
+Requests per pod with 5 replicas:
+   9 frontend-app-5d8b5f59c4-h8h6d
+   6 frontend-app-5d8b5f59c4-hljns
+   9 frontend-app-5d8b5f59c4-hsbt7
+   4 frontend-app-5d8b5f59c4-mk6tq
+  12 frontend-app-5d8b5f59c4-zpmgd
+
+$ kubectl -n capitolgains scale deployment/frontend-app --replicas 2
+deployment.apps/frontend-app scaled
+
+$ kubectl -n capitolgains get pods -l app=frontend-app -o wide
+NAME                            READY   STATUS    RESTARTS   AGE     IP          NODE                                              NOMINATED NODE   READINESS GATES
+frontend-app-5d8b5f59c4-hsbt7   2/2     Running   0          19m     10.84.1.5   gke-capitolgains-gke-default-pool-abd2160d-dmzs   <none>           <none>
+frontend-app-5d8b5f59c4-zpmgd   2/2     Running   0          2m24s   10.84.1.9   gke-capitolgains-gke-default-pool-abd2160d-dmzs   <none>           <none>
+
+Requests per pod after scaling back to 2:
+  27 frontend-app-5d8b5f59c4-hsbt7
+  13 frontend-app-5d8b5f59c4-zpmgd
+
+$ kubectl -n capitolgains get events --field-selector involvedObject.kind=ReplicaSet --sort-by=.lastTimestamp
+LAST SEEN   TYPE     REASON             OBJECT                                MESSAGE
+20m         Normal   SuccessfulCreate   replicaset/llm-7b6d568649             Created pod: llm-7b6d568649-8w8z5
+20m         Normal   SuccessfulCreate   replicaset/frontend-app-5d8b5f59c4    Created pod: frontend-app-5d8b5f59c4-r9nmt
+20m         Normal   SuccessfulCreate   replicaset/frontend-app-5d8b5f59c4    Created pod: frontend-app-5d8b5f59c4-hsbt7
+20m         Normal   SuccessfulCreate   replicaset/trade-matcher-65886c787d   Created pod: trade-matcher-65886c787d-p94fz
+20m         Normal   SuccessfulCreate   replicaset/model-deploy-ddbb8b6f6     Created pod: model-deploy-ddbb8b6f6-4cbdj
+19m         Normal   SuccessfulCreate   replicaset/trade-matcher-65886c787d   Created pod: trade-matcher-65886c787d-plbsc
+19m         Normal   SuccessfulCreate   replicaset/model-deploy-ddbb8b6f6     Created pod: model-deploy-ddbb8b6f6-nlsxp
+19m         Normal   SuccessfulCreate   replicaset/llm-7b6d568649             Created pod: llm-7b6d568649-km6z7
+3m4s        Normal   SuccessfulCreate   replicaset/frontend-app-5d8b5f59c4    Created pod: frontend-app-5d8b5f59c4-zpmgd
+3m4s        Normal   SuccessfulCreate   replicaset/frontend-app-5d8b5f59c4    Created pod: frontend-app-5d8b5f59c4-hxw56
+3m4s        Normal   SuccessfulCreate   replicaset/frontend-app-5d8b5f59c4    Created pod: frontend-app-5d8b5f59c4-qs26l
+2m57s       Normal   SuccessfulDelete   replicaset/frontend-app-5d8b5f59c4    Deleted pod: frontend-app-5d8b5f59c4-r9nmt
+2m57s       Normal   SuccessfulDelete   replicaset/frontend-app-5d8b5f59c4    Deleted pod: frontend-app-5d8b5f59c4-qs26l
+2m57s       Normal   SuccessfulDelete   replicaset/frontend-app-5d8b5f59c4    Deleted pod: frontend-app-5d8b5f59c4-hxw56
+100s        Normal   SuccessfulCreate   replicaset/frontend-app-5d8b5f59c4    Created pod: frontend-app-5d8b5f59c4-hljns
+100s        Normal   SuccessfulCreate   replicaset/frontend-app-5d8b5f59c4    Created pod: frontend-app-5d8b5f59c4-h8h6d
+100s        Normal   SuccessfulCreate   replicaset/frontend-app-5d8b5f59c4    Created pod: frontend-app-5d8b5f59c4-mk6tq
+60s         Normal   SuccessfulDelete   replicaset/frontend-app-5d8b5f59c4    Deleted pod: frontend-app-5d8b5f59c4-mk6tq
+60s         Normal   SuccessfulDelete   replicaset/frontend-app-5d8b5f59c4    Deleted pod: frontend-app-5d8b5f59c4-hljns
+60s         Normal   SuccessfulDelete   replicaset/frontend-app-5d8b5f59c4    Deleted pod: frontend-app-5d8b5f59c4-h8h6d
