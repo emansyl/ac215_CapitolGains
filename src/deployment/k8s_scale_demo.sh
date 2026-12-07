@@ -13,8 +13,9 @@ exec > >(tee "$LOG") 2>&1
 
 run() { echo; echo "\$ $*"; "$@"; }
 ip=$(kubectl "${NS[@]}" get service frontend-app -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
-hits() { # 20 requests through the load balancer; count which pod answered each (from the X-Served-By header)
-  for _ in $(seq 1 20); do curl -s -o /dev/null -D - "http://$ip/health" | tr -d '\r' | awk -F': ' 'tolower($1)=="x-served-by"{print $2}'; done | sort | uniq -c
+REQUESTS=${REQUESTS:-40}
+hits() { # $REQUESTS requests through the load balancer; count which pod answered each (from the X-Served-By header)
+  for _ in $(seq 1 "$REQUESTS"); do curl -s -o /dev/null -D - "http://$ip/health" | tr -d '\r' | awk -F': ' 'tolower($1)=="x-served-by"{print $2}'; done | sort | uniq -c
 }
 
 echo "# Manual scaling demo, $(date -u +%Y-%m-%dT%H:%M:%SZ), cluster $GKE_CLUSTER ($GKE_ZONE)"
@@ -24,6 +25,7 @@ echo; echo "Requests per pod before scaling:"; hits
 
 run kubectl "${NS[@]}" scale deployment/frontend-app --replicas "$UP"
 run kubectl "${NS[@]}" rollout status deployment/frontend-app --timeout 5m
+sleep 20  # a Ready pod takes a few seconds to join each node's forwarding rules behind the load balancer
 run kubectl "${NS[@]}" get pods -l app=frontend-app -o wide
 echo; echo "Requests per pod with $UP replicas:"; hits
 
