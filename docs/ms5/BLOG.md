@@ -1,43 +1,58 @@
-# What is Congress trading? We built a tool that reads the paperwork so you don't have to
+# CapitolGains
 
-*CapitolGains, AC215 final project. Live demo: https://frontend-app-64dmk7w5la-uc.a.run.app*
+*Extracting Congressional stock trades from House PDFs and matching them to SEC filings. AC215 final project. Live demo: https://frontend-app-64dmk7w5la-uc.a.run.app*
 
-Since 2012, the STOCK Act has required members of Congress to report their stock trades within 45 days. The reports are public, which sounds like transparency. In practice it isn't.
+## Problem
 
-The House posts each report as a PDF. Some are typed forms. Many are scanned paper, printed sideways, with handwriting in the margins. A single trade looks like `MICROSOFT CORP - COMMON STOCK (MSFT) P 03/14/2025 $15,001 - $50,000`, and that line is one of the clean ones. Others say `Alphabet Inc. CL A` with no ticker, or a bond, or a fund with a name close to a company's. In 2025 and 2026 alone, House members filed 972 of these reports. Reading them all is nobody's job, so mostly nobody does.
+Under the 2012 STOCK Act, members of Congress have to disclose stock trades within 45 days. Those disclosures are public, but they are posted by the House Clerk as individual PDFs that are painful to parse at scale. Some are clean typed forms where a line reads `MICROSOFT CORP - COMMON STOCK (MSFT) P 03/14/2025 $15,001 - $50,000`. Others are sideways paper scans with handwritten margin notes, or vague asset names like `Alphabet Inc. CL A` with no ticker attached. Across 2025 and 2026 alone, House members filed 972 of these reports.
 
-We wanted to answer simple questions: *Who in Congress sold Microsoft this year? What does Microsoft itself say its risks are?* With CapitolGains, that takes one search box instead of an afternoon of PDFs.
+We built CapitolGains to make that filing archive searchable alongside company disclosures, so answering questions like "Who in Congress sold Microsoft this year?" or "What risks does Microsoft flag in its 10-K?" takes a single query instead of digging through raw PDFs.
 
-![The members page: every House member with recorded trades](../evidence/frontend-react/desktop-members-directory.png)
+![The members page: every House member with recorded trades](../ms4/evidence/live-members-directory.png)
 
-## What it does
+## Data
 
-You open the site and see every House member with recorded trades. Click one and you get their trades as a clean table: date, company, buy or sell, dollar range. Open a company and you get a short report from its annual 10-K filing with the SEC: revenue, profit and five-year trends, with declines flagged. Then there's the Ask box. Type "Who in Congress sold Microsoft stock?" and an answer appears word by word, with numbered citations back to the filings it came from.
+- **House trade reports:** All 972 periodic transaction reports filed in 2025 and 2026, downloaded from the House Clerk's public site (including 122 scanned PDFs).
+- **Company filings:** Annual 10-K filings from SEC EDGAR for five companies (Apple, Amazon, JPMorgan, Microsoft, and NVIDIA), plus the SEC's public mapping of company names and tickers.
 
-![An answer streaming in, with its sources](../ms4/evidence/live-ask-complete.png)
+Every download is stored alongside a manifest and content hash so each trained model and generated answer traces back to the exact data snapshot behind it.
 
-## How it works
+## Approach
 
-There are three hard parts.
+*PDF extraction and OCR.* Typed reports are parsed directly, while scanned filings go through OCR. Because scanned paper forms frequently arrive sideways, we run OCR across all four rotations and keep whichever orientation produces the most readable words. We also strip out table grid lines before recognition, since horizontal rules cut through rows and mangled dates like `04/16/25`. Together, those two fixes recovered 94 of the 122 scans and pushed our dataset from 11,205 extracted trades to 20,509.
 
-**1. Getting the trades out of the PDFs.** Typed reports have text we can extract directly. For the 122 scanned ones we use optical character recognition. Paper forms are usually sideways, so we try all four rotations and keep the one where the most words come out readable. We erase the table's grid lines, because they cut through every row and turned dates like `04/16/25` into gibberish. That recovered 94 of the 122 scans and raised the count from about 11,000 trades to 20,509.
+*Ticker resolution.* When a filing omits the ticker, a fuzzy matcher pulls the five closest candidates from the SEC company list. A LoRA fine-tuned Qwen2.5-0.5B model then selects the match or abstains. Rather than hand-labeling training data, we generated thousands of self-supervised examples by masking printed tickers on reports that already included them and training the model to recover the hidden symbol. Asking the model to predict tickers without the five-candidate shortlist only reached about 0.28 F1, which confirmed we needed the retrieval step.
 
-**2. Turning "Alphabet Inc. CL A" into a ticker.** This is where machine learning comes in. First a simple matcher looks the name up in the SEC's list of companies and keeps the five closest candidates. Then a small language model (Qwen2.5, half a billion parameters, fine-tuned on our data) picks the right one, or says it isn't sure. We trained it on reports where the member had printed the ticker themselves: hide the ticker, ask the model to recover it, check the answer. That gave us thousands of labelled examples without hand-labelling anything. The result: the old rule-based matcher could only confidently label 36% of trades; the model labels 91% with about 98% accuracy. When it isn't sure, the site shows a "(?)" instead of guessing.
+*Grounded Q&A.* We chunk each 10-K into passages, embed them, and index them in Postgres with pgvector. At query time, the system retrieves relevant passages and matching trade rows first, then passes them to Gemma 3 (1B) to draft a cited response. Any numeric aggregation, such as revenue figures or trade counts, is calculated in code rather than generated by the model, and the app refuses requests for investment advice.
 
-**3. Answering questions honestly.** The Ask box doesn't let a language model make things up. We split each company's 10-K into passages and store them in a searchable database. A question first retrieves the most relevant passages and the matching trades, and only then does a small model (Gemma 3, 1 billion parameters) write an answer from those passages, citing each one. Numbers like revenue are calculated in code, not by the model. If the question asks for investment advice, the app declines.
+## System architecture
 
 ![Architecture: PDFs and SEC filings flow through extraction, the trade matcher and the database to the web app](architecture.png)
 
-## Keeping it running
+Services run in separate containers across Google Kubernetes Engine and Cloud Run, backed by Cloud SQL. Every pull request triggers over 500 automated tests, and merges deploy automatically with a live health check that rolls back if anything fails. Model retraining runs as a six-step Vertex AI pipeline. A separate GitHub Actions job checks for new filings every Monday and starts the pipeline once 25 or more accumulate. The pipeline promotes the new checkpoint only if its held-out F1 is at least as good as the current model's and it doesn't introduce additional ticker errors.
 
-Every change to the code runs more than 500 automated tests before it can be merged. Each merge deploys to Google Cloud automatically, on a Kubernetes cluster as well as Cloud Run, and checks the live site afterwards. If that check fails, it rolls back to the previous version.
+## Results
 
-The model retrains itself too. Every Monday a job counts new filings on the House website, and once 25 or more have arrived it reruns the whole pipeline: download, extract, train, evaluate. The new model replaces the old one only if it scores at least as well on held-out data and doesn't get more tickers wrong. Otherwise the current model stays.
+| Metric | Before | After |
+|--------|--------|-------|
+| Trades labeled with confidence | 36% (rule-based matcher) | 91% (fine-tuned model) |
+| Scanned reports read | 0 of 122 (text only) | 94 of 122 (with OCR) |
+| Trade rows extracted | 11,205 | 20,509 |
 
-## What we learned, and what's next
+On held-out companies, the model's confident predictions are right about 98% of the time. When confidence is low, the UI displays `(?)` rather than guessing.
 
-The model's biggest weakness turned out not to be the model. Almost all of its mistakes happen when the right company isn't among the five candidates at all: small foreign companies traded over the counter, or companies that have since changed names. A bigger model wouldn't fix that. A better candidate list would.
+## Demo
 
-Next we want to cover the Senate, which publishes its reports differently, and to flag trades made shortly before big news about the same company. The data is public. Now it is also readable.
+The demo video walks through the live site: browsing a member's trade history, inspecting a company's filings, and asking a question that returns computed numbers first followed by cited passages.
+
+![An answer streaming in, with its numbered sources](../ms4/evidence/live-ask-complete.png)
+
+## What we learned
+
+- **Diagnose upstream errors before scaling the model.** 89% of our ticker errors happened because the right company never made it into the top five fuzzy-match candidates. Improving candidate retrieval would fix those failures; a larger LLM would not.
+- **Look for self-supervised labels already in the corpus.** Masking printed tickers in clean filings gave us thousands of training pairs without manual annotation.
+- **Keep arithmetic out of small language models.** A 1B model can misread numbers in tables, so computing metrics in code and limiting the model to summarizing retrieved evidence kept answers accurate.
+
+Next, we plan to add Senate disclosures (which use a different publishing format) and flag trades filed shortly before major company news.
 
 *Team: Connor Elkin, Daniel Schwartz, Dixun Cui, Emmanuel Sylvester, Sreya Chagarlamudi.*
