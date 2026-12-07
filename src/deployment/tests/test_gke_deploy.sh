@@ -27,7 +27,7 @@ printf '#!/usr/bin/env bash\necho "smoke $1" >> "$FAKE_LOG"; exit "${FAKE_SMOKE_
 chmod +x "$WORK/bin/"* "$WORK/smoke.sh"
 fail=0
 check() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
-deploy() { : > "$FAKE_LOG"; PATH="$WORK/bin:$PATH" TAG=abc1234 SMOKE_SCRIPT="$WORK/smoke.sh" LB_POLL_SECONDS=0 \
+deploy() { : > "$FAKE_LOG"; PATH="$WORK/bin:$PATH" TAG=abc1234 SMOKE_SCRIPT="$WORK/smoke.sh" LB_POLL_SECONDS=0 HEALTH_WAIT_SECONDS=0 \
   bash "$HERE/9_deploy_gke.sh" > "$WORK/out.log" 2>&1; }
 
 source "$HERE/config.sh"
