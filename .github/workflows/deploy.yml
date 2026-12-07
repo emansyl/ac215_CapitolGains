@@ -1,4 +1,6 @@
-# CD: every merge to main runs the CI checks, then builds the images with Cloud Build and deploys them to Cloud Run.
+# CD: every merge to main runs the CI checks, then builds the images with Cloud Build and deploys them to Cloud Run
+# and, when the repo variable GKE_CLUSTER is set, to the GKE cluster (MS5; created once with 8_setup_gke.sh).
+# Both targets run the same images, so the Cloud Run URL keeps working if the cluster is torn down to save money.
 # Auth is keyless: GitHub's OIDC token is exchanged for a short-lived GCP token through Workload Identity Federation
 # (set up once with src/deployment/5_setup_github_wif.sh). No service account key exists anywhere.
 name: Deploy
@@ -84,4 +86,35 @@ jobs:
       - name: Run the data pipeline (manual runs only)
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_pipeline }}
         run: ./4_run_pipeline.sh
+        working-directory: src/deployment
+
+  deploy-gke:
+    name: Deploy to GKE
+    needs: deploy   # reuses the images that job built; a GKE failure never rolls back Cloud Run
+    if: ${{ vars.GKE_CLUSTER != '' }}
+    runs-on: ubuntu-latest
+    environment:
+      name: gke
+      url: ${{ steps.deploy.outputs.site }}
+    env:
+      PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      REGION: ${{ vars.GCP_REGION }}
+      GKE_CLUSTER: ${{ vars.GKE_CLUSTER }}
+      GKE_ZONE: ${{ vars.GKE_ZONE }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_DEPLOY_SERVICE_ACCOUNT }}
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+        with:
+          install_components: gke-gcloud-auth-plugin,kubectl
+
+      - name: Apply manifests, wait for rollouts, smoke test (rolls back on failure)
+        id: deploy
+        run: TAG="${GITHUB_SHA::7}" ./9_deploy_gke.sh
         working-directory: src/deployment

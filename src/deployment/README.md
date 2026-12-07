@@ -34,12 +34,14 @@ Settings (project, region, names) are in `config.sh`.
 
 ## Continuous deployment (GitHub Actions)
 
-Two workflows in `.github/workflows/`:
+Workflows in `.github/workflows/`:
 
 | Workflow | Trigger | What it does |
 | --- | --- | --- |
-| `ci.yml` | every pull request to `main` (and on demand) | pytest for data-collector and data-processor, `node --test` for frontend-app, and `docker compose build` for the four small images |
-| `deploy.yml` | merge (push) to `main`, or run by hand | runs the same CI checks, then `2_build_images.sh` and `3_deploy.sh` with the commit SHA as the image tag. The manual run has a checkbox to also run `4_run_pipeline.sh` |
+| `ci.yml` | every pull request to `main` or `milestone4`, pushes to `milestone4`, and as the first job of `deploy.yml` | lint and type checks, dependency audits, every test suite with its coverage gate, image builds, browser and seeded-stack system tests, deploy-script tests. One required check, `MS4 CI complete` ([`docs/TESTING.md#ci`](../../docs/TESTING.md#ci)) |
+| `deploy.yml` | merge (push) to `main`, or run by hand | runs the same CI checks, then `2_build_images.sh` and `3_deploy.sh` with the commit SHA as the image tag, smoke-tests the live site (rolls Cloud Run back on failure), then `9_deploy_gke.sh` when `GKE_CLUSTER` is set. The manual run has a checkbox to also run `4_run_pipeline.sh` |
+| `retrain.yml` | Mondays, merges that change training code, or by hand | `check_new_ptrs.py` counts new House filings. At 25+ (or on a code change) it runs the Vertex pipeline, whose promote gate decides whether the new model ships, then restarts the trade-matcher API on Cloud Run and GKE. See [`docs/ms5/README.md`](../../docs/ms5/README.md#promotion-thresholds) |
+| `ml.yml` | pushes to `milestone3` that change ML code | MS3 workflow: deploys only the trade-matcher API; Vertex runs when `src/ml-pipeline/run_request.yaml` changes |
 
 Flow: branch -> pull request (CI must pass) -> merge to `main` -> deploy. Each Cloud Run revision maps to one commit by its tag, so rolling back is `gcloud run services update-traffic <service> --to-revisions <previous>=100`.
 
@@ -50,6 +52,40 @@ One-time setup, after `1_setup_gcp.sh`:
 ```
 
 GitHub authenticates to GCP with Workload Identity Federation: the workflow's OIDC token is exchanged for a short-lived token for `capitolgains-deployer@...`, and only tokens issued for this repository are accepted. There is no service account key to leak or rotate. The deployer account can deploy Cloud Run and submit builds, nothing else. For a reviewed-deploy gate, create a `production` environment in the repo settings and add a required reviewer; the deploy job already targets it.
+
+## Kubernetes on GKE (MS5)
+
+The same images also run on a GKE Standard cluster. Cloud Run stays up as well, so the HTTPS URL above keeps working if the cluster is deleted to save money.
+
+| Piece | Kubernetes object | Notes |
+| --- | --- | --- |
+| frontend-app | Deployment (2 replicas) + `LoadBalancer` Service on port 80 | Rolling update with `maxUnavailable: 0`. Cloud SQL Auth Proxy runs as a native sidecar and exposes the same `/cloudsql/<instance>` socket Cloud Run uses, so `DATABASE_URL` is unchanged. `TRUST_PROXY=0` and `externalTrafficPolicy: Local` keep the real client IP for the Ask rate limit |
+| model-deploy, llm, trade-matcher | Deployment (1 replica each) + `ClusterIP` Service | Reached by name (`http://llm:8080`), so no identity tokens are needed inside the cluster. The LLM gets a 4-CPU limit to match the `num_thread` baked into its model |
+| GCP access | Kubernetes SA `capitolgains`, mapped by Workload Identity to `capitolgains-runtime@` | Same roles as on Cloud Run: Cloud SQL client, model bucket, secrets. No key files |
+| Secrets | Kubernetes Secret `capitolgains-secrets` | Copied from Secret Manager by `8_setup_gke.sh` |
+
+Manifests live in [`k8s/`](k8s) (kustomize base). `9_deploy_gke.sh` writes a small overlay with this project's registry, image tag, service account, bucket and Cloud SQL instance, applies it, and waits for every rollout. It then runs the same live smoke test as the Cloud Run deploy. If a rollout or the smoke test fails, every Deployment gets `kubectl rollout undo`.
+
+```bash
+./8_setup_gke.sh                      # one-time: cluster, IAM, Workload Identity, secret (~6 min)
+TAG=<sha7> ./9_deploy_gke.sh          # deploy a build that 2_build_images.sh pushed
+./k8s_scale_demo.sh                   # manual scaling 2 -> 5 -> 2, log in docs/ms5/evidence/scaling.log
+ON_DEMAND=1 ./8_setup_gke.sh          # add a regular (non-spot) node pool before a live demo
+./teardown_gke.sh                     # delete the cluster
+```
+
+Manual scaling, by hand:
+
+```bash
+kubectl -n capitolgains scale deployment/frontend-app --replicas 5
+kubectl -n capitolgains get pods -l app=frontend-app -o wide
+curl -sI http://<EXTERNAL-IP>/health | grep -i x-served-by     # repeat: the pod name changes
+kubectl -n capitolgains scale deployment/frontend-app --replicas 2
+```
+
+To deploy to the cluster on every merge to main, set the repo variables `GKE_CLUSTER=capitolgains-gke` and `GKE_ZONE=us-central1-a`. `deploy.yml` then runs its `deploy-gke` job after the Cloud Run deploy. Without the variable, that job is skipped, so deleting the cluster doesn't break CD.
+
+Cost: GKE's free tier pays the management fee of one zonal cluster. Two spot e2-standard-4 nodes are about $2-3 a day, and an on-demand pool about $6-7 a day.
 
 ## Selective frontend + member API release (`7_deploy_frontend_upgrade.sh`)
 

@@ -1,0 +1,114 @@
+# MS5 ML workflow: retrain the trade-matcher when there is new data or new training code, and ship the result only if
+# it passes the promotion gate.
+#   new data   every Monday, check_new_ptrs.py compares the House Clerk's PTR index with the corpus of the last
+#              pipeline run; 25+ new filings start a run (why 25: see that script's docstring).
+#   new code   a merge to main that changes the training code, model config or pipeline starts a run.
+#   by hand    Actions -> Retrain -> Run workflow (optionally forcing a run).
+# The Vertex AI pipeline does the rest: pull PTRs -> extract -> dataset -> train -> promote -> batch-predict. Its
+# promote step replaces the served model only if test F1 >= 0.5 AND >= the served model's F1 AND the wrong-ticker rate
+# is no more than 1 point worse (cli.py should_promote). Then the API is restarted to load whatever production.json
+# points at, and smoke-tested.
+name: Retrain
+
+on:
+  schedule:
+    - cron: "0 13 * * 1"   # Mondays 13:00 UTC; the Clerk posts filings on weekdays
+  push:
+    branches: [main]
+    paths:
+      - "src/trade-matcher/trade_matcher/dataset.py"
+      - "src/trade-matcher/trade_matcher/train.py"
+      - "src/trade-matcher/trade_matcher/model.py"
+      - "src/trade-matcher/trade_matcher/prompt.py"
+      - "src/trade-matcher/trade_matcher/extract.py"
+      - "src/trade-matcher/configs/**"
+      - "src/ml-pipeline/pipeline.py"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Run the pipeline even if there are fewer than 25 new filings"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: retrain
+  cancel-in-progress: false   # never stop a Vertex run halfway
+
+env:
+  PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+  REGION: ${{ vars.GCP_REGION }}
+
+jobs:
+  check:
+    name: Decide whether to retrain
+    runs-on: ubuntu-latest
+    outputs:
+      retrain: ${{ steps.decide.outputs.retrain }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_DEPLOY_SERVICE_ACCOUNT }}
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+      - name: Count new filings since the last pipeline run
+        id: data
+        working-directory: src/data-collector
+        run: |
+          gcloud storage cp "gs://${PROJECT_ID}-data/raw/house/ptr-corpus/corpus_manifest.json" corpus_manifest.json
+          uv run --frozen python check_new_ptrs.py --manifest corpus_manifest.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Decide
+        id: decide
+        run: |
+          case "${{ github.event_name }}" in
+            push)              retrain=true;  why="training code changed in ${GITHUB_SHA::7}" ;;
+            workflow_dispatch) if [ "${{ inputs.force }}" = true ]; then retrain=true; why="forced by hand"; else retrain="${{ steps.data.outputs.retrain }}"; why="${{ steps.data.outputs.new }} new filings"; fi ;;
+            *)                 retrain="${{ steps.data.outputs.retrain }}"; why="${{ steps.data.outputs.new }} new filings (threshold 25)" ;;
+          esac
+          echo "retrain=$retrain" >> "$GITHUB_OUTPUT"
+          echo "**Retrain: $retrain** ($why)" >> "$GITHUB_STEP_SUMMARY"
+
+  retrain:
+    name: Build, run the Vertex AI pipeline, reload the API
+    needs: check
+    if: needs.check.outputs.retrain == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_DEPLOY_SERVICE_ACCOUNT }}
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+        with:
+          install_components: gke-gcloud-auth-plugin,kubectl
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+      - name: Build the pipeline images from this commit
+        run: SERVICES_OVERRIDE="trade-matcher data-collector" TAG="${GITHUB_SHA::7}" ./2_build_images.sh
+        working-directory: src/deployment
+      - name: Run the pipeline and wait (about 2 hours on CPU)
+        working-directory: src/ml-pipeline
+        run: uv run --frozen python run_vertex.py pipeline --tag "${GITHUB_SHA::7}" --wait | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Record the promotion decision
+        run: |
+          gcloud storage cat "gs://${PROJECT_ID}-models/trade-matcher/production.json" | tee production.json
+          echo "Served model after this run: \`$(python3 -c "import json; print(json.load(open('production.json'))['model_uri'])")\`" >> "$GITHUB_STEP_SUMMARY"
+      - name: Reload the API on Cloud Run
+        run: |
+          gcloud run services update trade-matcher-api --region "$REGION" --update-env-vars RELOADED_AT="$(date -u +%Y%m%dT%H%M%SZ)"
+          sleep 60
+          ./src/trade-matcher/smoke_test.sh "$(gcloud run services describe trade-matcher-api --region "$REGION" --format 'value(status.url)')" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Reload the API on GKE
+        if: vars.GKE_CLUSTER != ''
+        run: |
+          gcloud container clusters get-credentials "${{ vars.GKE_CLUSTER }}" --zone "${{ vars.GKE_ZONE }}"
+          kubectl -n capitolgains rollout restart deployment/trade-matcher
+          kubectl -n capitolgains rollout status deployment/trade-matcher --timeout 15m

@@ -31,7 +31,7 @@ Writing the property, quality and type checks turned up real defects, now fixed 
 
 | Kind | What it proves here | Where | Count |
 | --- | --- | --- | ---: |
-| Unit | One function or component in isolation: chunking, 10-K sectioning, YoY flags, manifest hashing, rules matching, prompt and citation building, trade statistics, member-proxy validation, React components and hooks | `src/*/tests` (`-m unit`), `src/frontend-app/tests/*.test.js`, `tests/ui/` | 167 Python, 82 Express, 40 React |
+| Unit | One function or component in isolation: chunking, 10-K sectioning, YoY flags, manifest hashing, rules matching, prompt and citation building, trade statistics, member-proxy validation, React components and hooks | `src/*/tests` (`-m unit`), `src/frontend-app/tests/*.test.js`, `tests/ui/` | 173 Python, 84 Express, 40 React |
 | Property-based | Invariants over generated inputs (Hypothesis, fast-check): chunking keeps every word in order; masking never leaves a ticker; shortlists are <= 5 and deterministic; validators never throw or 500; citations stay in range; pages concatenate to the full list | `-m property`, `tests/properties.test.js`, `tests/test_properties.py` | 54 Python, 9 JS |
 | Integration | Parts together: FastAPI app + loader + snapshot, KFP spec + Vertex submitter, preprocess against a transactional fake Postgres and embedder, the containerized Express app against a real seeded pgvector database | `-m integration`, `tests/integration/routes.test.js` | 91 Python, 11 HTTP |
 | Quality (data and model) | Produced artifacts are sane (report rows, chunks, trades, manifests); the rule baseline holds F1 >= 0.90 on a 45-row hand-labelled golden set and never gives a bond, fund or Treasury a confident ticker; frozen-metrics regression; the promotion gate; answer citations, computed numbers and prompt order | `-m quality`, `tests/quality.test.js` | 62 Python, 8 JS |
@@ -40,6 +40,7 @@ Writing the property, quality and type checks turned up real defects, now fixed 
 | System | The user's flows in Chromium: against the production `createApp` with fake upstreams, and against the real image + seeded Postgres + HTTP stand-ins; accessibility (axe, WCAG 2.1 AA) and 375/768 px layouts | `e2e/*.spec.mjs`, `tests/e2e/system.spec.js` | 27 + 7 |
 | Acceptance | User stories with a promised outcome (below), and answer guardrails; trade-matcher API stories via TestClient | `e2e/acceptance/`, `-m acceptance` | 12 Playwright, 23 Python |
 | Real weights (opt-in) | The served fine-tuned model keeps sure-accuracy >= 0.95 and F1 >= 0.80 on the golden set | `-m realweights` with `TM_REAL_MODEL_DIR` | 1 |
+| Deploy scripts | The Cloud Run release script and the GKE deploy script, run against fake `gcloud`/`kubectl` that record every call. The GKE test renders the real manifests and checks image tags, Workload Identity, the Cloud SQL proxy target, requests and probes on every container, and that a failed rollout or smoke test rolls all four Deployments back | `src/deployment/tests/` | 2 scripts, 24 GKE checks |
 | Static checks | mypy on all five Python services; ESLint; Ruff; pre-commit config validation | `just typecheck`, `just lint` | |
 | Dependency audit | No known CVEs in shipped dependencies | `pip-audit` x5, `npm audit --omit=dev` | |
 
@@ -60,29 +61,44 @@ The trade-matcher has its own stories in `src/trade-matcher/tests/test_acceptanc
 
 Gates fail the CI job when line coverage drops below them: **70%** for every Python service (`--cov-fail-under=70`), **50%** for the Express server (`.c8rc.json`), **60%** for the React client (`vitest.config.mjs`). Coverage measures service source only; tests, fixtures and configs are excluded.
 
-Measured on 2026-12-02 (commit `fe93e05`):
+Measured on 2026-12-04 (branch `ms5-k8s`):
 
 | Suite | Tests | Line coverage |
 | --- | ---: | ---: |
-| data-collector | 31 | 99% |
+| data-collector | 39 | 98% |
 | data-processor | 86 | 100% |
 | trade-matcher | 202 (+1 opt-in) | 92% |
 | ml-pipeline | 24 | 99% |
 | model-deploy | 11 | 100% |
-| frontend-app Express server (`node --test`, c8; unit, contract, property and quality files) | 105 | 97.8% |
+| frontend-app Express server (`node --test`, c8; unit, contract, property and quality files) | 107 | 97.8% |
 | frontend-app React client (Vitest, v8) | 40 | 97.2% |
 
 Python tests per kind (one test can carry two markers in trade-matcher):
 
 | Service | unit | integration | smoke | quality | property | acceptance |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| data-collector | 10 | 4 | 1 | 5 | 11 | 0 |
+| data-collector | 16 | 4 | 1 | 5 | 11 | 0 |
 | data-processor | 40 | 6 | 2 | 20 | 18 | 0 |
 | trade-matcher | 98 | 76 | 11 | 35 | 21 | 23 |
 | ml-pipeline | 12 | 4 | 4 | 1 | 3 | 0 |
 | model-deploy | 7 | 1 | 1 | 1 | 1 | 0 |
 
-What is not covered, on purpose: live downloads from SEC EDGAR and the House Clerk and real GCS/Vertex calls (faked in tests; exercised by the pipeline runs documented in `docs/ms3/`), `server.js`'s `SIGTERM` path, and real-model quality (the opt-in `realweights` test and the MS3 evaluation). Retrieval *ranking* with the real embedder is not checked in CI because the stand-in embedder returns a constant vector; see `docs/RAG_EXAMPLE.md`.
+### What is not tested
+
+Everything below is either a call to a live outside service or code that only runs on hardware CI doesn't have. Each is exercised another way, listed in the last column.
+
+| Module | Uncovered lines | What they do | Why not in CI / how it is checked instead |
+| --- | --- | --- | --- |
+| `trade-matcher/trade_matcher/extract.py` (72%) | 198-262, 354-360 | Tesseract OCR for scanned PTRs: orientation search, grid removal, word extraction | Needs the Tesseract binary and real scans. Checked by the MS3 OCR run (94 of 122 scans read, 9,304 rows; `docs/ms3/`) and the extract step of every Vertex pipeline run |
+| `trade-matcher/trade_matcher/model.py` (86%) | 25-29, 66-71, 93-94 | CUDA/MPS device choice, downloading the real Qwen2.5-0.5B, merging the LoRA adapter | Tests use a tiny random-weight model on CPU. The real path runs in Vertex training and in the opt-in `realweights` test |
+| `trade-matcher/cli.py` (90%) | 28-30, 110-126, 202-204 | Process-pool OCR worker, the `train` command's GCS data download, `serve` (starts uvicorn) | `train` runs in every pipeline run; `serve` is the API container's command, checked by `smoke_test.sh` against the deployed API |
+| `trade-matcher/trade_matcher/train.py` (93%) | 237-240, 277-278 | W&B logging of the baseline row, GPU-only branches | W&B is off in tests; visible in the W&B project for each Vertex run |
+| `trade-matcher/trade_matcher/api.py` (98%) | 136-138 | Catch-all 500 handler for an exception no route expected | No route raises one on purpose |
+| `data-collector/pull_data.py`, `pull_ptr_corpus.py`, `check_new_ptrs.py` | 1-2 lines each | The `__main__` entry lines | Each `main()` is tested directly |
+| `frontend-app/server/runtime.cjs` (90%) | 37-42 | Fetching a Google identity token from the metadata server (`USE_GCP_AUTH=1`) | Only exists on Cloud Run; the live smoke test after every deploy goes through it |
+| `frontend-app/server.js` (88%) | 54-60 | `listen` and the `SIGTERM` handler when run as a program | The image smoke test starts the server with `node server.js`. The SIGTERM path runs on every rollout (Cloud Run and GKE stop old pods with SIGTERM) but no test asserts it |
+
+Retrieval *ranking* with the real embedder is not checked in CI, because the stand-in embedder returns a constant vector (see `docs/RAG_EXAMPLE.md`). Real-model quality is checked by the opt-in `realweights` test and by the promotion gate on every pipeline run.
 
 ## Run the tests locally
 

@@ -17,6 +17,41 @@ Members and their trades come from the deployed trade-matcher API by default (it
 
 Needs [Docker Desktop](https://www.docker.com/products/docker-desktop/) with about 8 GB of memory. The first run takes about 5-15 minutes, mostly image builds. A clean run from a fresh clone took about 3 minutes on an 18-core Mac, including the data download. Later runs skip finished steps and start in seconds.
 
+## Using it
+
+- **House Members** (home page): every member with recorded trades. Pick one to see each trade's date, company, buy or sell, and dollar range. "(?)" means the model wasn't sure of the ticker, and "scanned" means the row came from OCR.
+- **Companies**: a report for AAPL, MSFT, NVDA, AMZN or JPM, with 10-K numbers, 5-year trends (declines flagged) and the House trades in that stock.
+- **Ask**: a question in plain English, for example "Who in Congress sold Microsoft stock?" or "What risks does NVIDIA list in its 10-K?". The answer streams in with numbered citations to the passages it used. Requests for investment advice are declined.
+- **APIs**: the app's own API is documented at `/api/openapi.json`. The trade-matcher API:
+
+```bash
+curl -s localhost:8080/match -H 'Content-Type: application/json' -d '{"asset_text": "Alphabet Inc. - Class A Common Stock", "asset_type_code": "ST"}'
+curl -s "localhost:8080/trades/MSFT?limit=5"
+```
+
+## Known issues and limitations
+
+- The answer model is Gemma 3 1B, chosen so it runs on CPU with no API key. It sometimes misreads tables in the 10-K, so revenue-style questions can come back wrong. The report page's numbers are computed in code and are reliable.
+- The RAG pipeline covers five tickers. Trades cover every company, but 10-K reports and Ask passages exist only for those five.
+- Cloud Run scales to zero, so the first request after an idle period can be slow or fail once ("Try again" works).
+- The model gives a wrong ticker on about 10% of test rows. 89% of those errors are companies missing from the SEC candidate list (OTC and renamed companies), so the fix is a better list, not a bigger model. Of the 122 scanned PTRs, 28 couldn't be read by OCR.
+- The GKE cluster runs on spot nodes to keep costs down. A reclaimed node reschedules its pods within a minute or two, and an on-demand pool is added for live demos.
+- More, with next steps: [`docs/ms4/DESIGN.md` section 11](docs/ms4/DESIGN.md#11-known-limitations-and-next-steps).
+
+## Milestone 5 deliverables
+
+MS5 runs the app on Kubernetes, deploys to the cluster on every merge to main, and retrains the trade-matcher when new filings arrive, shipping a new model only if it passes the promotion gate. Full write-up: [`docs/ms5/README.md`](docs/ms5/README.md).
+
+| Deliverable | Where |
+| --- | --- |
+| Kubernetes deployment (GKE): 4 Deployments, LoadBalancer, Cloud SQL proxy sidecar, Workload Identity, probes and resource requests | [`src/deployment/k8s/`](src/deployment/k8s), [`src/deployment/README.md#kubernetes-on-gke-ms5`](src/deployment/README.md#kubernetes-on-gke-ms5) |
+| Manual scaling, with commands and logs | [`src/deployment/k8s_scale_demo.sh`](src/deployment/k8s_scale_demo.sh), [`docs/ms5/evidence/`](docs/ms5/evidence) |
+| CI: unit tests for every container, integration tests on every PR | [`.github/workflows/ci.yml`](.github/workflows/ci.yml), [`docs/TESTING.md`](docs/TESTING.md) |
+| CD: deploy to the cluster on merge to main, smoke test, roll back on failure | [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) (`deploy-gke` job), [`src/deployment/9_deploy_gke.sh`](src/deployment/9_deploy_gke.sh) |
+| Coverage >= 70%, plus the list of what isn't tested and why | [`docs/TESTING.md#coverage`](docs/TESTING.md#coverage): 92-100% per Python service, Express 97.8%, React 97.2% |
+| ML workflow: retrain on new data or code changes, deploy only past the thresholds | [`.github/workflows/retrain.yml`](.github/workflows/retrain.yml), [`src/data-collector/check_new_ptrs.py`](src/data-collector/check_new_ptrs.py), [thresholds](docs/ms5/README.md#promotion-thresholds) |
+| Blog post, video script, showcase QR code | [`docs/ms5/BLOG.md`](docs/ms5/BLOG.md), [`docs/ms5/VIDEO_SCRIPT.md`](docs/ms5/VIDEO_SCRIPT.md), [`docs/ms5/showcase_qr.png`](docs/ms5/showcase_qr.png) |
+
 ## Milestone 4 deliverables
 
 MS4 adds the user-facing application on top of the MS2 pipeline and the MS3 model: a React frontend (House Members, per-member trades, company reports, streamed cited answers), CI that builds, lints and tests every commit with a coverage gate, and a system test suite. The design document is [`docs/ms4/DESIGN.md`](docs/ms4/DESIGN.md); the testing write-up is [`docs/TESTING.md`](docs/TESTING.md).
@@ -172,7 +207,7 @@ uvx pre-commit run --all-files  # run by hand
 
 The app runs on GCP at **https://frontend-app-64dmk7w5la-uc.a.run.app**: three Cloud Run services (frontend-app public; model-deploy and llm private), two Cloud Run jobs (data-collector, data-processor), raw data in a Cloud Storage bucket, pgvector on Cloud SQL, and secrets in Secret Manager. The same images and code run locally and in the cloud; only the environment variables differ.
 
-`.github/workflows/ci.yml` runs on every push to `milestone4` and every pull request to `main`: lint, tests with coverage gates, image builds, browser and system tests, summarized in one `MS4 CI complete` check ([`docs/TESTING.md#ci`](docs/TESTING.md#ci)). `.github/workflows/deploy.yml` deploys every merge to `main` to Cloud Run with keyless (Workload Identity Federation) auth, tagging images with the commit SHA. Architecture, scripts, costs and setup: [`src/deployment/README.md`](src/deployment/README.md).
+`.github/workflows/ci.yml` runs on every push to `milestone4` and every pull request to `main`: lint, tests with coverage gates, image builds, browser and system tests, summarized in one `MS4 CI complete` check ([`docs/TESTING.md#ci`](docs/TESTING.md#ci)). `.github/workflows/deploy.yml` deploys every merge to `main` to Cloud Run and then to the GKE cluster with keyless (Workload Identity Federation) auth, tagging images with the commit SHA; `.github/workflows/retrain.yml` retrains the trade-matcher on new filings. Architecture, scripts, costs and setup: [`src/deployment/README.md`](src/deployment/README.md).
 
 ## Local development without Docker
 
@@ -189,8 +224,8 @@ src/frontend-app/     React (Vite) client in client/, Express API in server/*.cj
                       tests/ (node:test, Vitest, HTTP integration), e2e/ (Playwright + fixture server)
 src/trade-matcher/    MS3: trade row -> ticker model (extract, dataset, baseline, train, eval, predict) + FastAPI service
 src/ml-pipeline/      MS3: Vertex AI pipeline (KFP) + Vertex AI training job submitter
-src/deployment/       Cloud Run + Cloud SQL deploy scripts, CI/CD setup, hosting notes
-docs/                 DATA.md, RAG_EXAMPLE.md, TESTING.md, mockup.png, evidence/, ms3/ (write-up, API, monitoring), ms4/ (design doc, evidence)
+src/deployment/       Cloud Run + Cloud SQL deploy scripts, k8s/ manifests + GKE scripts (MS5), CI/CD setup, hosting notes
+docs/                 DATA.md, RAG_EXAMPLE.md, TESTING.md, mockup.png, evidence/, ms3/ (write-up, API, monitoring), ms4/ (design doc, evidence), ms5/ (K8s, ML workflow, blog, video script)
 scripts/              run_tests.sh, run_system_tests.sh, setup_data.sh
 justfile              one command per check: just lint, just typecheck, just test-unit ... just test-acceptance, just coverage
 docker-compose.ci.yml seeded test stack for the system tests (see docs/TESTING.md)
