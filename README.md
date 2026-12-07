@@ -3,7 +3,7 @@
 Enter a ticker and get a short, sourced report built from SEC filings and House trade disclosures.
 This repo runs the end-to-end pipeline for 5 example stocks (AAPL, MSFT, NVDA, AMZN, JPM).
 
-## Run it (one command)
+## Prerequisites and setup
 
 ```bash
 docker compose up --build     # pulls data, chunks + embeds it, starts the app
@@ -17,7 +17,7 @@ Members and their trades come from the deployed trade-matcher API by default (it
 
 Needs [Docker Desktop](https://www.docker.com/products/docker-desktop/) with about 8 GB of memory. The first run takes about 5-15 minutes, mostly image builds. A clean run from a fresh clone took about 3 minutes on an 18-core Mac, including the data download. Later runs skip finished steps and start in seconds.
 
-## Using it
+## Usage and examples
 
 - **House Members** (home page): every member with recorded trades. Pick one to see each trade's date, company, buy or sell, and dollar range. "(?)" means the model wasn't sure of the ticker, and "scanned" means the row came from OCR.
 - **Companies**: a report for AAPL, MSFT, NVDA, AMZN or JPM, with 10-K numbers, 5-year trends (declines flagged) and the House trades in that stock.
@@ -203,7 +203,7 @@ uvx pre-commit install          # or: pip install pre-commit && pre-commit insta
 uvx pre-commit run --all-files  # run by hand
 ```
 
-## CI and deployment
+## Deployment and CI/CD
 
 The app runs on GCP at **https://frontend-app-64dmk7w5la-uc.a.run.app**: three Cloud Run services (frontend-app public; model-deploy and llm private), two Cloud Run jobs (data-collector, data-processor), raw data in a Cloud Storage bucket, pgvector on Cloud SQL, and secrets in Secret Manager. The same images and code run locally and in the cloud; only the environment variables differ.
 
