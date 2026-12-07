@@ -6,7 +6,7 @@ Since 2012, the STOCK Act has required members of Congress to report their stock
 
 The House posts each report as a PDF. Some are typed forms. Many are scanned paper, printed sideways, with handwriting in the margins. A single trade looks like `MICROSOFT CORP - COMMON STOCK (MSFT) P 03/14/2025 $15,001 - $50,000`, and that line is one of the clean ones. Others say `Alphabet Inc. CL A` with no ticker, or a bond, or a fund with a name close to a company's. In 2025 and 2026 alone, House members filed 972 of these reports. Reading them all is nobody's job, so mostly nobody does.
 
-We wanted to answer simple questions: *Who in Congress sold Microsoft this year? What does Microsoft itself say its risks are?* Today that takes a stack of PDFs and an afternoon. With CapitolGains it takes one search box.
+We wanted to answer simple questions: *Who in Congress sold Microsoft this year? What does Microsoft itself say its risks are?* With CapitolGains, that takes one search box instead of an afternoon of PDFs.
 
 ![The members page: every House member with recorded trades](../evidence/frontend-react/desktop-members-directory.png)
 
@@ -30,7 +30,7 @@ There are three hard parts.
 
 ## Keeping it running
 
-A demo that works once is easy. We wanted one that keeps working. Every change to the code runs more than 500 automated tests before it can be merged. Each merge deploys to Google Cloud automatically, on a Kubernetes cluster as well as Cloud Run, and checks the live site afterwards. If that check fails, it rolls back to the previous version.
+Every change to the code runs more than 500 automated tests before it can be merged. Each merge deploys to Google Cloud automatically, on a Kubernetes cluster as well as Cloud Run, and checks the live site afterwards. If that check fails, it rolls back to the previous version.
 
 The model retrains itself too. Every Monday a job counts new filings on the House website, and once 25 or more have arrived it reruns the whole pipeline: download, extract, train, evaluate. The new model replaces the old one only if it scores at least as well on held-out data and doesn't get more tickers wrong. Otherwise the current model stays.
 
