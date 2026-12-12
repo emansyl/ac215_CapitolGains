@@ -50,7 +50,7 @@ MS5 runs the app on Kubernetes, deploys to the cluster on every merge to main, a
 | CD: deploy to the cluster on merge to main, smoke test, roll back on failure | [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) (`deploy-gke` job), [`src/deployment/9_deploy_gke.sh`](src/deployment/9_deploy_gke.sh) |
 | Coverage >= 70%, plus the list of what isn't tested and why | [`docs/TESTING.md#coverage`](docs/TESTING.md#coverage): 92-100% per Python service, Express 97.8%, React 97.2% |
 | ML workflow: retrain on new data or code changes, deploy only past the thresholds | [`.github/workflows/retrain.yml`](.github/workflows/retrain.yml), [`src/data-collector/check_new_ptrs.py`](src/data-collector/check_new_ptrs.py), [thresholds](docs/ms5/README.md#promotion-thresholds) |
-| Blog post, video script, showcase QR code | [`docs/ms5/BLOG.md`](docs/ms5/BLOG.md), [`docs/ms5/VIDEO_SCRIPT.md`](docs/ms5/VIDEO_SCRIPT.md), [`docs/ms5/showcase_qr.png`](docs/ms5/showcase_qr.png) |
+| Final video, blog post, video script, showcase QR code | [`docs/ms5/CapitolGains_video.mp4`](docs/ms5/CapitolGains_video.mp4), [`docs/ms5/BLOG.md`](docs/ms5/BLOG.md), [`docs/ms5/VIDEO_SCRIPT.md`](docs/ms5/VIDEO_SCRIPT.md), [`docs/ms5/showcase_qr.png`](docs/ms5/showcase_qr.png) |
 
 ## Milestone 4 deliverables
 
