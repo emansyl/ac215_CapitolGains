@@ -84,7 +84,7 @@ Model updates use a six-step Vertex AI pipeline: collect filings, extract trades
 
 A completed training run does not automatically replace the served model. Promotion requires an F1 floor, F1 at least as high as the current model's recorded score, and a wrong-ticker rate no more than one percentage point worse.
 
-The December 8 run exercised that gate: the candidate scored 0.8252 F1 against the existing model's 0.8396, so the pipeline retained the existing model for new predictions. The run also exposed a workflow timeout: Vertex completed after the GitHub job stopped waiting, leaving API reloads unexecuted. We added a longer timeout and a resume path that can finish a completed run without paying for another training job. The [lifecycle notes](ms5/README.md#retraining-recovery-and-remaining-submission-checks) identify the remaining recovery verification.
+The December 8 run exercised that gate: the candidate scored 0.8252 F1 against the existing model's 0.8396, so the pipeline retained the existing model for new predictions. The run also exposed a workflow timeout: Vertex completed after the GitHub job stopped waiting, leaving API reloads unexecuted. We added a longer timeout and a resume path that can finish a completed run without paying for another training job. Recovery completed on December 13: [Retrain run 49170912354](https://github.com/emansyl/ac215_CapitolGains/actions/runs/49170912354) verified the existing pipeline, recorded the served model, and successfully reloaded the APIs on Cloud Run and GKE without starting another training job. The [lifecycle notes](ms5/README.md#retraining-recovery-and-remaining-submission-checks) document the completed recovery and its evidence.
 
 ## Executive summary: application design and architecture
 

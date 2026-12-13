@@ -87,5 +87,20 @@
     }
   ],
   "github_run": "https://github.com/emansyl/ac215_CapitolGains/actions/runs/47974294592",
-  "github_reload_status": "skipped after GitHub job timeout; Vertex continued and succeeded"
+  "github_original_reload_status": "skipped after GitHub job timeout; Vertex continued and succeeded",
+  "github_reload_status": "completed successfully by the December 13 recovery run",
+  "recovery": {
+    "github_run": "https://github.com/emansyl/ac215_CapitolGains/actions/runs/49170912354",
+    "branch": "milestone5",
+    "commit": "dcd404831b6bb7c8bb46d45174dab7eb37ce410a",
+    "conclusion": "success",
+    "existing_pipeline_verification": "success",
+    "promotion_pointer_recorded": "success",
+    "cloud_run_reload": "success",
+    "cloud_run_smoke_test": "passed",
+    "gke_reload": "success",
+    "gke_rollout": "succeeded",
+    "serving_reload_completed_at": "2026-12-13T22:15:14Z",
+    "new_training_submitted": false
+  }
 }

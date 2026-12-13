@@ -31,16 +31,11 @@ Retrain threshold (new data): **25 new PTRs**. A few filings add a handful of ro
 
 ## Retraining recovery and remaining submission checks
 
-The scheduled run detected 38 new filings and submitted Vertex pipeline `trade-matcher-20261208030020`. Vertex completed all six steps successfully. Candidate F1 was **0.8252**, below the served model's **0.8396**, so the gate correctly kept the old model. New batch predictions were produced using that served model. The GitHub job timed out at four hours before recording the decision or reloading either API. Read-only verification is recorded in [`evidence/retrain-status.json`](evidence/retrain-status.json).
+The scheduled run detected 38 new filings and submitted Vertex pipeline `trade-matcher-20261208030020`. Vertex completed all six steps successfully. Candidate F1 was **0.8252**, below the served model's **0.8396**, so the gate correctly kept the old model. New batch predictions were produced using that served model. The original GitHub job timed out at four hours before recording the decision or reloading either API.
 
-After this branch is merged into `main`, finish the already-completed run without paying for another training job:
+**Recovery is complete.** On December 13, [Retrain run 49170912354](https://github.com/emansyl/ac215_CapitolGains/actions/runs/49170912354) ran successfully from `milestone5` using the existing pipeline ID. It verified Vertex success, recorded the production model pointer, reloaded the Cloud Run API and passed its smoke test, then restarted the GKE trade-matcher and waited for a successful rollout. It skipped new-data checks, image builds and pipeline submission, so no additional training job was started. The recovery steps and original Vertex results are recorded in [`evidence/retrain-status.json`](evidence/retrain-status.json). No further recovery run is needed for this pipeline.
 
-```bash
-gh workflow run retrain.yml --ref main \
-  -f pipeline_job=trade-matcher-20261208030020
-```
-
-The resume path skips new-data checks, image builds and pipeline submission, verifies that the existing run succeeded, then records the production pointer and reloads Cloud Run and GKE. Failed/canceled pipelines stop before reload. Short pipeline IDs resolve only inside the configured GCP project and region. A pipeline taking longer than six hours still needs recovery; the resume input avoids duplicate training but is not an asynchronous completion controller. Save a successful workflow link showing both reload steps before claiming automatic retraining/deployment is fully demonstrated.
+This evidence covers the scheduled Vertex run followed by a successful manual recovery, rather than one uninterrupted automatic workflow. The workflow now allows six hours for future runs. The existing-run resume path remains available for interruptions: failed/canceled pipelines stop before reload, and short pipeline IDs resolve only inside the configured GCP project and region. A pipeline taking longer than six hours still needs recovery; the resume input avoids duplicate training but is not an asynchronous completion controller.
 
 Factual trade questions now use the computed answer with `[F]`; general filing questions continue to use Gemma and the streaming controls. This also bypasses previously cached hallucinated trade answers.
 
