@@ -50,7 +50,7 @@ echo "== frontend-app"
   cd frontend-app
   npm ci
   npm run lint           # ESLint: server, client (JSX), tests, e2e
-  npm run test:coverage  # Express server tests under c8, 50% line gate
+  npm run test:coverage  # Express server tests under c8, 70% line gate
   npm run test:ui:coverage   # Vitest + Testing Library component tests (60% client gate)
 )
 

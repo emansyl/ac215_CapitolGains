@@ -6,7 +6,7 @@ MS5 builds on MS4 (React frontend, CI, test suites) and MS3 (trade-matcher model
 | --- | --- | --- |
 | **Kubernetes deployment** | GKE Standard cluster (`capitolgains-gke`, us-central1-a, 2-3 spot e2-standard-4 nodes). 4 Deployments: `frontend-app` (2 replicas, public LoadBalancer), `model-deploy`, `llm`, `trade-matcher` (internal Services). Cloud SQL through the Auth Proxy sidecar, and keyless GCP access through Workload Identity. Startup, readiness and liveness probes and resource requests on every container | [`src/deployment/k8s/`](../../src/deployment/k8s), [`8_setup_gke.sh`](../../src/deployment/8_setup_gke.sh), [`9_deploy_gke.sh`](../../src/deployment/9_deploy_gke.sh) |
 | **Manual scaling, with commands and logs** | `kubectl scale deployment/frontend-app --replicas 5`, then back to 2. Each response carries an `X-Served-By` header with the pod name, so the log shows requests spreading across the new pods and then collapsing back | [`k8s_scale_demo.sh`](../../src/deployment/k8s_scale_demo.sh), [`evidence/scaling.log`](evidence/scaling.log) |
-| **CI: unit tests in every container** | `ci.yml` runs each Python service's suite with its coverage gate, plus the Express and React suites, on every PR | [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml), [`docs/TESTING.md`](../TESTING.md) |
+| **CI: unit tests in every container** | `ci.yml` unit-tests the application code in all five Python services and Express/React. The third-party Ollama image gets a real build/start/inference check; its caller has unit tests. See the explicit third-party testing scope in the testing guide | [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml), [`docs/TESTING.md`](../TESTING.md) |
 | **CI: integration tests on the exposed API on every PR** | FastAPI TestClient against the trade-matcher API; the containerized Express API against a seeded pgvector database; contract tests against `openapi.yaml` | `-m integration`, `src/frontend-app/tests/integration/`, `tests/contract.test.js` |
 | **CD: deploy to the cluster on merge to main** | `deploy.yml`: CI -> Cloud Build images tagged with the commit SHA -> Cloud Run -> **GKE** (`deploy-gke` job: apply, wait for every rollout, live smoke test, `kubectl rollout undo` on failure) | [`.github/workflows/deploy.yml`](../../.github/workflows/deploy.yml) |
 | **Coverage >= 70%, and what is untested** | Gate of 70% on every Python service. Measured: data-collector 98%, data-processor 100%, trade-matcher 92%, ml-pipeline 99%, model-deploy 100%, Express 97.8%, React 97.2%. The uncovered modules, and why, are listed by line | [`docs/TESTING.md#what-is-not-tested`](../TESTING.md#what-is-not-tested) |
@@ -26,7 +26,24 @@ The `promote` step compares the candidate's metrics on the held-out test split (
 
 If a check fails, the pipeline still finishes, batch predictions come from the model that is still served, the promote step logs "kept current model: <reason>", and the Retrain run summary shows which model is still served. If the pointer can't be read, the step fails rather than promoting (fail-closed; `test_unreadable_pointer_fails_closed_instead_of_promoting` in `src/trade-matcher/tests/test_quality.py`).
 
-Retrain threshold (new data): **25 new PTRs**. A few filings add a handful of rows to a ~8,000-row training set and can't move test F1, while each run costs ~2 hours of Vertex CPU. 25 PTRs is about 250 trade rows, roughly a week of filings in an active month.
+Retrain threshold (new data): **25 new PTRs**. A few filings add a handful of rows to a ~8,000-row training set and can't move test F1. 25 PTRs is about 250 trade rows, roughly a week of filings in an active month. The December 8 full pipeline took about 4h34m, including batch prediction; the workflow now allows up to six hours including builds and serving reloads.
+
+## Retraining recovery and remaining submission checks
+
+The scheduled run detected 38 new filings and submitted Vertex pipeline `trade-matcher-20261208030020`. Vertex completed all six steps successfully. Candidate F1 was **0.8252**, below the served model's **0.8396**, so the gate correctly kept the old model. New batch predictions were produced using that served model. The GitHub job timed out at four hours before recording the decision or reloading either API. Read-only verification is recorded in [`evidence/retrain-status.json`](evidence/retrain-status.json).
+
+After this branch is merged into `main`, finish the already-completed run without paying for another training job:
+
+```bash
+gh workflow run retrain.yml --ref main \
+  -f pipeline_job=trade-matcher-20261208030020
+```
+
+The resume path skips new-data checks, image builds and pipeline submission, verifies that the existing run succeeded, then records the production pointer and reloads Cloud Run and GKE. Failed/canceled pipelines stop before reload. Short pipeline IDs resolve only inside the configured GCP project and region. A pipeline taking longer than six hours still needs recovery; the resume input avoids duplicate training but is not an asynchronous completion controller. Save a successful workflow link showing both reload steps before claiming automatic retraining/deployment is fully demonstrated.
+
+Factual trade questions now use the computed answer with `[F]`; general filing questions continue to use Gemma and the streaming controls. This also bypasses previously cached hallucinated trade answers.
+
+The repository includes the video, blog, scaling evidence and QR code. Each team member must still complete the self/peer forms and confirm course-portal submission. The stock Ollama/Postgres/proxy images have container checks rather than unit tests of third-party internals; confirm that testing scope with the TF if needed.
 
 ## Showcase (Dec 14)
 

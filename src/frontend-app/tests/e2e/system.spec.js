@@ -53,8 +53,8 @@ test("Ask streams an answer with computed trade facts and linked citations", asy
   await expect(page.locator(".facts").getByText(/2 sales of MSFT/).first()).toBeVisible(); // facts and trade summary both carry it
   await expect(page.getByRole("heading", { name: "Source passages" })).toBeVisible();
   await expect(page.getByText("Answer complete.")).toBeVisible();
-  await expect(page.getByTestId("answer-text")).toContainText("Synthetic fixture answer");
-  await expect(page.getByRole("link", { name: "Source 1" })).toBeVisible();
+  await expect(page.getByTestId("answer-text")).toContainText("2 sales of MSFT");
+  await expect(page.getByTestId("answer-text")).toContainText("Fixture Member One");
   await expect(page.getByRole("link", { name: "Computed facts" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Stop" })).toHaveCount(0);
 });

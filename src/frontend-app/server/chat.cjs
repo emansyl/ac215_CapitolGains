@@ -1,7 +1,7 @@
 'use strict';
 const {buildPrompt,answerKey}=require('./reports.cjs');
 const {serviceError,withDeadline,abortable,bindResponseAbort}=require('./upstream.cjs');
-const {applyAnswerGuardrails}=require('./guardrails.cjs');
+const {applyAnswerGuardrails,isAdviceQuestion}=require('./guardrails.cjs');
 const {DEFAULT_MODEL}=require('./runtime.cjs');
 const DEFAULT_LIMITS={requestMs:120000,generationMs:90000,idleMs:30000,cacheMs:5000,heartbeatMs:10000,maxLineBytes:256*1024,maxOutputBytes:64*1024};
 // The supported companies and the matching rule come from shared/companies.mjs (also used by the client).
@@ -47,6 +47,15 @@ function createChatService({retrieve,factsForTickers,cache,generate,fetchImpl=gl
  async function answer(context,{signal,onDelta=async()=>{}}={}) {
   signal?.throwIfAborted();
   if(!context.results.length&&!context.facts)throw Object.assign(serviceError('no_sources','No supporting sources found.',422,false),{context});
+  // Trade counts, names and amount ranges already come from the records. For factual lookup questions,
+  // serve that summary before consulting the model or its cache, including on the streaming route.
+  const lookup=/\bwho\b|\bwhich\s+(?:(?:house|congressional)\s+)?members?\b|\bhow\s+(?:many|much)\b/i.test(context.query);
+  const explanation=/\b(?:why|explain|risks?|revenue|profit|margin|earnings)\b/i.test(context.query);
+  if(context.trade_summary&&lookup&&!explanation&&!isAdviceQuestion(context.query)) {
+   const answer=`${context.trade_summary} [F]`;
+   await abortable(()=>onDelta(answer),signal);
+   return {answer,cached:false};
+  }
   const prompt=buildPrompt(context.query,context.results,context.facts),key=answerKey(prompt,model);
   const cached=await optionalCache('get',[key],signal);
   // Guardrails run on every answer served (fresh or cached); the cache keeps the raw model text.

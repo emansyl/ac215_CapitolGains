@@ -1,0 +1,91 @@
+{
+  "checked_at": "2026-12-13T21:41:07.661676+00:00",
+  "pipeline": "projects/160249738646/locations/us-central1/pipelineJobs/trade-matcher-20261208030020",
+  "state": "PIPELINE_STATE_SUCCEEDED",
+  "start_time": "2026-12-08T03:00:22.319407Z",
+  "end_time": "2026-12-08T07:34:19.025007Z",
+  "candidate_model_uri": "gs://capitolgains-512204-models/trade-matcher/runs/tm-20261208-030019",
+  "candidate_test_metrics": {
+    "n": 334,
+    "accuracy": 0.8802,
+    "precision": 0.8271,
+    "recall": 0.8233,
+    "f1": 0.8252,
+    "none_accuracy": 0.9832,
+    "wrong_ticker_rate": 0.1108,
+    "unsure_rate": 0.1347,
+    "sure_coverage": 0.8653,
+    "sure_accuracy": 0.9792,
+    "shortlist_recall": 0.8558,
+    "pick_accuracy_listed": 0.962,
+    "pick_accuracy_unlisted": 0.0,
+    "errors_from_retrieval": 0.8158,
+    "errors_from_selection": 0.1842,
+    "latency_ms_p50": 0.0
+  },
+  "served_model_uri": "gs://capitolgains-512204-models/trade-matcher/runs/tm-20261109-161156",
+  "served_test_metrics": {
+    "n": 330,
+    "accuracy": 0.8909,
+    "precision": 0.8476,
+    "recall": 0.8318,
+    "f1": 0.8396,
+    "none_accuracy": 1.0,
+    "wrong_ticker_rate": 0.097,
+    "unsure_rate": 0.0939,
+    "sure_coverage": 0.9061,
+    "sure_accuracy": 0.9799,
+    "shortlist_recall": 0.8551,
+    "pick_accuracy_listed": 0.9727,
+    "pick_accuracy_unlisted": 0.0,
+    "errors_from_retrieval": 0.8611,
+    "errors_from_selection": 0.1389,
+    "latency_ms_p50": 0.0
+  },
+  "tasks": [
+    {
+      "taskName": "train",
+      "state": "SUCCEEDED",
+      "startTime": "2026-12-08T03:35:47.787360Z",
+      "endTime": "2026-12-08T05:13:03.622149Z"
+    },
+    {
+      "taskName": "build-dataset",
+      "state": "SUCCEEDED",
+      "startTime": "2026-12-08T03:33:44.391635Z",
+      "endTime": "2026-12-08T03:35:47.300573Z"
+    },
+    {
+      "taskName": "trade-matcher-20261208030020",
+      "state": "SUCCEEDED",
+      "startTime": "2026-12-08T03:00:23.180719Z",
+      "endTime": "2026-12-08T07:34:18.992765Z"
+    },
+    {
+      "taskName": "promote",
+      "state": "SUCCEEDED",
+      "startTime": "2026-12-08T05:13:04.046902Z",
+      "endTime": "2026-12-08T05:16:58.953194Z"
+    },
+    {
+      "taskName": "pull-ptr-corpus",
+      "state": "SUCCEEDED",
+      "startTime": "2026-12-08T03:00:24.005638Z",
+      "endTime": "2026-12-08T03:06:34.085247Z"
+    },
+    {
+      "taskName": "batch-predict",
+      "state": "SUCCEEDED",
+      "startTime": "2026-12-08T05:16:59.325718Z",
+      "endTime": "2026-12-08T07:34:18.786508Z"
+    },
+    {
+      "taskName": "extract-trades",
+      "state": "SUCCEEDED",
+      "startTime": "2026-12-08T03:06:34.637071Z",
+      "endTime": "2026-12-08T03:33:43.956364Z"
+    }
+  ],
+  "github_run": "https://github.com/emansyl/ac215_CapitolGains/actions/runs/47974294592",
+  "github_reload_status": "skipped after GitHub job timeout; Vertex continued and succeeded"
+}

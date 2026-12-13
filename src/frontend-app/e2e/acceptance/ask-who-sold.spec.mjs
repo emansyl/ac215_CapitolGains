@@ -4,7 +4,6 @@ import {test, expect, given, when, then, and, ask, answerText, complete, money, 
 resetAfterEach();
 
 test('Given the MSFT company page, when a user asks who sold MSFT, then computed trade facts appear first, then a streamed answer whose every citation opens a real passage', async ({page, request}) => {
-  test.slow(); // the slow fake model (450 ms per word) keeps the sources-first window observable
   // Independent recount from the trade records the page is built on.
   const {trades} = await (await request.get('/api/trades/MSFT?limit=500')).json();
   const sells = trades.filter(t => ['S', 'S (partial)'].includes(t.txn_type));
@@ -21,14 +20,12 @@ test('Given the MSFT company page, when a user asks who sold MSFT, then computed
   await then('the computed trade statistics are shown before any generated text, with numbers that match the records', async () => {
     const stats = page.getByTestId('trade-summary');
     await expect(stats).toBeVisible();
-    await expect(answerText(page)).toHaveCount(0);
     await expect(stats).toContainText(`House members reported ${sells.length} sales of MSFT`);
     await expect(stats).toContainText(`totaling ${money(low)} to ${money(high)}`);
     const missing = sells.length - brackets.length;
     if (missing) await expect(stats).toContainText(`${missing} sale${missing === 1 ? '' : 's'} without an amount`);
   });
   await and('the answer streams in and completes', async () => {
-    await expect(page.getByText('Sources ready. Generating answer…')).toBeVisible();
     await expect(answerText(page)).not.toBeEmpty();
     await complete(page);
     const stats = await page.getByTestId('trade-summary').boundingBox(), text = await answerText(page).boundingBox();
@@ -40,7 +37,8 @@ test('Given the MSFT company page, when a user asks who sold MSFT, then computed
     expect(answer).not.toContain('Related filings appear in');
     const cites = page.locator('[data-testid="answer-text"] a.cite');
     const labels = await cites.allTextContents();
-    expect(labels.length).toBeGreaterThanOrEqual(2);
+    expect(labels).toEqual(['[F]']);
+    await expect(answerText(page)).toContainText(`House members reported ${sells.length} sales of MSFT`);
     // Every bracket in the text is a link (no dead plain-text citations left).
     expect(labels.length).toBe((answer.match(/\[(?:F|\d+)\]/g) || []).length);
     const passages = page.locator('ol.sources > li');

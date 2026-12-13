@@ -1,10 +1,10 @@
-# CI: runs on pushes to milestone4 and test/** branches, and on pull requests to main or milestone4. Also on
+# CI: runs on pushes to milestone4, milestone5 and test/** branches, and on pull requests to main or milestone4. Also on
 # demand and reusable, so deploy.yml runs the same checks before deploying.
 name: CI
 
 on:
   push:
-    branches: [milestone4, "test/**"]
+    branches: [milestone4, milestone5, "test/**"]
   pull_request:
     branches: [main, milestone4]
   workflow_dispatch:
@@ -149,7 +149,7 @@ jobs:
         run: |
           node -e '
             const s = require("./coverage/coverage-summary.json").total.lines;
-            console.log(`- **frontend-app (Express server)**: ${s.pct}% line coverage, ${s.covered}/${s.total} lines (gate: 50%)`);
+            console.log(`- **frontend-app (Express server)**: ${s.pct}% line coverage, ${s.covered}/${s.total} lines (gate: 70%)`);
           ' >> "$GITHUB_STEP_SUMMARY" || echo "- **frontend-app**: no coverage report" >> "$GITHUB_STEP_SUMMARY"
       - name: React component tests with coverage (60% line gate on client/)
         run: npm run test:ui:coverage
@@ -225,9 +225,8 @@ jobs:
       - run: bash src/deployment/tests/test_gke_deploy.sh   # renders the k8s manifests with the runner's kubectl
 
   docker-build:
-    # Proves every Dockerfile still builds. The llm and trade-matcher images are skipped here: they bake in model
-    # weights (the 4 GB Ollama image + Gemma, and Qwen2.5-0.5B), which is slow and tight on a hosted runner.
-    # Cloud Build builds both on deploy.
+    # The llm image has its own isolated build/inference job below. trade-matcher's Python code is unit-tested
+    # here; its large image and pinned real weights are built by Cloud Build on deployment.
     name: docker compose build
     runs-on: ubuntu-latest
     env:
@@ -235,6 +234,15 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: docker compose build data-collector data-processor model-deploy frontend-app
+
+  llm-image-test:
+    name: llm image smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker build -t llm:ci src/llm
+      - run: bash src/llm/image-smoke.sh llm:ci
 
   system-test:
     # Every route it checks avoids the database, model and trade API, so the image runs with no upstreams.
@@ -279,7 +287,7 @@ jobs:
     # Branch protection requires this exact name; renaming it would block every merge.
     name: MS4 CI complete
     runs-on: ubuntu-latest
-    needs: [lint, python-tests, typecheck, security, node-tests, browser-tests, deploy-scripts, docker-build, system-test, compose-system-tests]
+    needs: [lint, python-tests, typecheck, security, node-tests, browser-tests, deploy-scripts, docker-build, llm-image-test, system-test, compose-system-tests]
     if: always()
     steps:
       - name: Check required job results

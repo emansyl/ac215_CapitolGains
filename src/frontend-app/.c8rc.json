@@ -4,7 +4,7 @@
   "include": ["server.js", "server/**/*.cjs", "shared/**/*.mjs"],
   "exclude": ["tests/**", "e2e/**", "client/**", "dist/**", "scripts/**", "**/*.config.*"],
   "check-coverage": true,
-  "lines": 50,
+  "lines": 70,
   "reporter": ["text", "html", "lcov", "json-summary", "cobertura"],
   "reports-dir": "coverage"
 }

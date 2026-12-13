@@ -59,7 +59,7 @@ The trade-matcher has its own stories in `src/trade-matcher/tests/test_acceptanc
 
 ## Coverage
 
-Gates fail the CI job when line coverage drops below them: **70%** for every Python service (`--cov-fail-under=70`), **50%** for the Express server (`.c8rc.json`), **60%** for the React client (`vitest.config.mjs`). Coverage measures service source only; tests, fixtures and configs are excluded.
+Gates fail the CI job when line coverage drops below them: **70%** for every Python service (`--cov-fail-under=70`) and the Express server (`.c8rc.json`), **60%** for the React client (`vitest.config.mjs`). Coverage measures service source only; tests, fixtures and configs are excluded. This is executable-line coverage, not the lecture's tests-per-function `coverage(k)`; the latter is not currently measured.
 
 Measured on 2026-12-04 (branch `ms5-k8s`):
 
@@ -100,6 +100,10 @@ Everything below is either a call to a live outside service or code that only ru
 
 Retrieval *ranking* with the real embedder is not checked in CI, because the stand-in embedder returns a constant vector (see `docs/RAG_EXAMPLE.md`). Real-model quality is checked by the opt-in `realweights` test and by the promotion gate on every pipeline run.
 
+The `llm` image contains third-party Ollama and Gemma weights, not application functions to unit-test. Its custom caller and streaming parser are unit-tested in the frontend suite. CI additionally builds and starts the real image and runs `bash src/llm/image-smoke.sh IMAGE`: model inventory plus a real, short CPU inference. This is a container smoke/integration test, not a unit test of Ollama internals or a language-model quality benchmark. PostgreSQL and the Cloud SQL proxy are also third-party images. If "unit tests in every container" is interpreted literally for these third-party components, confirm this scope with the TF.
+
+Factual trade lookups (who/which members/how many/how much) return the existing computed `trade_summary` with `[F]`, bypassing generation and the old answer cache. JSON and streaming responses use the same path, and the stream sends context before answer text. Explanation and investment-advice questions retain the guarded generation path. Regression tests cover the observed wrong-name/share-count answer, cached answers, the HTTP integration response, and browser citation links.
+
 ## Run the tests locally
 
 Requirements: Python 3.12+ with [`uv`](https://docs.astral.sh/uv/), Node.js 22.13+ (22.x) with npm, Docker with Compose for the system tests, and optionally [`just`](https://just.systems) (`brew install just`, or prefix any recipe with `uvx --from rust-just`).
@@ -134,7 +138,7 @@ TM_REAL_MODEL_DIR=../../outputs/trade-matcher/rag-v1 uv run --frozen pytest -m r
 
 # frontend (from src/frontend-app, after npm ci)
 npm run lint
-npm run test:coverage          # Express server under c8 (50% gate)
+npm run test:coverage          # Express server under c8 (70% gate)
 npm run test:ui:coverage       # React client under v8 (60% gate)
 npm run test:contract          # responses vs openapi.yaml
 npm run build
@@ -166,7 +170,8 @@ Each seeded-stack run creates its own Compose project (`ms4-ci-<pid>`) on random
 | `node --test (frontend-app)` | ESLint; Express tests (unit, contract, property, quality) under c8; React tests under v8; `vite build` | server and client coverage % in the run summary; `coverage-frontend-app` artifact |
 | `playwright (frontend-app)` | system flows + axe + responsive, then the acceptance stories | acceptance pass count in the run summary; `playwright-report` artifact (HTML, JUnit, traces) |
 | `deploy script checks` | bash syntax, fake-`gcloud` deploy script tests | job log |
-| `docker compose build` | builds four images; `llm` and `trade-matcher` bake in model weights (4 GB and 2 GB), so Cloud Build builds them on deploy instead | job log |
+| `docker compose build` | builds four images; the large trade-matcher image is built on deploy, with its Python code unit-tested here | job log |
+| `llm image smoke test` | builds the actual CPU Ollama/Gemma image, verifies the baked model and performs a bounded 16-token inference | job log |
 | `frontend image smoke test` | `image-smoke.sh`: boot, routes, deep links, security headers, `/api/health`, OpenAPI | job log |
 | `seeded stack system tests` | `scripts/run_system_tests.sh --all` | `system-tests` artifact (Playwright HTML + JUnit, traces, container logs) |
 | `MS4 CI complete` | fails unless every job above succeeded | the one check name for branch protection |
