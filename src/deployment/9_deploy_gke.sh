@@ -57,9 +57,13 @@ done
 echo "GKE site: http://$ip"
 [[ -n ${GITHUB_OUTPUT:-} ]] && echo "site=http://$ip" >> "$GITHUB_OUTPUT"
 # A pod can pass its own readiness probe a few seconds before the frontend's view of it does (endpoints and
-# kube-proxy rules catch up), so give /api/health up to HEALTH_WAIT_SECONDS to report every upstream ok.
-for _ in $(seq 1 $(( ${HEALTH_WAIT_SECONDS:-180} / 10 ))); do
-  curl -fsS --max-time 10 "http://$ip/api/health" | grep -q '"status":"ok"' && break
+# kube-proxy rules catch up), and each frontend pod caches /api/health for 15 s, so one "ok" can sit next to a
+# stale "degraded" in the other pod. Wait (up to HEALTH_WAIT_SECONDS) for 4 consecutive "ok" answers 10 s apart:
+# that spans more than the cache lifetime, so every pod is then reporting fresh, healthy upstreams.
+streak=0
+for _ in $(seq 1 $(( ${HEALTH_WAIT_SECONDS:-300} / 10 ))); do
+  if curl -fsS --max-time 10 "http://$ip/api/health" | grep -q '"status":"ok"'; then streak=$((streak + 1)); else streak=0; fi
+  (( streak >= 4 )) && break
   sleep 10
 done
 bash "${SMOKE_SCRIPT:-../frontend-app/scripts/live-smoke.sh}" "http://$ip" || rollback
