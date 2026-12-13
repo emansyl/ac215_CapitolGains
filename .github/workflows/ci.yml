@@ -241,6 +241,12 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Make room for Ollama's GPU-heavy build stage
+        # This isolated job only uses Docker and Python. The stock runner's unused SDKs otherwise leave
+        # too little space to unpack Ollama before the Dockerfile copies just its CPU runtime.
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
       - run: docker build -t llm:ci src/llm
       - run: bash src/llm/image-smoke.sh llm:ci
 
