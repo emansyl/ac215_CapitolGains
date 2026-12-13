@@ -1,7 +1,51 @@
-# CapitolGains
+# CapitolGains: House Trades and Company Filings
 
-Enter a ticker and get a short, sourced report built from SEC filings and House trade disclosures.
-This repo runs the end-to-end pipeline for 5 example stocks (AAPL, MSFT, NVDA, AMZN, JPM).
+Browse House members' reported trades, inspect company financials, and ask questions with sources from public disclosures. Trade browsing spans the collected House filings; detailed company reports and filing Q&A cover AAPL, MSFT, NVDA, AMZN, and JPM.
+
+**Blog:** [docs/ms5/BLOG.md](docs/ms5/BLOG.md) (739 words) | **Video:** [docs/ms5/CapitolGains_video.mp4](docs/ms5/CapitolGains_video.mp4) (5:41)
+
+## Final project guide
+
+| Evaluated item | Where to find it |
+| --- | --- |
+| **GitHub repository (10%)**: technical depth, code quality, coverage, ML validation, coding style, and structure | [Application design and architecture](docs/ms4/DESIGN.md), [source code](src/), [test coverage and testing scope](docs/TESTING.md#coverage), [code style and checks](#tests-and-code-style), and the repository map below. For ML, see the [training and evaluation write-up](docs/ms3/README.md), [pipeline implementation](src/ml-pipeline/pipeline.py), and [latest run validation and recovery status](docs/ms5/README.md#retraining-recovery-and-remaining-submission-checks). |
+| **Video presentation (50%)**: project explanation, technical approach, demo, challenges, and solutions | [Watch the final video](docs/ms5/CapitolGains_video.mp4). The [presentation script](docs/ms5/VIDEO_SCRIPT.md) includes speaker sections and demo cues. |
+| **Blog post (30%)**: project value, accessible explanation, and visuals | [Read the final blog post](docs/ms5/BLOG.md), including the problem, solution, technical approach, results, screenshots, and [architecture diagram](docs/ms5/architecture.png). |
+
+### Repository map
+
+```text
+.
+|-- src/                           # Application, models, and deployment code
+|   |-- frontend-app/              # React client, Express API, and browser tests
+|   |-- data-collector/            # SEC and House filing collection
+|   |-- data-processor/            # Extraction, financial reports, and indexing
+|   |-- model-deploy/              # Embedding API
+|   |-- trade-matcher/             # Ticker matching, training, evaluation, and API
+|   |-- ml-pipeline/               # Six-step Vertex AI workflow
+|   `-- deployment/                # Cloud deployment scripts and Kubernetes manifests
+|-- docs/
+|   |-- TESTING.md                 # Test suites, coverage results, and limitations
+|   |-- DATA.md                    # Source filings and data snapshots
+|   |-- ms3/                       # ML experiments, metrics, and pipeline evidence
+|   |-- ms4/DESIGN.md              # User flows, architecture, and design decisions
+|   `-- ms5/
+|       |-- BLOG.md                # Final blog post
+|       |-- CapitolGains_video.mp4 # Final presentation and demo
+|       |-- VIDEO_SCRIPT.md        # Speaker script and demo cues
+|       |-- architecture.png       # Blog architecture diagram
+|       |-- README.md              # Final milestone guide and ML promotion thresholds
+|       `-- evidence/              # Scaling log and retraining validation
+|-- .github/workflows/
+|   |-- ci.yml                     # Tests, coverage gates, lint, and type checks
+|   |-- deploy.yml                 # Application deployment and rollback
+|   `-- retrain.yml                # Model retraining and serving reload workflow
+|-- scripts/                       # Local test and system-test runners
+|-- docker-compose.yml             # Local end-to-end startup
+`-- justfile                       # Setup, testing, lint, and coverage commands
+```
+
+Service tests live alongside the code in `src/*/tests/`; frontend browser tests are in `src/frontend-app/e2e/`. The [testing guide](docs/TESTING.md) documents how to run them and the recorded coverage results: 92–100% per Python service, 97.8% for Express, and 97.2% for React.
 
 ## Prerequisites and setup
 

@@ -55,7 +55,7 @@ The repository includes the video, blog, scaling evidence and QR code. Each team
 
 | Deliverable | Where |
 | --- | --- |
-| Blog post (736 words, general audience, with a diagram and screenshots) | [`BLOG.md`](BLOG.md), [`architecture.png`](architecture.png) |
+| Blog post (**739 words**, general audience, with a diagram and screenshots) | [`BLOG.md`](BLOG.md), [`architecture.png`](architecture.png) |
 | Final video (5:41, 1080p MP4) | [`CapitolGains_video.mp4`](CapitolGains_video.mp4) |
 | 6-minute video: voiceover script (5 speakers x 1:12), slide and demo cues | [`VIDEO_SCRIPT.md`](VIDEO_SCRIPT.md) |
 | Self and peer review forms | Each team member submits their own |
