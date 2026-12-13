@@ -1,0 +1,58 @@
+# Real CPU embedding/processing checks. All data and ports belong to this disposable test project.
+services:
+  db:
+    image: pgvector/pgvector:0.8.0-pg17
+    environment:
+      POSTGRES_USER: ci
+      POSTGRES_PASSWORD: ci
+      POSTGRES_DB: ci
+    ports: ["127.0.0.1::5432"]
+    tmpfs: ["/var/lib/postgresql/data:size=256m"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ci -d ci"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    mem_limit: 512m
+
+  embedder:
+    build: ./src/model-deploy
+    environment:
+      # The Dockerfile must bake in the model; runtime downloads must not hide packaging failures.
+      HF_HUB_OFFLINE: "1"
+      OMP_NUM_THREADS: "2"
+    ports: ["127.0.0.1::8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=5)"]
+      interval: 2s
+      timeout: 10s
+      retries: 60
+      start_period: 10s
+    cpus: 2
+    mem_limit: 1g
+
+  processor:
+    build: ./src/data-processor
+    profiles: [jobs]
+    environment:
+      DATABASE_URL: postgresql://ci:ci@db:5432/ci
+      EMBEDDER_URL: http://embedder:8000
+    volumes:
+      - ${DATA_TEST_RAW:?run scripts/run_data_tests.sh}:/app/data/raw:ro
+    mem_limit: 512m
+
+  web:
+    build: ./src/frontend-app
+    environment:
+      DATABASE_URL: postgresql://ci:ci@db:5432/ci
+      EMBEDDER_URL: http://embedder:8000
+      # These tests exercise reports and search, without an LLM or trade API stand-in.
+      LLM_URL: http://127.0.0.1:1
+      TRADE_API_URL: ""
+    ports: ["127.0.0.1::3000"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    mem_limit: 256m

@@ -12,7 +12,7 @@ Each suite exists because of a specific way this app can be wrong:
 - The LLM saying something it shouldn't. Acceptance tests run a deliberately unsafe fake model and check that advice questions get a disclaimer, injected instructions are ignored and invented citations are removed.
 - A deploy that breaks the live site. Every deploy ends with a smoke test against the live URL and rolls back if it fails.
 
-No test needs SEC access, cloud credentials, a W&B key or model weights. External services are replaced by fixtures and ML code runs on a tiny randomly initialized Qwen2 model, so the suite runs on a hosted CI runner and a red build means a code bug, not someone else's outage.
+The hermetic unit suites need no SEC access, cloud credentials, a W&B key or downloaded model weights. External services are replaced by fixtures and ML code runs on a tiny randomly initialized Qwen2 model. Separate Docker checks build the real embedding and Ollama images (downloading their models at build time), then exercise CPU inference. None of these checks uses production data or GCP services.
 
 ## Bugs these tests found
 
@@ -98,7 +98,7 @@ Everything below is either a call to a live outside service or code that only ru
 | `frontend-app/server/runtime.cjs` (90%) | 37-42 | Fetching a Google identity token from the metadata server (`USE_GCP_AUTH=1`) | Only exists on Cloud Run; the live smoke test after every deploy goes through it |
 | `frontend-app/server.js` (88%) | 54-60 | `listen` and the `SIGTERM` handler when run as a program | The image smoke test starts the server with `node server.js`. The SIGTERM path runs on every rollout (Cloud Run and GKE stop old pods with SIGTERM) but no test asserts it |
 
-Retrieval *ranking* with the real embedder is not checked in CI, because the stand-in embedder returns a constant vector (see `docs/RAG_EXAMPLE.md`). Real-model quality is checked by the opt-in `realweights` test and by the promotion gate on every pipeline run.
+The seeded frontend stack still uses a constant-vector embedder for deterministic failure scenarios. A separate real-data Docker check verifies three labeled query/passage rankings with the actual BGE model, then verifies retrieval through the frontend against processor-generated pgvector rows. This is a small retrieval regression set, not a comprehensive RAG quality benchmark. Trade-matcher model quality is checked separately by the opt-in `realweights` test and the promotion gate on every pipeline run.
 
 The `llm` image contains third-party Ollama and Gemma weights, not application functions to unit-test. Its custom caller and streaming parser are unit-tested in the frontend suite. CI additionally builds and starts the real image and runs `bash src/llm/image-smoke.sh IMAGE`: model inventory plus a real, short CPU inference. This is a container smoke/integration test, not a unit test of Ollama internals or a language-model quality benchmark. PostgreSQL and the Cloud SQL proxy are also third-party images. If "unit tests in every container" is interpreted literally for these third-party components, confirm this scope with the TF.
 
@@ -149,9 +149,14 @@ npm run smoke:live -- https://frontend-app-64dmk7w5la-uc.a.run.app
 
 # seeded stack (from the repo root)
 scripts/run_system_tests.sh --smoke | --integration | --all
+
+# Actual BGE embedder, processor, pgvector and frontend (Docker + uv; no Node install needed)
+bash scripts/run_data_tests.sh
 ```
 
 Each seeded-stack run creates its own Compose project (`ms4-ci-<pid>`) on random loopback ports and removes everything on exit; container logs land in `.test-artifacts/<project>/containers.log`. The stack ([`docker-compose.ci.yml`](../docker-compose.ci.yml)) is the real `frontend-app` image, `pgvector/pgvector:0.8.0-pg17` loaded from [`tests/fixtures/seed.sql`](../src/frontend-app/tests/fixtures/seed.sql), and [`tests/fixtures/downstream.js`](../src/frontend-app/tests/fixtures/downstream.js), which answers as the embedder, Ollama and the trade-matcher; `POST /__control` switches its failure modes for the outage tests.
+
+The real-data checks use [`docker-compose.data-tests.yml`](../docker-compose.data-tests.yml) with a fresh database, synthetic XBRL/10-K/PTR fixtures, and real CPU embeddings. They check 384-dimensional finite vectors, labeled top-1 retrieval, report numbers and source links, chunk metadata and the HNSW index, frontend report/search responses, unchanged chunks on rerun, and transaction rollback after a failed refresh. The embedder runs with `HF_HUB_OFFLINE=1` so runtime downloads cannot hide missing baked model files. Random loopback ports and a unique `data-ci-*` Compose project isolate each run; containers and volumes are removed on exit. JUnit, JSON reports, fixture inputs and processor/container logs are saved under `.test-artifacts/data-ci-*/` and uploaded as `real-data-integration` in CI, including on failure. Build/startup failures may only have logs. Initial image builds require internet access and take longer than cached reruns; no training, Ollama, live SEC requests or cloud credentials are involved.
 
 ## Pre-commit
 
@@ -159,7 +164,7 @@ Each seeded-stack run creates its own Compose project (`ms4-ci-<pid>`) on random
 
 ## CI
 
-[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on every push to `milestone4` and `test/**`, every pull request to `main` or `milestone4`, on demand, and from `deploy.yml` before every deploy. Feature branches get CI once a pull request is opened; running on their pushes too would run every PR commit twice.
+[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on every push to `milestone4`, `milestone5` and `test/**`, every pull request to `main` or `milestone4`, on demand, and from `deploy.yml` before every deploy. Other feature branches get CI once a pull request is opened.
 
 | Job | Runs | Reports |
 | --- | --- | --- |
@@ -167,10 +172,10 @@ Each seeded-stack run creates its own Compose project (`ms4-ci-<pid>`) on random
 | `pytest (<service>)` x 5 | `pytest --cov-fail-under=70 --junitxml` | coverage % and test counts per kind in the run summary; `coverage-<service>` artifact (XML, HTML, JUnit) |
 | `mypy (<service>)` x 5 | `uv run mypy` | job log |
 | `dependency audit` | `pip-audit` on each service's production deps, `npm audit --omit=dev --audit-level=high` | job log |
-| `node --test (frontend-app)` | ESLint; Express tests (unit, contract, property, quality) under c8; React tests under v8; `vite build` | server and client coverage % in the run summary; `coverage-frontend-app` artifact |
+| `node --test (frontend-app)` | ESLint; Express tests (unit, contract, property, quality) under c8; React tests under v8; `vite build` | server and client coverage % in the run summary; `coverage-frontend-app` artifact includes both HTML coverage reports |
 | `playwright (frontend-app)` | system flows + axe + responsive, then the acceptance stories | acceptance pass count in the run summary; `playwright-report` artifact (HTML, JUnit, traces) |
 | `deploy script checks` | bash syntax, fake-`gcloud` deploy script tests | job log |
-| `docker compose build` | builds four images; the large trade-matcher image is built on deploy, with its Python code unit-tested here | job log |
+| `docker compose build` | builds four images, then runs real embedding/retrieval and processor-to-PostgreSQL/frontend checks; the large trade-matcher image is built on deploy, with its Python code unit-tested here | `real-data-integration` artifact: JUnit, JSON results, fixture inputs, processor/container logs |
 | `llm image smoke test` | builds the actual CPU Ollama/Gemma image, verifies the baked model and performs a bounded 16-token inference | job log |
 | `frontend image smoke test` | `image-smoke.sh`: boot, routes, deep links, security headers, `/api/health`, OpenAPI | job log |
 | `seeded stack system tests` | `scripts/run_system_tests.sh --all` | `system-tests` artifact (Playwright HTML + JUnit, traces, container logs) |

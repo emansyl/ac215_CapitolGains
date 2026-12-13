@@ -168,6 +168,7 @@ jobs:
           retention-days: 7
           path: |
             src/frontend-app/coverage
+            src/frontend-app/coverage-ui
             src/frontend-app/test-results.xml
 
   browser-tests:
@@ -229,11 +230,26 @@ jobs:
     # here; its large image and pinned real weights are built by Cloud Build on deployment.
     name: docker compose build
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     env:
-      SEC_USER_AGENT: "CapitolGains CI ci@example.com"   # compose requires the variable; nothing runs
+      UV_PYTHON: '3.12'
+      SEC_USER_AGENT: "CapitolGains CI ci@example.com"   # default compose requires this for builds; no collector runs
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: docker compose build data-collector data-processor model-deploy frontend-app
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: src/data-processor/uv.lock
+      - name: Real embedding, retrieval and processor database integration
+        run: bash scripts/run_data_tests.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: real-data-integration
+          retention-days: 7
+          include-hidden-files: true
+          path: .test-artifacts/data-ci-*/
 
   llm-image-test:
     name: llm image smoke test
