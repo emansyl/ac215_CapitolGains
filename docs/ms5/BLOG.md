@@ -1,58 +1,56 @@
 # CapitolGains
 
-*Extracting Congressional stock trades from House PDFs and matching them to SEC filings. AC215 final project. Live demo: https://frontend-app-64dmk7w5la-uc.a.run.app*
+*Connecting House stock trade disclosures and company filings in a searchable, sourced application. AC215 final project. [Live demo](https://frontend-app-64dmk7w5la-uc.a.run.app).*
 
 ## Problem
 
-Under the 2012 STOCK Act, members of Congress have to disclose stock trades within 45 days. Those disclosures are public, but they are posted by the House Clerk as individual PDFs that are painful to parse at scale. Some are clean typed forms where a line reads `MICROSOFT CORP - COMMON STOCK (MSFT) P 03/14/2025 $15,001 - $50,000`. Others are sideways paper scans with handwritten margin notes, or vague asset names like `Alphabet Inc. CL A` with no ticker attached. Across 2025 and 2026 alone, House members filed 972 of these reports.
+House stock trade disclosures are public, but they are posted as individual PDFs that are difficult to parse at scale. Some are clean typed forms. Others are sideways paper scans or use vague asset names like `Alphabet Inc. CL A` with no ticker attached.
 
-We built CapitolGains to make that filing archive searchable alongside company disclosures, so answering questions like "Who in Congress sold Microsoft this year?" or "What risks does Microsoft flag in its 10-K?" takes a single query instead of digging through raw PDFs.
+We built CapitolGains to make that archive searchable alongside company disclosures, so answering questions like “Who in Congress sold Microsoft stock?” or “What risks does Microsoft flag in its annual report?” takes a single query instead of digging through raw PDFs. Journalists, researchers, and other readers can follow results back to the original filings.
 
-![The members page: every House member with recorded trades](../ms4/evidence/live-members-directory.png)
+![House Members directory](../ms4/evidence/live-members-directory.png)
 
 ## Data
 
-- **House trade reports:** All 972 periodic transaction reports filed in 2025 and 2026, downloaded from the House Clerk's public site (including 122 scanned PDFs).
-- **Company filings:** Annual 10-K filings from SEC EDGAR for five companies (Apple, Amazon, JPMorgan, Microsoft, and NVIDIA), plus the SEC's public mapping of company names and tickers.
+- **House trade reports:** An initial snapshot of 972 periodic transaction reports from 2025 and 2026, including 122 scanned PDFs.
+- **Company filings:** Financial facts and annual reports from SEC EDGAR for Apple, Amazon, JPMorgan, Microsoft, and NVIDIA, plus the SEC's mapping of company names and tickers. Trade browsing extends beyond these five companies; detailed reports and filing Q&A retain this scope.
 
-Every download is stored alongside a manifest and content hash so each trained model and generated answer traces back to the exact data snapshot behind it.
+Downloads are stored alongside manifests and content hashes, which identify the source snapshots used in processing and training.
 
 ## Approach
 
-*PDF extraction and OCR.* Typed reports are parsed directly, while scanned filings go through OCR. Because scanned paper forms frequently arrive sideways, we run OCR across all four rotations and keep whichever orientation produces the most readable words. We also strip out table grid lines before recognition, since horizontal rules cut through rows and mangled dates like `04/16/25`. Together, those two fixes recovered 94 of the 122 scans and pushed our dataset from 11,205 extracted trades to 20,509.
+*PDF extraction and OCR.* Typed reports are parsed directly, while scanned filings go through optical character recognition. Because paper forms frequently arrive sideways, we test all four rotations and keep whichever produces the most readable words. We also remove table grid lines that interfere with dates. Together, these fixes recovered 94 of the 122 scans and increased extracted trades from 11,205 to 20,509.
 
-*Ticker resolution.* When a filing omits the ticker, a fuzzy matcher pulls the five closest candidates from the SEC company list. A LoRA fine-tuned Qwen2.5-0.5B model then selects the match or abstains. Rather than hand-labeling training data, we generated thousands of self-supervised examples by masking printed tickers on reports that already included them and training the model to recover the hidden symbol. Asking the model to predict tickers without the five-candidate shortlist only reached about 0.28 F1, which confirmed we needed the retrieval step.
+*Ticker resolution.* When a filing omits the ticker, a fuzzy matcher retrieves five candidates from the SEC company list. A small, fine-tuned Qwen model then produces a match or flags uncertainty. We generated training examples by masking printed tickers and training the model to recover the hidden symbol, avoiding a separate labeling service. Evaluation holds out entire companies to test unfamiliar names. Without the shortlist, the model performed poorly, confirming that retrieval was necessary.
 
-*Grounded Q&A.* We chunk each 10-K into passages, embed them, and index them in Postgres with pgvector. At query time, the system retrieves relevant passages and matching trade rows first, then passes them to Gemma 3 (1B) to draft a cited response. Any numeric aggregation, such as revenue figures or trade counts, is calculated in code rather than generated by the model, and the app refuses requests for investment advice.
+*Grounded Q&A.* We divide annual reports into passages and index them in PostgreSQL with pgvector, which supports searching by meaning. Relevant passages and computed facts provide context for Gemma to draft a cited explanation. Financial metrics and trade summaries are calculated in code; recognized factual trade questions return the computed summary directly. Gemma runs on CPU without a hosted-model API key, but can still misread evidence, so users can inspect its sources.
 
-## System architecture
+## Development and architecture
 
-![Architecture: PDFs and SEC filings flow through extraction, the trade matcher and the database to the web app](architecture.png)
+We started with a company report page and five tickers to validate the complete pipeline. As trade coverage expanded, we added a React member directory and trade histories. PostgreSQL holds structured reports and search vectors together. Sources appear before streamed answers, with Stop and Retry controls.
 
-Services run in separate containers across Google Kubernetes Engine and Cloud Run, backed by Cloud SQL. Every pull request triggers over 500 automated tests, and merges deploy automatically with a live health check that rolls back if anything fails. Model retraining runs as a six-step Vertex AI pipeline. A separate GitHub Actions job checks for new filings every Monday and starts the pipeline once 25 or more accumulate. The pipeline promotes the new checkpoint only if its held-out F1 is at least as good as the current model's and it doesn't introduce additional ticker errors.
+![Data collection, trade matching, storage, and the web app](architecture.png)
+
+Services run in containers on Google Kubernetes Engine and Cloud Run, backed by Cloud SQL. Automated tests, deployment checks, and rollback paths support application updates. A six-step Vertex AI pipeline collects filings, extracts trades, builds training data, trains, evaluates promotion, and produces predictions. Weekly checks trigger retraining after 25 new filings accumulate. Promotion requires a minimum evaluation score, performance at least matching the served model's recorded matching score, and a wrong-ticker rate no more than one percentage point worse.
 
 ## Results
 
 | Metric | Before | After |
-|--------|--------|-------|
-| Trades labeled with confidence | 36% (rule-based matcher) | 91% (fine-tuned model) |
-| Scanned reports read | 0 of 122 (text only) | 94 of 122 (with OCR) |
+| --- | --- | --- |
+| Confident prediction coverage | 36% | 91% |
+| Scanned reports read | 0 of 122 | 94 of 122 |
 | Trade rows extracted | 11,205 | 20,509 |
 
-On held-out companies, the model's confident predictions are right about 98% of the time. When confidence is low, the UI displays `(?)` rather than guessing.
+On 330 held-out examples, confident predictions were about 98% accurate. Broader coverage came with more errors overall: wrong-ticker rate rose from 4.2% to 10.0%. The UI marks uncertain matches with `(?)`.
 
-## Demo
-
-The demo video walks through the live site: browsing a member's trade history, inspecting a company's filings, and asking a question that returns computed numbers first followed by cited passages.
-
-![An answer streaming in, with its numbered sources](../ms4/evidence/live-ask-complete.png)
+![An answer with numbered sources](../ms4/evidence/live-ask-complete.png)
 
 ## What we learned
 
-- **Diagnose upstream errors before scaling the model.** 89% of our ticker errors happened because the right company never made it into the top five fuzzy-match candidates. Improving candidate retrieval would fix those failures; a larger LLM would not.
-- **Look for self-supervised labels already in the corpus.** Masking printed tickers in clean filings gave us thousands of training pairs without manual annotation.
-- **Keep arithmetic out of small language models.** A 1B model can misread numbers in tables, so computing metrics in code and limiting the model to summarizing retrieved evidence kept answers accurate.
+- **Improve retrieval before scaling the model.** In the analyzed run, 89% of ticker errors occurred when the correct company was absent from the shortlist.
+- **Use labels already in the data.** Printed tickers supplied training examples without manual annotation.
+- **Compute factual answers directly.** Small language models can misread tables even when given the correct numbers.
 
-Next, we plan to add Senate disclosures (which use a different publishing format) and flag trades filed shortly before major company news.
+Next priorities are broader ticker retrieval, more company reports, and recovery of unreadable scans. Making disclosures easier to search and verify gives readers more time to investigate the records themselves.
 
 *Team: Connor Elkin, Daniel Schwartz, Dixun Cui, Emmanuel Sylvester, Sreya Chagarlamudi.*

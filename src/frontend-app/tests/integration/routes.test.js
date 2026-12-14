@@ -109,6 +109,7 @@ test("ticker trades proxy and Ask distinguish sale, purchase and all-trade quest
   assert.match(trades.body.snapshot_version, /^sha256:[0-9a-f]{64}$/);
   const sales = await post("/api/ask", { query: "Who sold Microsoft?" });
   assert.match(sales.body.trade_summary, /2 sales of MSFT/);
+  assert.equal(sales.body.answer, `${sales.body.trade_summary} [F]`);
   assert.match(sales.body.trade_summary, /Fixture Member One/);
   assert.doesNotMatch(sales.body.trade_summary, /Fixture Buyer/);
   const buys = await post("/api/ask", { query: "Who bought Microsoft?" });

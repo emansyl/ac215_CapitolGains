@@ -1,7 +1,51 @@
-# CapitolGains
+# CapitolGains: House Trades and Company Filings
 
-Enter a ticker and get a short, sourced report built from SEC filings and House trade disclosures.
-This repo runs the end-to-end pipeline for 5 example stocks (AAPL, MSFT, NVDA, AMZN, JPM).
+Browse House members' reported trades, inspect company financials, and ask questions with sources from public disclosures. Trade browsing spans the collected House filings; detailed company reports and filing Q&A cover AAPL, MSFT, NVDA, AMZN, and JPM.
+
+**Blog:** [docs/ms5/BLOG.md](docs/ms5/BLOG.md) (739 words) | **Video:** [docs/ms5/CapitolGains_video.mp4](docs/ms5/CapitolGains_video.mp4) (5:41)
+
+## Final project guide
+
+| Evaluated item | Where to find it |
+| --- | --- |
+| **GitHub repository (10%)**: technical depth, code quality, coverage, ML validation, coding style, and structure | [Application design and architecture](docs/ms4/DESIGN.md), [source code](src/), [test coverage and testing scope](docs/TESTING.md#coverage), [code style and checks](#tests-and-code-style), and the repository map below. For ML, see the [training and evaluation write-up](docs/ms3/README.md), [pipeline implementation](src/ml-pipeline/pipeline.py), and [latest run validation and recovery status](docs/ms5/README.md#retraining-recovery-and-remaining-submission-checks). |
+| **Video presentation (50%)**: project explanation, technical approach, demo, challenges, and solutions | [Watch the final video](docs/ms5/CapitolGains_video.mp4). The [presentation script](docs/ms5/VIDEO_SCRIPT.md) includes speaker sections and demo cues. |
+| **Blog post (30%)**: project value, accessible explanation, and visuals | [Read the final blog post](docs/ms5/BLOG.md), including the problem, solution, technical approach, results, screenshots, and [architecture diagram](docs/ms5/architecture.png). |
+
+### Repository map
+
+```text
+.
+|-- src/                           # Application, models, and deployment code
+|   |-- frontend-app/              # React client, Express API, and browser tests
+|   |-- data-collector/            # SEC and House filing collection
+|   |-- data-processor/            # Extraction, financial reports, and indexing
+|   |-- model-deploy/              # Embedding API
+|   |-- trade-matcher/             # Ticker matching, training, evaluation, and API
+|   |-- ml-pipeline/               # Six-step Vertex AI workflow
+|   `-- deployment/                # Cloud deployment scripts and Kubernetes manifests
+|-- docs/
+|   |-- TESTING.md                 # Test suites, coverage results, and limitations
+|   |-- DATA.md                    # Source filings and data snapshots
+|   |-- ms3/                       # ML experiments, metrics, and pipeline evidence
+|   |-- ms4/DESIGN.md              # User flows, architecture, and design decisions
+|   `-- ms5/
+|       |-- BLOG.md                # Final blog post
+|       |-- CapitolGains_video.mp4 # Final presentation and demo
+|       |-- VIDEO_SCRIPT.md        # Speaker script and demo cues
+|       |-- architecture.png       # Blog architecture diagram
+|       |-- README.md              # Final milestone guide and ML promotion thresholds
+|       `-- evidence/              # Scaling log and retraining validation
+|-- .github/workflows/
+|   |-- ci.yml                     # Tests, coverage gates, lint, and type checks
+|   |-- deploy.yml                 # Application deployment and rollback
+|   `-- retrain.yml                # Model retraining and serving reload workflow
+|-- scripts/                       # Local test and system-test runners
+|-- docker-compose.yml             # Local end-to-end startup
+`-- justfile                       # Setup, testing, lint, and coverage commands
+```
+
+Service tests live alongside the code in `src/*/tests/`; frontend browser tests are in `src/frontend-app/e2e/`. The [testing guide](docs/TESTING.md) documents how to run them and the recorded coverage results: 92–100% per Python service, 97.8% for Express, and 97.2% for React.
 
 ## Prerequisites and setup
 
@@ -62,7 +106,7 @@ MS4 adds the user-facing application on top of the MS2 pipeline and the MS3 mode
 | 2. Frontend + API, one command, no manual configuration | [`docker-compose.yml`](docker-compose.yml): `docker compose up --build`, no `.env` needed. UI: **http://localhost:3000** (React, [`src/frontend-app/client`](src/frontend-app/client)); its API: `http://localhost:3000/api/*` (Express, [`src/frontend-app/server`](src/frontend-app/server)); trade-matcher API: **http://localhost:8080/docs** (FastAPI, [`src/trade-matcher`](src/trade-matcher)). Every view has explicit loading, error and empty states; answers stream with Stop/Retry. |
 | Screenshots / demo of the frontend talking to the API end to end | Live deployment captures: [`docs/ms4/evidence/`](docs/ms4/evidence). Fixture-backed captures of every UI state, plus a streaming walkthrough video: [`docs/evidence/frontend-react/`](docs/evidence/frontend-react) |
 | 3. CI: build, lint and tests on every commit / PR | [`.github/workflows/ci.yml`](.github/workflows/ci.yml), on every push to `milestone4` and every PR to `main`: lint and type checks, dependency audit, all test suites with coverage gates, image builds, browser and seeded-stack system tests. One required check, `MS4 CI complete`. Coverage and test counts go to the run summary. Job-by-job table: [`docs/TESTING.md#ci`](docs/TESTING.md#ci) |
-| 4. Unit, integration and system tests, coverage reports in CI, >= 50% on API/backend code | Unit, integration and system tests, plus smoke, acceptance, property-based and model-quality tests ([`docs/TESTING.md`](docs/TESTING.md#at-a-glance)). Gates: 70% on every Python service, 50% Express, 60% React. Measured: 92-100% per Python service, Express 97.8%, React 97.2% |
+| 4. Unit, integration and system tests, coverage reports in CI, >= 50% on API/backend code | Unit, integration and system tests, plus smoke, acceptance, property-based and model-quality tests ([`docs/TESTING.md`](docs/TESTING.md#at-a-glance)). Gates: 70% on every Python service and Express (MS5), 60% React. Measured: 92-100% per Python service, Express 97.8%, React 97.2% |
 | 5. Test documentation: tools, how to run locally | [`docs/TESTING.md`](docs/TESTING.md); one command per kind with [`justfile`](justfile) (`just test-unit`, `just test-acceptance`, `just coverage`, ...), or `scripts/run_tests.sh [--unit\|--all]`, `scripts/run_system_tests.sh` |
 | Changes since MS3 | [`docs/ms4/README.md`](docs/ms4/README.md) |
 

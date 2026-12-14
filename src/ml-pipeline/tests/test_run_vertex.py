@@ -73,6 +73,56 @@ def test_submit_pipeline_passes_every_parameter_the_compiled_pipeline_needs(vert
 
 
 @pytest.mark.integration
+@pytest.mark.parametrize("state", ["PIPELINE_STATE_FAILED", "PIPELINE_STATE_CANCELLED"])
+def test_pipeline_failure_stops_before_the_serving_reload(vertex, monkeypatch, state):
+    def failed_wait(self):
+        self.state = SimpleNamespace(name=state)
+
+    monkeypatch.setattr(FakeJob, "wait", failed_wait)
+    with pytest.raises(RuntimeError, match="did not succeed"):
+        run_vertex.submit_pipeline("abc123", epochs=2, years="2026", wait=True)
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("short_name", [True, False])
+def test_resume_waits_for_existing_pipeline_without_submitting_or_compiling(vertex, monkeypatch, short_name):
+    resource = f"projects/{run_vertex.PROJECT}/locations/{run_vertex.REGION}/pipelineJobs/trade-matcher-existing"
+    fetched = []
+    job = SimpleNamespace(
+        resource_name=resource,
+        labels={"app": "capitolgains"},
+        state=SimpleNamespace(name="PIPELINE_STATE_SUCCEEDED"),
+        wait=lambda: fetched.append("wait"),
+    )
+
+    def get(name):
+        fetched.append(name)
+        return job
+
+    monkeypatch.setattr(FakeJob, "get", staticmethod(get), raising=False)
+    monkeypatch.setattr(run_vertex, "compile_pipeline", lambda *a, **k: pytest.fail("must not compile or retrain"))
+    assert run_vertex.resume_pipeline(resource.rsplit("/", 1)[-1] if short_name else resource) == resource
+    assert fetched == [resource, "wait"]
+    assert vertex.jobs == []
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("name", ["", "../../other", "projects/other/locations/us-central1/pipelineJobs/x"])
+def test_resume_rejects_foreign_or_invalid_resources(vertex, name):
+    with pytest.raises(ValueError, match="configured project"):
+        run_vertex.resume_pipeline(name)
+    assert vertex.jobs == []
+
+
+@pytest.mark.unit
+def test_resume_rejects_an_unrelated_application(vertex, monkeypatch):
+    job = SimpleNamespace(labels={"app": "other"})
+    monkeypatch.setattr(FakeJob, "get", staticmethod(lambda name: job), raising=False)
+    with pytest.raises(ValueError, match="app=capitolgains"):
+        run_vertex.resume_pipeline("existing")
+
+
+@pytest.mark.integration
 @pytest.mark.parametrize(
     ("gpu", "machine"),
     [

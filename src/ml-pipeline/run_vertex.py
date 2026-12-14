@@ -3,6 +3,7 @@ a laptop after `gcloud auth application-default login`.
 
     python run_vertex.py pipeline --tag <image tag> [--epochs 2] [--wait]     # the full Vertex AI pipeline
     python run_vertex.py train    --tag <image tag> [--config ...] [--wait]   # just a serverless training job
+    python run_vertex.py resume   --pipeline-job <resource name>           # wait for an existing run; never retrain
 
 Both run as the runtime service account and write to gs://<project>-models/trade-matcher/. The training job is a
 Vertex AI custom job running the same container as the pipeline's train step (`cli.py train`), on CPU by default
@@ -49,6 +50,33 @@ def new_run_id(prefix: str) -> str:
     return f"{prefix}-{datetime.now(UTC).strftime('%Y%m%d-%H%M%S')}"
 
 
+def wait_for_pipeline(job) -> None:
+    """Only a successful Vertex run may proceed to the workflow's serving reload steps."""
+    job.wait()
+    state = getattr(job.state, "name", str(job.state))
+    print(f"state    {state}")
+    if state != "PIPELINE_STATE_SUCCEEDED":
+        raise RuntimeError(f"Pipeline did not succeed: {state}")
+
+
+def resume_pipeline(resource_name: str) -> str:
+    """Recover a GitHub timeout without building images or submitting another paid Vertex run."""
+    prefix = f"projects/{PROJECT}/locations/{REGION}/pipelineJobs/"
+    import re
+
+    if "/" not in resource_name:
+        resource_name = prefix + resource_name
+    if not re.fullmatch(re.escape(prefix) + r"[A-Za-z0-9_-]+", resource_name):
+        raise ValueError("Use a pipeline ID, or a full resource name with the configured project ID and region")
+    aiplatform.init(project=PROJECT, location=REGION)
+    job = aiplatform.PipelineJob.get(resource_name)
+    if job.labels.get("app") != "capitolgains":
+        raise ValueError("Pipeline must have the app=capitolgains label")
+    print(f"Resuming pipeline {job.resource_name}; no new training submitted")
+    wait_for_pipeline(job)
+    return job.resource_name
+
+
 def submit_pipeline(tag: str, epochs: int, years: str, wait: bool) -> str:
     run_id = new_run_id("tm")
     spec = Path(tempfile.mkdtemp()) / "pipeline.yaml"
@@ -71,8 +99,7 @@ def submit_pipeline(tag: str, epochs: int, years: str, wait: bool) -> str:
     job.submit(service_account=RUNTIME_SA)
     print(f"pipeline {job.resource_name}\nconsole  {job._dashboard_uri()}\nrun_id   {run_id}")
     if wait:
-        job.wait()
-        print(f"state    {getattr(job.state, 'name', job.state)}")
+        wait_for_pipeline(job)
     return run_id
 
 
@@ -151,11 +178,15 @@ def main():
     s.add_argument("--data-dir")
     s.add_argument("--gpu", action="store_true")
     s.add_argument("--wait", action="store_true")
+    s = sub.add_parser("resume")
+    s.add_argument("--pipeline-job", required=True)
     a = p.parse_args()
     if a.cmd == "pipeline":
         submit_pipeline(a.tag, a.epochs, a.years, a.wait)
-    else:
+    elif a.cmd == "train":
         submit_training(a.tag, a.config, a.data_dir, a.gpu, a.wait)
+    else:
+        resume_pipeline(a.pipeline_job)
 
 
 if __name__ == "__main__":
