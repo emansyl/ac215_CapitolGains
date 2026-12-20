@@ -9,6 +9,7 @@ cat > "$WORK/bin/gcloud" <<'FAKE'
 #!/usr/bin/env bash
 echo "$*" >> "$FAKE_LOG"
 case "$*" in
+  "secrets describe"*) echo 'Secret metadata access is not granted to the deployer' >&2; exit 1 ;;
   "builds submit"*) echo "build-$RANDOM" ;;
   "builds describe"*) echo SUCCESS ;;
   *"value(status.url)"*) echo "https://$4.fake" ;;
@@ -79,6 +80,7 @@ cp "$WORK/gcloud.ok" "$WORK/bin/gcloud"
 check "3_deploy: every gcloud call names the project" '! grep -v -- "--project capitolgains-512204" "$LOG" | grep -q .'
 check "3_deploy: frontend and llm keep timeout 300 (never below 180)" 'grep "^run deploy frontend-app" "$LOG" | grep -q -- "--timeout 300" && grep "^run deploy llm" "$LOG" | grep -q -- "--timeout 300"'
 check "3_deploy: auth secret and fail-closed flag are configured" 'grep "^run deploy frontend-app" "$LOG" | grep -q "SITE_AUTH_CONFIG=capitolgains-site-auth:latest" && grep "^run deploy frontend-app" "$LOG" | grep -q "SITE_AUTH_REQUIRED=1"'
+check "3_deploy: preflight works with secretAccessor permissions only" 'head -1 "$LOG" | grep -q "^secrets versions access latest --secret capitolgains-site-auth --project capitolgains-512204$"'
 
 ( cd "$WORK" && TAG= "$HERE/7_deploy_frontend_upgrade.sh" release >/dev/null 2>&1 ) && { echo "FAIL release without TAG must fail"; fail=1; } || echo "ok   release without TAG refuses"
 exit $fail

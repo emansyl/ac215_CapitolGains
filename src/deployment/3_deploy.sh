@@ -10,7 +10,7 @@ TAG="${TAG:?Set TAG to the image tag printed by 2_build_images.sh}"
 COMMON=(--project "$PROJECT_ID" --region "$REGION" --service-account "$RUNTIME_SA")
 DESCRIBE=(--project "$PROJECT_ID" --region "$REGION")  # never rely on the ambient gcloud project
 # Fail before modifying services if password setup has not been completed.
-gcloud secrets describe "$SITE_AUTH_SECRET" --project "$PROJECT_ID" >/dev/null
+gcloud secrets versions access latest --secret "$SITE_AUTH_SECRET" --project "$PROJECT_ID" >/dev/null
 
 gcloud run deploy model-deploy "${COMMON[@]}" --image "$IMAGE_PREFIX/model-deploy:$TAG" \
   --no-allow-unauthenticated --cpu 1 --memory 2Gi --min-instances 0 --max-instances 2

@@ -44,6 +44,7 @@ The mapping option below avoids adding a Google load balancer, but **Cloud Run d
 2. Create the Cloud Run mapping after the authenticated frontend has deployed:
 
    ```bash
+   gcloud components install beta
    bash src/deployment/map_domain.sh create yourdomain.com
    ```
 
