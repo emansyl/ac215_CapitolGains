@@ -66,7 +66,8 @@ echo "GKE site: http://$ip"
 [[ -n ${GITHUB_OUTPUT:-} ]] && echo "site=http://$ip" >> "$GITHUB_OUTPUT"
 # The current public GKE LoadBalancer is HTTP. Keep auth off that connection: kubectl carries this local
 # port-forward over the authenticated Kubernetes API's TLS connection, terminating at pod loopback.
-kubectl -n "$K8S_NAMESPACE" port-forward --address 127.0.0.1 service/frontend-app :3000 > "$overlay/forward.log" 2>&1 &
+# A Service forward names its service port (80); kubectl resolves targetPort 3000 on the selected pod.
+kubectl -n "$K8S_NAMESPACE" port-forward --address 127.0.0.1 service/frontend-app :80 > "$overlay/forward.log" 2>&1 &
 forward_pid=$!
 port=""
 for _ in $(seq 1 60); do

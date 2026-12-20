@@ -22,7 +22,8 @@ case "$*" in
   "apply -k "*) "$REAL_KUBECTL" kustomize "$3" > "$RENDERED" ;;
   *"rollout status deployment/${FAKE_FAIL_ROLLOUT:-none}"*) exit 1 ;;
   *"jsonpath={.status.loadBalancer.ingress[0].ip}"*) echo 34.1.2.3 ;;
-  *"port-forward"*) echo 'Forwarding from 127.0.0.1:18080 -> 3000' ;;
+  *"port-forward --address 127.0.0.1 service/frontend-app :80") echo 'Forwarding from 127.0.0.1:18080 -> 3000' ;;
+  *"port-forward"*) echo 'error: Service frontend-app only exposes service port 80' >&2; exit 1 ;;
 esac
 FAKE
 printf '#!/usr/bin/env bash\necho "smoke $1" >> "$FAKE_LOG"; exit "${FAKE_SMOKE_EXIT:-0}"\n' > "$WORK/smoke.sh"
@@ -47,7 +48,7 @@ check "trade-matcher reads the production model pointer" "grep -q 'gs://$PROJECT
 check "everything in the capitolgains namespace" "[[ \$(grep -c 'namespace: capitolgains' '$RENDERED') -ge 9 ]]"
 check "every container sets resource requests" "[[ \$(grep -c 'requests:' '$RENDERED') -ge 5 ]]"
 check "every app container has a readiness probe" "[[ \$(grep -c 'readinessProbe:' '$RENDERED') -eq 4 ]]"
-check "smoke test uses the encrypted Kubernetes port-forward" "grep -q 'port-forward --address 127.0.0.1 service/frontend-app :3000' '$FAKE_LOG' && grep -q 'smoke http://127.0.0.1:18080' '$FAKE_LOG'"
+check "smoke test forwards service port 80 over the encrypted Kubernetes connection" "grep -q 'port-forward --address 127.0.0.1 service/frontend-app :80' '$FAKE_LOG' && grep -q 'smoke http://127.0.0.1:18080' '$FAKE_LOG'"
 check "frontend requires the separate site auth secret" "grep -q 'name: SITE_AUTH_REQUIRED' '$RENDERED' && grep -q 'name: capitolgains-site-auth' '$RENDERED'"
 check "no rollback on success" "! grep -q 'rollout undo' '$FAKE_LOG'"
 
