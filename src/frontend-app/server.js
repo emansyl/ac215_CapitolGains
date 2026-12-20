@@ -11,6 +11,7 @@ const {createRateLimiter, askLimitFromEnv} = require('./server/rate-limit.cjs');
 const {loadOpenApi} = require('./server/openapi.cjs');
 const {requestJson} = require('./server/upstream.cjs');
 const {version} = require('./package.json');
+const {createSiteAuth} = require('./server/site-auth.cjs');
 
 // Upstream reachability for GET /api/health: each check must resolve for "ok". Cloud Run services need the same
 // identity token as real calls; the trade API is optional (unset locally means "not configured", not a failure).
@@ -38,7 +39,7 @@ function getDefaults() {
   // Production never serves fixtures: demo_data is fixed false here; only e2e/fixture-server.cjs sets true.
   const health = createHealth({version, revision: process.env.K_REVISION || process.env.GIT_SHA || null, checks: healthChecks(runtime)});
   const askLimiter = createRateLimiter({limit: askLimitFromEnv()});
-  const app = createApp({reports, chat, members, health, openapi: loadOpenApi(), askLimiter, logger: runtime.logger,
+  const app = createApp({reports, chat, members, health, openapi: loadOpenApi(), askLimiter, siteAuth:createSiteAuth(), logger: runtime.logger,
    staticDir: path.join(__dirname, 'dist'), publicConfig: {demo_data: false}, trustProxy: trustProxyFromEnv()});
   defaults = {runtime, reports, app};
  }

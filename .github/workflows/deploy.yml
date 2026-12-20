@@ -72,7 +72,12 @@ jobs:
       - name: Post-deploy smoke test against the live URL
         # Read-only, and retries through Cloud Run cold starts. A failure triggers the rollback below.
         id: smoke
-        run: bash src/frontend-app/scripts/live-smoke.sh "${{ steps.deploy.outputs.site }}"
+        run: |
+          source src/deployment/config.sh
+          source src/deployment/site_auth.sh
+          load_site_auth
+          site_auth_token
+          bash src/frontend-app/scripts/live-smoke.sh "${{ steps.deploy.outputs.site }}"
 
       - name: Roll the frontend back if the smoke test failed
         if: ${{ failure() && steps.smoke.outcome == 'failure' && steps.previous.outputs.frontend != '' }}

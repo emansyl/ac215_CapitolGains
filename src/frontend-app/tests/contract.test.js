@@ -12,6 +12,7 @@ const {createApp} = require("../server/app.cjs");
 const {createReportService} = require("../server/reports.cjs");
 const {createRuntime} = require("../server/runtime.cjs");
 const {loadOpenApi, SPEC} = require("../server/openapi.cjs");
+const {createSiteAuth,makeConfig} = require("../server/site-auth.cjs");
 
 const spec = YAML.parse(fs.readFileSync(SPEC, "utf8"));
 const ajv = new Ajv2020({strict: false, allErrors: true, validateFormats: false});
@@ -79,6 +80,17 @@ test("health, config and the spec itself match the contract", async () => {
   await check(harness.url, "/api/config", "get", "/api/config", undefined, 200);
   const served = await check(harness.url, "/api/openapi.json", "get", "/api/openapi.json", undefined, 200);
   assert.deepEqual(served, spec, "the served document is openapi.yaml");
+});
+
+test("password-protected API responses and authenticated config match the contract", async () => {
+  const siteAuth=createSiteAuth({env:{SITE_AUTH_CONFIG:JSON.stringify(makeConfig('fixture-only-long-password'))}});
+  const server=await listen(createApp({siteAuth}));
+  try {
+    await check(urlOf(server),"/api/config","get","/api/config",undefined,401);
+    const response=await call(urlOf(server),"/api/config",{headers:{Authorization:'Bearer '+siteAuth.issueToken(600)}});
+    assert.equal(response.status,200);assertContract("/api/config","get",200,response.body);
+    assert.equal(response.body.auth_enabled,true);
+  } finally {await new Promise(r=>server.close(r));}
 });
 
 test("members, member trades, ticker trades and activity: 200, 404, 409, 422, 503", async () => {

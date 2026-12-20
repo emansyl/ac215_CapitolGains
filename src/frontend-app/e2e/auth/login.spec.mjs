@@ -1,0 +1,25 @@
+import {test,expect} from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+test('root password page, API gate, browser session, and sign out',async({page,context,browser,baseURL},testInfo)=>{
+ await page.goto('/');
+ await expect(page.getByRole('heading',{name:'Welcome back'})).toBeVisible();
+ await page.screenshot({path:testInfo.outputPath('login.png'),fullPage:true});
+ expect((await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa']).analyze()).violations).toEqual([]);
+ expect((await context.request.get('/api/members')).status()).toBe(401);
+ expect((await context.request.post('/api/ask/stream',{data:{query:'Microsoft'}})).status()).toBe(401);
+ await page.getByLabel('Password',{exact:true}).fill('incorrect-password');
+ await page.getByRole('button',{name:'Sign in',exact:true}).click();
+ await expect(page.getByRole('alert')).toContainText('not accepted');
+ await page.getByLabel('Password',{exact:true}).fill('fixture-only-long-password');
+ await page.getByRole('button',{name:'Sign in',exact:true}).click();
+ await expect(page).toHaveURL(/\/members$/);
+ await expect(page.getByRole('button',{name:'Sign out'})).toBeVisible();
+ const stream=await context.request.post('/api/ask/stream',{data:{query:'Microsoft revenue',ticker:'MSFT'}});
+ expect(stream.status()).toBe(200);expect(stream.headers()['cache-control']).toContain('private, no-store');expect(await stream.text()).toContain('event: done');
+ const cookies=await context.cookies();expect(cookies.some(c=>c.name==='capitolgains_session'&&c.httpOnly&&c.sameSite==='Lax')).toBe(true);
+ const tab=await context.newPage();await tab.goto(baseURL+'/companies/MSFT');await expect(tab.getByRole('button',{name:'Sign out'})).toBeVisible();await tab.close();
+ const visitor=await browser.newContext();const fresh=await visitor.newPage();await fresh.goto(baseURL+'/');await expect(fresh.getByRole('heading',{name:'Welcome back'})).toBeVisible();await visitor.close();
+ await page.getByRole('button',{name:'Sign out'}).click();
+ await expect(page.getByRole('heading',{name:'Welcome back'})).toBeVisible();
+ expect((await context.request.get('/api/members')).status()).toBe(401);
+});

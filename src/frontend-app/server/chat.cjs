@@ -106,7 +106,7 @@ function createChatHandlers({service,limits={}}) {
   const encode=(event,data)=>`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
   async function send(event,data){life.signal.throwIfAborted();await drain();life.signal.throwIfAborted();if(!res.write(encode(event,data)))await drain();}
   try{
-   res.set({'Content-Type':'text/event-stream; charset=utf-8','Cache-Control':'no-cache, no-transform','X-Accel-Buffering':'no'});res.flushHeaders();
+   res.set({'Content-Type':'text/event-stream; charset=utf-8','Cache-Control':req.siteAuthenticated?'private, no-store, no-transform':'no-cache, no-transform','X-Accel-Buffering':'no'});res.flushHeaders();
    heartbeat=setInterval(()=>{if(!life.signal.aborted&&!res.writableNeedDrain&&!res.writableEnded)res.write(': keepalive\n\n');},bounds.heartbeatMs);
    await send('status',{stage:'retrieving'});
    const context=await abortable(()=>service.prepare(input,{signal:life.signal}),life.signal);await send('context',context);

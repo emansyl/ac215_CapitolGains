@@ -16,7 +16,7 @@ export default defineConfig({
     : 'list',
   use: {baseURL: `http://127.0.0.1:${port}`, trace: 'retain-on-failure', ...devices['Desktop Chrome']},
   projects: [
-    {name: 'flows', testIgnore: '**/acceptance/**'},
+    {name: 'flows', testIgnore: ['**/acceptance/**','**/auth/**']},
     {name: 'acceptance', testDir: 'e2e/acceptance', testMatch: /\.spec\.mjs$/},
   ],
   webServer: {command: 'node e2e/fixture-server.cjs', url: `http://127.0.0.1:${port}/health`, reuseExistingServer: false,

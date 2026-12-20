@@ -19,3 +19,4 @@ table.trades td small{display:block;max-width:22rem}.tk-link{font-weight:700}.no
 @media(max-width:640px){.kind-filter label{padding:.45rem .7rem;font-size:.9rem}}
 .segmented.kind-filter{gap:.4rem}.segmented.kind-filter label,.segmented.kind-filter label:first-of-type,.segmented.kind-filter label:last-of-type{margin-left:0;border-radius:999px}
 .trade-facts{border-left:4px solid #3b46f1;background:#f4f5ff;border-radius:0 8px 8px 0;padding:.6rem .9rem;margin:.8rem 0}.trade-facts h3{margin:0 0 .2rem}.trade-facts p{margin:.3rem 0}
+header form{margin:0}header form button{padding:.45rem .7rem}

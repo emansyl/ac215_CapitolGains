@@ -17,7 +17,7 @@ const SECURITY_HEADERS = Object.freeze({
  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), interest-cohort=()',
 });
 const notFound = res => res.status(404).json({error:'Not found.',code:'not_found',retryable:false});
-function createApp({reports, chat, members, health, openapi, askLimiter, logger, staticDir, publicConfig = {demo_data:false},
+function createApp({reports, chat, members, health, openapi, askLimiter, logger, staticDir, siteAuth, publicConfig = {demo_data:false},
  trustProxy = 1, instance = require('node:os').hostname()} = {}) {
  const app = express();
  app.disable('x-powered-by');
@@ -26,14 +26,15 @@ function createApp({reports, chat, members, health, openapi, askLimiter, logger,
  app.set('trust proxy', trustProxy);
  const log = safeLogger(logger);
  const handler = fn => (req,res,next) => Promise.resolve().then(() => fn(req,res,next)).catch(next);
- const config = Object.freeze({demo_data: publicConfig?.demo_data === true});
+ const config = Object.freeze({demo_data: publicConfig?.demo_data === true, ...(siteAuth?.enabled ? {auth_enabled:true} : {})});
  // X-Served-By names the instance (the pod name on Kubernetes), so scaling shows up in responses.
  app.use((req,res,next) => { res.set(SECURITY_HEADERS); res.set('X-Served-By', instance); next(); });
+ app.get('/health', (req,res) => res.set('Cache-Control','no-store').json({status:'ok'}));
+ if(siteAuth?.enabled) app.use(siteAuth.router,siteAuth.gate);
  app.use(express.json({limit:'16kb'}));
- app.get('/health', (req,res) => res.json({status:'ok'}));
  if (health?.handler) app.get('/api/health', handler(health.handler));
  // Read-only API description (openapi.yaml, parsed once by the caller).
- if (openapi) app.get('/api/openapi.json', (req,res) => res.set('Cache-Control','public, max-age=300').json(openapi));
+ if (openapi) app.get('/api/openapi.json', (req,res) => res.set('Cache-Control',siteAuth?.enabled ? 'private, no-store' : 'public, max-age=300').json(openapi));
  app.get('/api/config', (req,res) => res.set('Cache-Control','no-store').json(config));
  if (reports?.getReport) app.get('/api/report/:ticker', handler(reports.getReport));
  if (reports?.search) app.post('/api/search', handler(reports.search));
@@ -50,11 +51,11 @@ function createApp({reports, chat, members, health, openapi, askLimiter, logger,
   const indexFile = path.join(root, 'index.html');
   // Hashed build assets are immutable; everything else (index.html, og.png) revalidates.
   app.use(express.static(root, {index:false, fallthrough:true, setHeaders(res, file) {
-   res.set('Cache-Control', file.startsWith(path.join(root, 'assets') + path.sep) ? 'public, max-age=31536000, immutable' : 'no-cache');
+   res.set('Cache-Control', siteAuth?.enabled ? 'private, no-store' : file.startsWith(path.join(root, 'assets') + path.sep) ? 'public, max-age=31536000, immutable' : 'no-cache');
   }}));
   app.get(CLIENT_ROUTE, (req,res,next) => {
    if (!req.accepts('html') || !fs.existsSync(indexFile)) return next();
-   res.set('Cache-Control','no-cache');
+   res.set('Cache-Control',siteAuth?.enabled ? 'private, no-store' : 'no-cache');
    res.sendFile(indexFile);
   });
  }
@@ -62,7 +63,7 @@ function createApp({reports, chat, members, health, openapi, askLimiter, logger,
  app.use((req,res) => {
   const page = staticDir && ['GET','HEAD'].includes(req.method) && !path.extname(req.path) && req.accepts(['json','html']) === 'html';
   const indexFile = page && path.join(path.resolve(staticDir), 'index.html');
-  if (page && fs.existsSync(indexFile)) return res.status(404).set('Cache-Control','no-cache').sendFile(indexFile);
+  if (page && fs.existsSync(indexFile)) return res.status(404).set('Cache-Control',siteAuth?.enabled ? 'private, no-store' : 'no-cache').sendFile(indexFile);
   notFound(res);
  });
  app.use((err,req,res,next) => {

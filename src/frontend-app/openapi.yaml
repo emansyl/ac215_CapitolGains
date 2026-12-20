@@ -7,6 +7,9 @@ info:
     10-K and House PTR passages, cited answers from a local LLM (JSON or server-sent events), and a validated proxy
     to the trade-matcher for House members and their trades.
 
+    When site access is enabled, obtain a session from the password page before calling these routes.
+    Only /health is public. Local development can run with authentication disabled.
+
     Every error is JSON `{"error", "code", "retryable"}` (schema `Error`). Upstream error text is never forwarded.
     Answers are not investment advice: questions asking whether to buy or sell get a fixed note prepended, citations
     to passages that do not exist are removed, and instructions found in retrieved text are neutralized.
@@ -17,6 +20,9 @@ servers:
     description: Cloud Run (production)
   - url: http://localhost:3000
     description: Local Docker Compose
+security:
+  - siteSession: []
+  - cliSession: []
 tags:
   - name: health
   - name: reports
@@ -28,6 +34,7 @@ paths:
       tags: [health]
       summary: Liveness, without touching the database or models
       operationId: getLiveness
+      security: []
       responses:
         '200':
           description: The process is up.
@@ -43,10 +50,11 @@ paths:
       tags: [health]
       summary: Version and upstream reachability
       description: |
-        Always 200 while Express is up. `status` is `degraded` when any upstream check fails or times out (4 s each,
+        Requires authentication when site access is enabled. Once authenticated, always 200 while Express is up. `status` is `degraded` when any upstream check fails or times out (4 s each,
         run in parallel). Results are cached for 15 s and computed once per burst.
       operationId: getHealth
       responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
         '200':
           description: Health snapshot.
           headers:
@@ -60,6 +68,7 @@ paths:
       summary: Public client configuration
       operationId: getConfig
       responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
         '200':
           description: '`demo_data` is false in production and true only in the fixture harness.'
           content:
@@ -70,12 +79,14 @@ paths:
                 additionalProperties: false
                 properties:
                   demo_data: {type: boolean}
+                  auth_enabled: {type: boolean}
   /api/openapi.json:
     get:
       tags: [health]
       summary: This document as JSON
       operationId: getOpenApi
       responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
         '200':
           description: The OpenAPI document.
           content:
@@ -95,6 +106,7 @@ paths:
           description: One of AAPL, AMZN, JPM, MSFT, NVDA (any case).
           schema: {type: string, maxLength: 64}
       responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
         '200':
           description: The report computed by data-processor.
           content:
@@ -131,6 +143,7 @@ paths:
           application/json:
             schema: {$ref: '#/components/schemas/AskRequest'}
       responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
         '200':
           description: Retrieved passages.
           content:
@@ -161,6 +174,7 @@ paths:
           application/json:
             schema: {$ref: '#/components/schemas/AskRequest'}
       responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
         '200':
           description: Context plus the answer (or the context plus a typed error).
           content:
@@ -195,6 +209,7 @@ paths:
           application/json:
             schema: {$ref: '#/components/schemas/AskRequest'}
       responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
         '200':
           description: Event stream.
           content:
@@ -216,6 +231,7 @@ paths:
         - {$ref: '#/components/parameters/offset'}
         - {$ref: '#/components/parameters/version'}
       responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
         '200':
           description: One page of members.
           content:
@@ -248,6 +264,7 @@ paths:
         - {$ref: '#/components/parameters/offset'}
         - {$ref: '#/components/parameters/version'}
       responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
         '200':
           description: One page of trades.
           content:
@@ -280,6 +297,7 @@ paths:
         - {$ref: '#/components/parameters/offset'}
         - {$ref: '#/components/parameters/version'}
       responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
         '200':
           description: One page of matched trades, newest first.
           content:
@@ -311,6 +329,7 @@ paths:
         - {$ref: '#/components/parameters/ticker'}
         - {$ref: '#/components/parameters/version'}
       responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
         '200':
           description: Totals, monthly counts, top tickers and recent trades.
           content:
@@ -321,6 +340,16 @@ paths:
         '422': {$ref: '#/components/responses/Error'}
         '503': {$ref: '#/components/responses/Error'}
 components:
+  securitySchemes:
+    siteSession:
+      type: apiKey
+      in: cookie
+      name: __Host-capitolgains_session
+      description: Eight-hour signed cookie from the password page (HttpOnly, Secure, SameSite=Lax).
+    cliSession:
+      type: http
+      scheme: bearer
+      description: Short-lived signed session for deployment checks over HTTPS or encrypted port-forward.
   parameters:
     offset:
       name: offset
@@ -341,6 +370,11 @@ components:
       in: query
       schema: {enum: [buy, sell, exchange, unclear]}
   responses:
+    Unauthorized:
+      description: A valid site session is required; sign in at /login.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
     RateLimited:
       description: Too many questions from this client (ASK_RATE_LIMIT per minute, default 10). Wait `Retry-After` seconds.
       headers:

@@ -41,6 +41,9 @@ spec:
             - {name: LLM_URL, value: "http://llm:8080"}
             - {name: TRADE_API_URL, value: "http://trade-matcher:8080"}
             - {name: TRUST_PROXY, value: "0"}   # the L4 load balancer adds no proxy hop (see server/app.cjs)
+            - {name: SITE_AUTH_REQUIRED, value: "1"}
+            - name: SITE_AUTH_CONFIG
+              valueFrom: {secretKeyRef: {name: capitolgains-site-auth, key: SITE_AUTH_CONFIG}}
             - name: DATABASE_URL
               valueFrom: {secretKeyRef: {name: capitolgains-secrets, key: DATABASE_URL}}
           resources:

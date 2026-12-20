@@ -59,4 +59,5 @@ gcloud secrets describe "$SEC_SECRET" >/dev/null 2>&1 || {
   read -rp "SEC contact string (e.g. CapitolGains AC215 you@school.edu): " value
   printf '%s' "$value" | gcloud secrets create "$SEC_SECRET" --replication-policy=user-managed --locations="$REGION" --data-file=-
 }
-echo "Setup done. Next: ./2_build_images.sh"
+echo "Setup done. Set the site password with: bash setup_site_auth.sh"
+echo "Then build images with ./2_build_images.sh"

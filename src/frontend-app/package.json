@@ -20,6 +20,7 @@
     "test:e2e:flows": "playwright test --project=flows",
     "test:acceptance": "PLAYWRIGHT_JUNIT_OUTPUT_FILE=test-results/acceptance.xml playwright test --project=acceptance --reporter=list,junit",
     "test:e2e:system": "playwright test -c playwright.system.config.cjs",
+    "test:auth": "playwright test -c playwright.auth.config.cjs",
     "evidence": "node e2e/capture-evidence.mjs",
     "smoke:live": "bash scripts/live-smoke.sh"
   },

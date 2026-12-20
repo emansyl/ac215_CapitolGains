@@ -1,5 +1,9 @@
 # Deployment
 
+## Password access and custom domain
+
+Before deploying the password-protected frontend, run `bash setup_site_auth.sh` from this directory. It prompts for the shared password and stores the hash/signing config in Secret Manager. See [Site access](../../docs/SITE_ACCESS.md) for setup, rotation, authenticated smoke checks and the Cloudflare root-domain DNS procedure. Do not merge the auth deployment changes before the secret is ready.
+
 **Live:** https://frontend-app-64dmk7w5la-uc.a.run.app
 
 Deployed by hand on 2026-10-20 with the scripts below, in GCP project `capitolgains-512204`, region `us-central1`. The first cloud pipeline run produced data snapshot `139f9cc7e3db`, the same ID as the local run documented in [`docs/DATA.md`](../../docs/DATA.md). After the one-time setup in "Continuous deployment", every merge to `main` redeploys automatically.

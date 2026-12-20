@@ -1,5 +1,7 @@
 # frontend-app
 
+Password-protected hosting and Cloudflare root-domain setup: [Site access guide](../../docs/SITE_ACCESS.md). Production deployments require the Secret Manager auth config; local development is open unless explicitly enabled.
+
 The web app at http://localhost:3000: a React 19 (Vite) client served by an Express API in one container. Two views:
 
 - **House Members** (`/members`, the landing page): every member found in the loaded PTR predictions, searchable, paged. `/members/:id` lists that member's recorded trades with ticker and buy/sell filters, uncertainty ("Ticker match uncertain") and scanned-form markers, and a link to the original filing. Data comes from the MS3 trade-matcher through the member proxy.

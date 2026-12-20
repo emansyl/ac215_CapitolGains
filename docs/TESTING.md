@@ -174,6 +174,7 @@ The real-data checks use [`docker-compose.data-tests.yml`](../docker-compose.dat
 | `dependency audit` | `pip-audit` on each service's production deps, `npm audit --omit=dev --audit-level=high` | job log |
 | `node --test (frontend-app)` | ESLint; Express tests (unit, contract, property, quality) under c8; React tests under v8; `vite build` | server and client coverage % in the run summary; `coverage-frontend-app` artifact includes both HTML coverage reports |
 | `playwright (frontend-app)` | system flows + axe + responsive, then the acceptance stories | acceptance pass count in the run summary; `playwright-report` artifact (HTML, JUnit, traces) |
+| Password portal checks | Node tests cover the auth boundary, cookie expiry/rotation, Origin checks and rate limits; `npm run test:auth` exercises browser login/session/logout and accessibility | included in Express coverage and `playwright-report/auth`, plus `test-results/auth.xml` |
 | `deploy script checks` | bash syntax, fake-`gcloud` deploy script tests | job log |
 | `docker compose build` | builds four images, then runs real embedding/retrieval and processor-to-PostgreSQL/frontend checks; the large trade-matcher image is built on deploy, with its Python code unit-tested here | `real-data-integration` artifact: JUnit, JSON results, fixture inputs, processor/container logs |
 | `llm image smoke test` | builds the actual CPU Ollama/Gemma image, verifies the baked model and performs a bounded 16-token inference | job log |
