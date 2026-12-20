@@ -43,6 +43,7 @@ export function AnswerResult({answer,onStop,onRetry}){
     <div className="ask-actions">
       {answer.active&&<button type="button" onClick={onStop}>Stop</button>}
       {canRetry&&<button type="button" onClick={onRetry}>Retry</button>}
+      {answer.error?.code==='authentication_required'&&<a href="/login">Sign in</a>}
     </div>
     {context?.trade_summary&&<div className="trade-facts" data-testid="trade-summary">
       <h3>From House disclosures</h3>

@@ -9,6 +9,8 @@ cd "$(dirname "$0")" && source config.sh
 TAG="${TAG:?Set TAG to the image tag printed by 2_build_images.sh}"
 COMMON=(--project "$PROJECT_ID" --region "$REGION" --service-account "$RUNTIME_SA")
 DESCRIBE=(--project "$PROJECT_ID" --region "$REGION")  # never rely on the ambient gcloud project
+# Fail before modifying services if password setup has not been completed.
+gcloud secrets versions access latest --secret "$SITE_AUTH_SECRET" --project "$PROJECT_ID" >/dev/null
 
 gcloud run deploy model-deploy "${COMMON[@]}" --image "$IMAGE_PREFIX/model-deploy:$TAG" \
   --no-allow-unauthenticated --cpu 1 --memory 2Gi --min-instances 0 --max-instances 2
@@ -40,7 +42,7 @@ TRADE_API_URL=$(gcloud run services describe trade-matcher-api "${DESCRIBE[@]}" 
 # the app's own done/error event instead of a platform cut. The llm service above uses the same bound.
 gcloud run deploy frontend-app "${COMMON[@]}" --image "$IMAGE_PREFIX/frontend-app:$TAG" \
   --allow-unauthenticated --cpu 1 --memory 512Mi --min-instances 0 --max-instances 3 --timeout 300 \
-  --set-secrets DATABASE_URL="$DB_SECRET:latest" --set-cloudsql-instances "$SQL_CONNECTION" \
-  --set-env-vars EMBEDDER_URL="$EMBEDDER_URL",LLM_URL="$LLM_URL",TRADE_API_URL="$TRADE_API_URL",USE_GCP_AUTH=1
+  --set-secrets DATABASE_URL="$DB_SECRET:latest",SITE_AUTH_CONFIG="$SITE_AUTH_SECRET:latest" --set-cloudsql-instances "$SQL_CONNECTION" \
+  --set-env-vars EMBEDDER_URL="$EMBEDDER_URL",LLM_URL="$LLM_URL",TRADE_API_URL="$TRADE_API_URL",USE_GCP_AUTH=1,SITE_AUTH_REQUIRED=1
 echo "Site: $(gcloud run services describe frontend-app "${DESCRIBE[@]}" --format 'value(status.url)')"
 echo "Load data with ./4_run_pipeline.sh"

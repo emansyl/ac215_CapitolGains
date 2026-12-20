@@ -206,6 +206,8 @@ jobs:
           except Exception as exc:
               print(f"- **acceptance**: no report ({exc})")
           PY
+      - name: Password portal browser flow
+        run: npm run test:auth
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -275,6 +277,10 @@ jobs:
       - run: docker build -t frontend-app:ci src/frontend-app
       - name: Check routes, deep links, assets and API errors
         run: src/frontend-app/scripts/image-smoke.sh frontend-app:ci 3000
+      - name: Check the built image with authentication required
+        run: |
+          export SITE_AUTH_CONFIG="$(printf '%s' 'ci-only-long-password' | node src/frontend-app/scripts/site-auth-config.cjs create)"
+          bash src/frontend-app/scripts/image-smoke.sh frontend-app:ci 3000
 
   compose-system-tests:
     # Real frontend image + seeded pgvector Postgres + deterministic stand-ins for the embedder, LLM and

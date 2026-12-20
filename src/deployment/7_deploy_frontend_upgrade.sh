@@ -7,7 +7,7 @@
 #   ./7_deploy_frontend_upgrade.sh rollback            route 100% traffic back to the recorded revisions
 #
 # Every gcloud call names --project and --region explicitly. Existing env vars, secrets, Cloud SQL attachment
-# and service accounts are preserved: deploys pass --image (plus --timeout / --update-env-vars IMAGE_TAG) only.
+# and service accounts are preserved. The frontend also updates its required site-auth secret reference/flag.
 # State lives in $RELEASE_DIR (default ./releases), one file per release, never containing env values.
 # Do not run while .github/workflows/deploy.yml is running: pick ONE release owner.
 set -euo pipefail
@@ -54,6 +54,8 @@ wait_for_members() {
 
 check_frontend() {
   local url=$1 fail=0
+  local -a CURL=("${CURL[@]}")
+  [[ -z ${SITE_AUTH_TOKEN:-} ]] || CURL+=(-H "Authorization: Bearer $SITE_AUTH_TOKEN")
   t() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: expected $2 got $3"; fail=1; fi; }
   code() { "${CURL[@]}" -o /dev/null -w '%{http_code}' "$@"; }
   t "/health" 200 "$(code "$url/health")"
@@ -70,6 +72,8 @@ check_frontend() {
 release() {
   : "${TAG:?Set TAG to the tested integration commit (git rev-parse --short HEAD)}"
   [ -s "$STATE" ] || { echo "Run inventory first so rollback has revisions."; exit 1; }
+  source site_auth.sh
+  load_site_auth
   SERVICES_OVERRIDE='frontend-app trade-matcher' TAG="$TAG" ./2_build_images.sh
 
   gcloud run deploy trade-matcher-api "${P[@]}" --image "$IMAGE_PREFIX/trade-matcher:$TAG" --update-env-vars IMAGE_TAG="$TAG"
@@ -80,7 +84,8 @@ release() {
   # Timeouts only ever rise to 180 s (never lowered). llm gets no new image and no model change.
   llm_timeout=$(field llm spec.template.spec.timeoutSeconds); fe_timeout=$(field frontend-app spec.template.spec.timeoutSeconds)
   if [ "${llm_timeout:-0}" -lt 180 ]; then gcloud run services update llm "${P[@]}" --timeout 180; fi
-  gcloud run deploy frontend-app "${P[@]}" --image "$IMAGE_PREFIX/frontend-app:$TAG" --timeout "$(( ${fe_timeout:-0} < 180 ? 180 : fe_timeout ))"
+  gcloud run deploy frontend-app "${P[@]}" --image "$IMAGE_PREFIX/frontend-app:$TAG" --timeout "$(( ${fe_timeout:-0} < 180 ? 180 : fe_timeout ))" \
+    --update-secrets SITE_AUTH_CONFIG="$SITE_AUTH_SECRET:latest" --update-env-vars SITE_AUTH_REQUIRED=1
   site=$(field frontend-app status.url)
   {
     echo "TAG=$TAG"
@@ -89,6 +94,7 @@ release() {
     echo "RELEASED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   } > "$RELEASE_DIR/release-$TAG.env"
   cat "$RELEASE_DIR/release-$TAG.env"
+  site_auth_token
   check_frontend "$site" || { echo "!! Frontend checks failed. Roll back: ./7_deploy_frontend_upgrade.sh rollback"; exit 1; }
   echo "Automated checks passed. Now run the live streaming/Stop checks in the rollout runbook."
 }

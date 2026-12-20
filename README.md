@@ -249,6 +249,8 @@ uvx pre-commit run --all-files  # run by hand
 
 ## Deployment and CI/CD
 
+For the shared-password login, session cookies, and Cloudflare root-domain setup, see [Site access](docs/SITE_ACCESS.md). Run `bash src/deployment/setup_site_auth.sh` before the first authenticated deployment.
+
 The app runs on GCP at **https://frontend-app-64dmk7w5la-uc.a.run.app**: three Cloud Run services (frontend-app public; model-deploy and llm private), two Cloud Run jobs (data-collector, data-processor), raw data in a Cloud Storage bucket, pgvector on Cloud SQL, and secrets in Secret Manager. The same images and code run locally and in the cloud; only the environment variables differ.
 
 `.github/workflows/ci.yml` runs on every push to `milestone4` and every pull request to `main`: lint, tests with coverage gates, image builds, browser and system tests, summarized in one `MS4 CI complete` check ([`docs/TESTING.md#ci`](docs/TESTING.md#ci)). `.github/workflows/deploy.yml` deploys every merge to `main` to Cloud Run and then to the GKE cluster with keyless (Workload Identity Federation) auth, tagging images with the commit SHA; `.github/workflows/retrain.yml` retrains the trade-matcher on new filings. Architecture, scripts, costs and setup: [`src/deployment/README.md`](src/deployment/README.md).

@@ -16,6 +16,7 @@ const {createReportService} = require('../server/reports.cjs');
 const {createHealth} = require('../server/health.cjs');
 const {loadOpenApi} = require('../server/openapi.cjs');
 const {createRateLimiter} = require('../server/rate-limit.cjs');
+const {createSiteAuth,makeConfig} = require('../server/site-auth.cjs');
 
 const FIXTURES = path.join(__dirname, '../tests/fixtures');
 const report = JSON.parse(fs.readFileSync(path.join(FIXTURES, 'report.json'), 'utf8'));
@@ -249,7 +250,8 @@ async function start({port = Number(process.env.E2E_PORT || 4173), distDir = pat
   const limiter = {current: createRateLimiter({limit: 1000})};
   app.post('/__test/ask-limit/:n', (req, res) => { limiter.current = createRateLimiter({limit: Number(req.params.n)}); res.json({limit: Number(req.params.n)}); });
   const askLimiter = {middleware: (req, res, next) => limiter.current.middleware(req, res, next)};
-  app.use(createApp({reports, chat, members, health, askLimiter, openapi: loadOpenApi(), logger: () => {}, staticDir: distDir, publicConfig: {demo_data: true}}));
+  const siteAuth = process.env.E2E_SITE_AUTH === '1' ? createSiteAuth({env:{SITE_AUTH_CONFIG:JSON.stringify(makeConfig('fixture-only-long-password')),SITE_AUTH_ALLOW_HTTP:'1'}}) : undefined;
+  app.use(createApp({reports, chat, members, health, askLimiter, siteAuth, openapi: loadOpenApi(), logger: () => {}, staticDir: distDir, publicConfig: {demo_data: true}}));
   const server = await listen(app, port);
   return {server, state, url: base(server), async close() { for (const s of [server, trades, llm]) { s.closeAllConnections?.(); await new Promise(r => s.close(r)); } }};
 }

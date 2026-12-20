@@ -49,6 +49,16 @@ kubectl -n "$K8S_NAMESPACE" create secret generic capitolgains-secrets \
   --from-literal SEC_USER_AGENT="$(gcloud secrets versions access latest --secret "$SEC_SECRET" --project "$PROJECT_ID")" \
   --dry-run=client -o yaml | kubectl apply -f -
 
+# Separate auth secret; rerun the deployment after password rotation so all replicas receive the new config.
+source site_auth.sh
+load_site_auth
+auth_file=$(mktemp)
+trap 'rm -f "$auth_file"' EXIT
+chmod 600 "$auth_file"
+printf '%s' "$SITE_AUTH_CONFIG" > "$auth_file"
+kubectl -n "$K8S_NAMESPACE" create secret generic capitolgains-site-auth \
+  --from-file=SITE_AUTH_CONFIG="$auth_file" --dry-run=client -o yaml | kubectl apply -f -
+
 echo
 echo "Cluster ready. Deploy a build:  TAG=<image tag> ./9_deploy_gke.sh"
 echo "To deploy on every merge to main, set the repo variable GKE_CLUSTER=$GKE_CLUSTER (and GKE_ZONE=$GKE_ZONE)."

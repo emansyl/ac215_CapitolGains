@@ -9,6 +9,7 @@ cat > "$WORK/bin/gcloud" <<'FAKE'
 #!/usr/bin/env bash
 echo "$*" >> "$FAKE_LOG"
 case "$*" in
+  "secrets describe"*) echo 'Secret metadata access is not granted to the deployer' >&2; exit 1 ;;
   "builds submit"*) echo "build-$RANDOM" ;;
   "builds describe"*) echo SUCCESS ;;
   *"value(status.url)"*) echo "https://$4.fake" ;;
@@ -32,6 +33,7 @@ if [ -n "$wfmt" ]; then printf "${wfmt//%\{http_code\}/$code}"; else printf '%s'
 FAKE
 chmod +x "$WORK/bin/"*
 export PATH="$WORK/bin:$PATH" FAKE_LOG="$LOG" RELEASE_DIR="$WORK/releases" CLOUDSDK_CORE_PROJECT=wrong-ambient-project
+export SITE_AUTH_CONFIG="$(printf '%s' 'ci-only-long-password' | node "$HERE/../frontend-app/scripts/site-auth-config.cjs" create)"
 fail=0; check() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
 
 "$HERE/7_deploy_frontend_upgrade.sh" inventory > /dev/null
@@ -46,6 +48,7 @@ check "deploys only trade-matcher-api then frontend-app" '[ "$(grep "^run deploy
 check "never replaces env vars or secrets" '! grep -E -- "--set-env-vars|--set-secrets|--clear-env-vars|--set-cloudsql" "$LOG"'
 check "API keeps env, only updates IMAGE_TAG" 'grep "^run deploy trade-matcher-api" "$LOG" | grep -q -- "--update-env-vars IMAGE_TAG=abc1234"'
 check "frontend timeout stays 300 (never lowered)" 'grep "^run deploy frontend-app" "$LOG" | grep -q -- "--timeout 300"'
+check "frontend keeps auth enabled and its Secret Manager reference" 'grep "^run deploy frontend-app" "$LOG" | grep -q -- "--update-secrets SITE_AUTH_CONFIG=capitolgains-site-auth:latest --update-env-vars SITE_AUTH_REQUIRED=1"'
 check "llm timeout raised 60 -> 180, no image" 'grep -q "^run services update llm .* --timeout 180" "$LOG" && ! grep "llm" "$LOG" | grep -q -- "--image"'
 check "llm and model-deploy never deployed" '! grep -E "^run deploy (llm|model-deploy)|run jobs" "$LOG"'
 check "API deployed before frontend" '[ "$(grep -n "^run deploy trade-matcher-api" "$LOG" | cut -d: -f1)" -lt "$(grep -n "^run deploy frontend-app" "$LOG" | cut -d: -f1)" ]'
@@ -76,6 +79,8 @@ cp "$WORK/gcloud.ok" "$WORK/bin/gcloud"
 : > "$LOG"; TAG=abc1234 "$HERE/3_deploy.sh" > /dev/null
 check "3_deploy: every gcloud call names the project" '! grep -v -- "--project capitolgains-512204" "$LOG" | grep -q .'
 check "3_deploy: frontend and llm keep timeout 300 (never below 180)" 'grep "^run deploy frontend-app" "$LOG" | grep -q -- "--timeout 300" && grep "^run deploy llm" "$LOG" | grep -q -- "--timeout 300"'
+check "3_deploy: auth secret and fail-closed flag are configured" 'grep "^run deploy frontend-app" "$LOG" | grep -q "SITE_AUTH_CONFIG=capitolgains-site-auth:latest" && grep "^run deploy frontend-app" "$LOG" | grep -q "SITE_AUTH_REQUIRED=1"'
+check "3_deploy: preflight works with secretAccessor permissions only" 'head -1 "$LOG" | grep -q "^secrets versions access latest --secret capitolgains-site-auth --project capitolgains-512204$"'
 
 ( cd "$WORK" && TAG= "$HERE/7_deploy_frontend_upgrade.sh" release >/dev/null 2>&1 ) && { echo "FAIL release without TAG must fail"; fail=1; } || echo "ok   release without TAG refuses"
 exit $fail

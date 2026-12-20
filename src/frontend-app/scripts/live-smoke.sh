@@ -13,13 +13,19 @@ TICKER=${SMOKE_TICKER:-MSFT}
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 fail=0
+# Signed CLI sessions avoid copying the shared password into GitHub secrets or skipping protected API checks.
+AUTH=()
+if [[ -n ${SITE_AUTH_TOKEN:-} ]]; then
+  [[ $BASE == https://* || $BASE == http://127.0.0.1:* || $BASE == http://localhost:* ]] || { echo 'Refusing to send auth over public HTTP.' >&2; exit 1; }
+  AUTH=(-H "Authorization: Bearer $SITE_AUTH_TOKEN")
+fi
 
 # fetch <name> <path> [accept]: GET with retries; leaves status in $TMP/<name>.code, body in .body, headers in .headers
 fetch() {
   local name=$1 path=$2 accept=${3:-application/json} delay=2 code=000
   for ((i = 1; i <= ATTEMPTS; i++)); do
     code=$(curl -sS -o "$TMP/$name.body" -D "$TMP/$name.headers" -w '%{http_code}' --max-time "$TIMEOUT" \
-      -H "Accept: $accept" "$BASE$path" 2>"$TMP/$name.err") || code=000
+      ${AUTH[@]+"${AUTH[@]}"} -H "Accept: $accept" "$BASE$path" 2>"$TMP/$name.err") || code=000
     # Retry only what a cold start or a restart produces: no answer, 429, 5xx.
     if [[ $code != 000 && $code != 429 && $code != 5* ]]; then break; fi
     if ((i < ATTEMPTS)); then echo "     $path -> $code, retry $i/$((ATTEMPTS - 1)) in ${delay}s" >&2; sleep "$delay"; delay=$((delay * 2 > 20 ? 20 : delay * 2)); fi
